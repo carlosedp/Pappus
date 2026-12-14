@@ -1,0 +1,233 @@
+# AGENTS.md: pappus, `pi3-engine-split` branch
+
+Context for anyone (agent or human) picking this work up in a new session.
+Read this first. Then read `README.md` for the instrument itself, and
+`TESTING-ON-NORNS.md` for what still needs a real device.
+
+## What this is
+
+**pappus** is a monome norns script by Michael Manning (upstream:
+`github.com/FoundSoundsMM/pappus`), loosely inspired by the Torso S-4: two
+euclidean granular swarms → resonator → multitap delay → colour → reverb,
+with modular routing, LFOs/envelopes, snapshots and grid support. The
+upstream code is described as 100% LLM-written, and its comments are long
+and explanatory. Keep that style when editing near them.
+
+**This branch's goal:** run near-full functionality on a factory norns
+(Raspberry Pi 3), where upstream FULL sat at 90–100% CPU and upstream needed
+a cut-down LITE mode. Forum thread with the user reports:
+`llllllll.co/t/pappus-scatter-to-the-wind-norns-script/75202`. Second goal:
+S-4-style features.
+
+- Fork: `github.com/carlosedp/Pappus`, git remote `fork`. Branch:
+  `pi3-engine-split`. `origin` = upstream. `main` = upstream plus the noseda
+  skill commit.
+- Owner: Carlos de Paula. **Hardware testing started 2026-12-14** on their
+  Pi 3 norns. Sections 0-5 of `TESTING-ON-NORNS.md` pass; results and open
+  items are in `HARDWARE-RESULTS.md`. Read it before touching the governor.
+- The `noseda` skill (`.claude/skills/noseda/`) has norns idioms and
+  references; load it for norns work. Target is stable norns 2.9.4. A core
+  checkout is at `../norns` (tag `v2.9.4` exists there; the working tree is on
+  a 3.x beta).
+
+## Layout
+
+| file | what |
+|---|---|
+| `pappus.lua` | the script, ~7.7k lines. **The main chunk is at Lua's 200-local limit**: new file-level state must be a *global*, as the code already does (`LITE`, `SLOW`, `VS`, `dice_*`, `sample_load`, ...). |
+| `lib/Engine_Pappus.sc` | the engine class: buffers, buses, node creation, command routing, pausing, governor, sample loading, polls. |
+| `lib/pappus_graph.scd` | **all the DSP**: one SynthDef per module, node order, bus wiring, pause conditions, governor ladder, LITE skip list. Loaded by the engine at alloc *and* by the tests, so tests run the graph that ships. It's `.scd`, not `.sc`, on purpose: norns compiles every `.sc` under dust into the class library. |
+| `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
+| `TESTING-ON-NORNS.md` | hardware checklist for the owner. Keep it as is. |
+
+## Architecture (as of this branch)
+
+Upstream was **one giant SynthDef**: everything computed every block, audible
+or not. Now it's about 30 small nodes in one group, in order, over private
+buses (`buses:` in the graph file).
+
+**The pausing rule:** `In.ar` returns silence for a bus nobody wrote this
+block. So a paused node is indistinguishable from one outputting zero, and a
+node is only paused when its contribution already *is* zero (its wet, send
+or amount is 0). In-place modules (TILT, DRIVE, CRUSH, LOSS, DIFFUSE,
+REVERB, `rlim`) use `ReplaceOut`, so paused = dry passthrough. Each pausable
+node has a lagged `act` gain. The engine fades `act` out, then pauses after
+a hold (`holds:`; the voices wait out the longest grain). A generation
+counter cancels stale pauses (`prActivity`/`prWant`).
+
+- **Parameter names are unchanged** from the single def, and every command
+  is sent to the whole group with `n_set` (nodes ignore controls they don't
+  have). **Lua needed no changes** for the split. The engine command table is
+  in the `// COMMANDS BEGIN/END` block: `test/mock_norns.lua` parses `\name`
+  symbols there, so keep new plain commands in that table or in a literal
+  `addCommand("name", ...)`.
+- Per-swarm defs use `NamedControl` with a prefix (`m`/`n`; arrays get a `2`
+  suffix for swarm 2).
+- Things that must keep running: the capture record loops (the buffer keeps
+  recording while grains are paused) and the delay write side, so resumed
+  modules hear the present.
+- Feedback loops each live inside one node (CRUSH and the reverb's SHINE have
+  their own `LocalIn`/`LocalOut`).
+- LITE (Pi 3 auto-detected via device tree, overridable by `mode.txt` or
+  `PAPPUS_LITE`) builds the same graph minus `liteskip:` (swarm 2, tier B of
+  MODAL/STRING) with `liteswap:` (cheap LOSS). Engine and tests both read
+  these.
+
+**Governor** (`prGovTick` in the engine, `ladder:` in the graph). It keeps
+scsynth `avgCPU` under `budget` (Lua param "cpu budget", default 80) by
+applying ladder steps, least audible first: delay diffusion → MODAL/STRING
+tier B → LOSS FFT→lowpass (`subs:`) → SWARM duplicates off → grain overlap
+cap 6 → 3 → voice stealing 6 → 4. It learns each step's real saving when it
+applies it, and restores a step only if `cpu + saving*1.2 < budget - 5`. A
+`governor` poll drives `GOV n` in the header. Voice controls it uses:
+`dupcut`, `gcap`, `vmax` (no-ops at their defaults).
+
+**Grain voices** (`voicedef`): onsets, gates, euclid steps and the scan
+position are audio rate (sample-exact). Per-grain random values are control
+rate. The **seam guard** moves each grain's start so it can't cross the
+record head or run past the loop end, at its pitch, including swarm detune
+and REVERSE. Its maths is in comments in `voicedef`. Don't move the scan
+position to control rate: that smears dense 1× clouds (measured).
+
+## What's been done (commits on `pi3-engine-split`)
+
+1. **Engine split + pausing.** Upstream's single def became pausable nodes.
+   Idle about ¼ of the old cost.
+2. **Governor + cheaper voices** (`budget` command, ladder, voice stealing).
+   Governed "everything on" ≈ upstream LITE's cost.
+3. **Click fix.** The seam guard; scan measured from the record head.
+   Default-scan clicks 35/s → 0, SWARM 55/s → 0.
+4. **UI.** Waveform-band hints for the forum's "how do I record?" (source
+   OFF; SOS 0). The UI fps/detail defaults follow the *machine* (`SLOW`), not
+   the engine mode.
+5. **Sample loading.** `sampleload` command plus `m_sample`/`n_sample` file
+   params. The engine resamples non-48 kHz files (bundled loops are 44.1
+   kHz). Lua locks the swarm, sets BUFFR, ducks the output, and draws the
+   waveform from the WAV.
+6. **Idle floor.** DRIVE, CRUSH, TILT and the resonator's input filters and
+   limiter are pausable. Idle engine share −44% more.
+7. **REVERSE.** Per-grain reverse probability (`m_reverse`/`n_reverse`, E3
+   on SHAPE).
+8. **DICE.** Hold K1 + K3 rolls the page, K1 + K2 undoes. `dice_amount`.
+   Skip list `DICE_SKIP`; modulation destinations are never rolled.
+
+Measured numbers live in the commit messages (desktop ratios). Real Pi 3
+numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
+and with everything up the governor holds it at about 75%.
+
+### Upstream bugs found (worth reporting to the author)
+
+- **Delay taps never moved:** the per-tap `Phasor` reset on `Impulse.ar(0)`
+  never fires (a Phasor takes its first trigger value as its previous one),
+  so every tap read at zero delay. Fixed here, and audible (now a real
+  multitap).
+- **`PAPPUS_LITE` never worked** in sclang: `Array.includes` compares
+  strings by identity. Now `includesEqual`.
+- Clicks from grains crossing the record seam or the loop end (fixed, above).
+
+### Intentional sound changes vs upstream
+
+The delay taps (above). MODAL's odd voices are mirrored L/R, because tier A
+is exactly the LITE layout; it nulls in mono. Grains that used to read
+silence or the previous lap near the record head are moved (seam guard).
+Loop players: one shared player per bank on FULL too.
+
+## SuperCollider gotchas hit on this branch
+
+- **Yielding inside a nested function in a Routine** (e.g. `0.wait` inside
+  `m.do({...})`) clobbered the routine's variables after the first yield,
+  even with vars at the top. `prSampleLoad` is synchronous for that reason.
+- `/b_readChannel` into an existing buffer **retags its sample rate** with
+  the file's. Capture buffers must stay at the server rate, hence the
+  resample.
+- `Buffer.loadToFloatArray` hung in the live test; use `getn`.
+- `Phasor`'s first-sample trigger isn't an edge (see the delay bug).
+- Every UGen costs per-block overhead even at kr: about 20 extra kr UGens per
+  voice measurably cost ~8% of a voice node.
+
+## Testing
+
+Off-device stack, all in podman. Nothing needs sudo. The sandbox blocks UDP
+binds, so sclang only works inside a container.
+
+```
+# one-time: build the image
+cat > Containerfile <<'EOF'
+FROM docker.io/library/ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    supercollider-language supercollider-server sc3-plugins-server python3 jackd2 \
+ && rm -rf /var/lib/apt/lists/*
+ENV QT_QPA_PLATFORM=offscreen
+EOF
+podman build -t pappus-sc-jack .
+```
+
+Then put an `sclang` wrapper first on `PATH` (the tests call `sclang` from
+PATH). It must mount the repo and `/tmp` at the same paths, and start a dummy
+JACK for real-time tests:
+
+```
+#!/bin/sh
+exec podman run --rm -i -e QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox \
+  -e QTWEBENGINE_DISABLE_SANDBOX=1 -e PAPPUS_LITE="$PAPPUS_LITE" \
+  -e SC_JACK_DEFAULT_INPUTS= -e SC_JACK_DEFAULT_OUTPUTS= \
+  -v "$REPO:$REPO" -v /tmp:/tmp -w "$PWD" pappus-sc-jack \
+  sh -c 'jackd -r -d dummy -r 48000 -p 128 >/dev/null 2>&1 & sleep 1; exec sclang "$@"' sclang "$@"
+```
+
+The suite (from the repo root):
+
+| test | checks |
+|---|---|
+| `python3 test/graph_test.py [--quick] [--lite]` | new graph vs the old single def from git (`PAPPUS_OLD_REF`, default `main`). Deterministic paths must null (≈ −218 dB); paused = fully running. Also checks the delay against a copy with the old zero-delay tap read. |
+| `python3 test/engine_live_test.py [--lite]` | the real engine class on a live scsynth beside the old one: command table identical (plus `budget`, `sampleload`), pause states, governor up and down, sample load (resampled length), meters, CPU. |
+| `python3 test/defload.py` | every node loads in scsynth with 64 wire buffers, FULL and LITE. |
+| `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
+| `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
+| `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
+| `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |
+| `for t in test/*_test.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. Uses `test/mock_norns.lua`. |
+
+- The ~24 older NRT harnesses (`sos_test.py` etc.) target the pre-split single
+  def. They stop with a note unless `PAPPUS_SINGLE_DEF_REF=main` is set, and
+  most need numpy (not installed).
+- Frames: `test/render_frames.lua` writes JSON; `test/render_png.py` needs
+  Pillow (use a venv).
+- Gotcha: a SuperCollider syntax error makes a harness hang until its timeout.
+
+Desktop CPU numbers are **ratios only**, never Pi 3 claims. Say so when
+reporting.
+
+## Open / next
+
+- **Hardware validation, rest:** sections 6-11 of `TESTING-ON-NORNS.md`.
+  Still unknown: how long sample loading freezes sclang on a Pi 3, and how
+  long K1 must be held before dice counts. Settled: `avgCPU` is live on
+  norns, and the governor works.
+- **Two crackles** with screen fps 25 and REVERSE on; not isolated yet (see
+  `HARDWARE-RESULTS.md`).
+- **Governor gives steps back late:** the saving it learns per step is never
+  updated for a lighter patch (details and a proposed fix in
+  `HARDWARE-RESULTS.md`).
+- **Auto-detect could choose FULL on a Pi 3:** governed FULL was clean and no
+  cut was audible to the owner. The ladder order needs no retuning so far.
+- **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
+  pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
+  there as they land.
+- Ideas not done: snapshot *blending* (forum request; upstream removed its
+  parameter morph); motion recording (S-4); plain non-granular playback for
+  loaded samples; pausing SHINE's PitchShift separately; screen-cost
+  profiling (op counts per page); moving sample resampling to an offline
+  scsynth process.
+- Offer the branch upstream once it has been hardware-tested.
+
+## Conventions
+
+- Commit messages: what and why, with measured numbers. End with
+  `Co-Authored-By:` per the session's attribution rule. Push to `fork`, never
+  to `origin`.
+- Prove sound changes with the null tests; when a change is intentional, add
+  a scenario that documents it, as `graph_test` does for the delay.
+- Never put a `.sc` file in the repo that isn't the engine (norns compiles
+  them all). Test stubs are generated into temp dirs.
