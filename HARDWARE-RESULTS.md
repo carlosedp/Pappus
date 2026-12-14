@@ -88,5 +88,10 @@ time), 8 (REVERSE), 9 (DICE: K1 hold time), 10 (UI) and 11 (regression).
 
 ## What follows from this
 
-On a Pi 3, FULL with the governor on is usable and clean, so auto-detect
-could choose FULL there instead of LITE (an open question in `AGENTS.md`).
+On a Pi 3, FULL with the governor on is usable and clean. Done after this
+session (desktop-tested, to be confirmed on the device):
+
+- AUTO is now FULL on every machine, a Pi 3 included. LITE is an override
+  only. The device tree still sets the cheaper UI defaults (SLOW).
+- The governor scales a step's stored saving by current load / load when
+  measured (never up), so steps come back sooner after a big moment.

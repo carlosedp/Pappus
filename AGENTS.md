@@ -68,8 +68,11 @@ counter cancels stale pauses (`prActivity`/`prWant`).
   modules hear the present.
 - Feedback loops each live inside one node (CRUSH and the reverb's SHINE have
   their own `LocalIn`/`LocalOut`).
-- LITE (Pi 3 auto-detected via device tree, overridable by `mode.txt` or
-  `PAPPUS_LITE`) builds the same graph minus `liteskip:` (swarm 2, tier B of
+- **AUTO is FULL on every machine**, a Pi 3 included (since the hardware
+  results). LITE is opt-in only, via `mode.txt` (the "engine (next load)"
+  param) or `PAPPUS_LITE`. The device tree now decides only `SLOW`, the UI
+  economies' defaults (`lite_mode(true)`); the engine doesn't read it, and
+  `litemode_test` fails if it does. LITE builds the same graph minus `liteskip:` (swarm 2, tier B of
   MODAL/STRING) with `liteswap:` (cheap LOSS). Engine and tests both read
   these.
 
@@ -181,7 +184,7 @@ The suite (from the repo root):
 | test | checks |
 |---|---|
 | `python3 test/graph_test.py [--quick] [--lite]` | new graph vs the old single def from git (`PAPPUS_OLD_REF`, default `main`). Deterministic paths must null (≈ −218 dB); paused = fully running. Also checks the delay against a copy with the old zero-delay tap read. |
-| `python3 test/engine_live_test.py [--lite]` | the real engine class on a live scsynth beside the old one: command table identical (plus `budget`, `sampleload`), pause states, governor up and down, sample load (resampled length), meters, CPU. |
+| `python3 test/engine_live_test.py [--lite]` | the real engine class on a live scsynth beside the old one: command table identical (plus `budget`, `sampleload`, `mreverse`, `nreverse`), pause states, governor up and down, sample load (resampled length), meters, CPU. |
 | `python3 test/defload.py` | every node loads in scsynth with 64 wire buffers, FULL and LITE. |
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
@@ -207,11 +210,15 @@ reporting.
   norns, and the governor works.
 - **Two crackles** with screen fps 25 and REVERSE on; not isolated yet (see
   `HARDWARE-RESULTS.md`).
-- **Governor gives steps back late:** the saving it learns per step is never
-  updated for a lighter patch (details and a proposed fix in
-  `HARDWARE-RESULTS.md`).
-- **Auto-detect could choose FULL on a Pi 3:** governed FULL was clean and no
-  cut was audible to the owner. The ladder order needs no retuning so far.
+- **Governor restore, fixed on desktop, retest on the device:** a step's
+  stored saving is now scaled by load now / load when measured, never up
+  (`prGovSaving`). On the Pi 3 it had held level 6 at 59% under budget 80.
+  Retest: turn a heavy patch down to about 60% and see whether steps come
+  back. Still possible: knob moves made while a step is being measured
+  inflate its saving.
+- **Auto-detect chooses FULL on a Pi 3 now.** On the next device session,
+  confirm a fresh load (no `mode.txt`) says `FULL graph` with screen fps 15.
+  The ladder order needs no retuning so far.
 - **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
   pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.

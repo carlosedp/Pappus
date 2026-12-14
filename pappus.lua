@@ -62,34 +62,40 @@ local MAX_MARKS = 96
 -- ---------------------------------------------------------------------------
 
 -- A factory norns is a Raspberry Pi 3 compute module. A shield is whatever the
--- owner put underneath it, which since 2019 is usually a Pi 4. The whole
--- instrument - two granulators, forty-eight resonators, a real short-time
--- Fourier transform, a screen redraw and sixty modulator updates a second -
--- measures comfortable on a Pi 4 and lands at ninety per cent plus, with audio
--- dropouts, on a Pi 3. PARAMS > PERFORMANCE existed to let an owner claw some
--- of that back by hand, and the reports kept coming: a page of settings is not
--- a fix if you have to know to go and find it.
+-- owner put underneath it, which since 2019 is usually a Pi 4. Upstream's
+-- whole instrument - one SynthDef computing everything every block - landed at
+-- ninety per cent plus on a Pi 3 from the moment it loaded, so a Pi 3 used to
+-- get a cut-down LITE graph by default.
 --
--- So the script asks what it is running on and builds itself accordingly.
--- Engine_Pappus.sc RUNS THE SAME TEST, in prLiteMode, off the same two files
--- and the same override, and compiles a smaller graph when it fails - the two
--- have to agree, because the engine's answer decides whether GRAINSWARM 2
--- makes any sound and this one decides whether its pages exist.
+-- NOT ANY MORE: AUTO IS FULL ON EVERY MACHINE. The engine now pauses what is
+-- silent and its governor takes detail away before the DSP load passes the
+-- cpu budget. Measured on a factory norns (HARDWARE-RESULTS.md): FULL idles
+-- at about 21% and, with every stage lit, the governor holds it near 75% with
+-- no dropouts and no cut the owner could hear. LITE stays as an override, for
+-- an owner who would rather have the headroom than the second granulator.
 --
--- Three inputs, in order of authority:
+-- What the machine still decides is SLOW, below: the screen and encoders of a
+-- Pi 3 are a Pi 3's whatever the engine is, so the UI economies still follow
+-- the hardware. lite_mode(true) answers that question.
+--
+-- Engine_Pappus.sc RUNS THE SAME TEST for the engine choice, in prLiteMode,
+-- off the same override - the two have to agree, because the engine's answer
+-- decides whether GRAINSWARM 2 makes any sound and this one decides whether
+-- its pages exist.
+--
+-- The engine choice, in order of authority:
 --
 --   PAPPUS_LITE      an environment variable, for the test harness - 1/lite
 --                    forces LITE, 0/full forces FULL
 --   mode.txt         in the script's own data folder, holding "lite" or
---                    "full". This is what the ENGINE param on PARAMS >
---                    PERFORMANCE writes, for an owner who disagrees with the
---                    detection - a Pi 3 shield with nothing else running, or
---                    a Pi 4 with a heavy pset and a full audio/ folder.
---   the device tree  bcm2711 (Pi 4, 400, CM4) and bcm2712 (Pi 5, CM5) are
---                    FULL; any other Raspberry Pi is LITE
+--                    "full". This is what the "engine (next load)" param on
+--                    PARAMS > PERFORMANCE writes.
+--   otherwise        FULL
 --
--- A machine with no device tree at all - a desktop running the test harness -
--- is FULL. Unknown is not the same as slow.
+-- The machine (lite_mode(true), for SLOW): PAPPUS_LITE as above, then the
+-- device tree - bcm2711 (Pi 4, 400, CM4) and bcm2712 (Pi 5, CM5) are fast, any
+-- other Raspberry Pi is slow, and a machine with no device tree at all - a
+-- desktop running the test harness - is fast. Unknown is not the same as slow.
 --
 -- No new file-level local for the reader: the main chunk is at Lua's two
 -- hundred local ceiling, so it lives inside the function that uses it.
@@ -122,6 +128,9 @@ function lite_mode(machine_only)
       if t:find("full", 1, true) then return false end
     end
   end
+  -- No override: the engine is FULL everywhere (the governor keeps a Pi 3 in
+  -- budget). Only the question about the HARDWARE goes on to the device tree.
+  if not machine_only then return false end
   -- /proc/device-tree/compatible is NUL-separated - "raspberrypi,4-model-b"
   -- then "brcm,bcm2711" - and a plain byte read hands the NULs back as
   -- ordinary characters, so a find still locates either half. Both files are
@@ -3206,17 +3215,15 @@ local function add_params()
   -- ENGINE, and it is FIRST because it is the one that decides what all the
   -- rest of this page is for.
   --
-  -- AUTO reads the machine: a Pi 4 or newer gets the whole instrument, a
-  -- factory norns or an older shield gets LITE - one granulator, half the
-  -- resonator bank, LOSS as a filter rather than a transform, and a screen
-  -- and modulator rate that a Pi 3 can hold. What LITE takes out is listed in
-  -- the readme and at each site in Engine_Pappus.sc.
+  -- AUTO is the whole instrument on every machine, a factory norns included:
+  -- idle modules pause and the governor (cpu budget, below) keeps the load in
+  -- budget. The screen and modulator rates still follow the machine (SLOW).
   --
-  -- The two overrides are for the cases detection cannot see. FULL is for a
-  -- Pi 3 owner who wants both granulators and will pay for them - a shield
-  -- with nothing else running, a light pset, an empty audio/ folder. LITE is
-  -- for a Pi 4 owner who is running out of headroom anyway, because a Pi 4
-  -- with a full audio/ folder and every stage lit is not automatically fine.
+  -- LITE is for an owner who would rather have the headroom than the second
+  -- granulator: one granulator, half the resonator bank, LOSS as a filter
+  -- rather than a transform. What it takes out is listed in the readme and at
+  -- each site in Engine_Pappus.sc. FULL is the same as AUTO today, and stays
+  -- so a written choice survives a future change of default.
   --
   -- IT TAKES EFFECT ON THE NEXT LOAD, and it has to: the engine's graph is a
   -- SynthDef, compiled once when the engine is allocated, and a SynthDef's
@@ -3308,7 +3315,7 @@ local function add_params()
   -- time-based and advances by dt - it is the number of times a second the
   -- picture is rebuilt.
   --
-  -- THE DEFAULT MOVES WITH THE MACHINE. On LITE the four settings below all
+  -- THE DEFAULT MOVES WITH THE MACHINE. On a slow one (SLOW) the four below all
   -- start at their cheaper end - fifteen frames, fifteen on the grid, LITE
   -- detail, thirty modulator updates - because a factory norns wants all four
   -- and asking its owner to find this page and set them one at a time is how

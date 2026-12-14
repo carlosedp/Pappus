@@ -15,9 +15,10 @@ Engine_Pappus : CroneEngine {
 	var <grp, <buf, <bufr, <buf2, <buf2r, <dbuf, <envbufs, <patbuf, <patbuf2, <mbus;
 	var <loopbufs, graph, abus, nodes, nstate, ngen, params, <cut;
 	// the governor (prGovTick): budget in % of scsynth's own DSP load, 0 =
-	// off; the ladder level in force; each step's measured saving
-	var <budget = 80, <level = 0, gsave, gpend, gbefore, glast = 0, gcalm = 0,
-		gtask, <gcpu = 0;
+	// off; the ladder level in force; each step's measured saving, and the
+	// load it was measured at
+	var <budget = 80, <level = 0, gsave, gat, gpend, gbefore, glast = 0,
+		gcalm = 0, gtask, <gcpu = 0;
 	// LITE. True on a machine that cannot carry the whole graph - see
 	// prLiteMode for how that is decided. Read at alloc: LITE builds the
 	// graph without GRAINSWARM 2 and the second tier of each resonator
@@ -51,34 +52,31 @@ Engine_Pappus : CroneEngine {
 	// ===================================================================
 	// A factory norns is a Raspberry Pi 3 compute module. A shield is
 	// whatever the owner put underneath it, which since 2019 is usually a
-	// Pi 4. The whole graph - two granulators, forty-eight resonators, a
-	// real short-time Fourier transform and one PlayBuf per file in audio/
-	// - measures comfortable on a Pi 4 and lands at ninety per cent plus,
-	// with audio dropouts, on a Pi 3. That is not a setting anybody should
-	// have to find: the def that gets compiled should already fit the
-	// machine it is compiled on.
+	// Pi 4. Upstream's single SynthDef sat at ninety per cent plus on a Pi 3
+	// from load, so a Pi 3 used to get the cut-down LITE graph by default.
 	//
-	// So: read the device tree, and if this is not a Pi 4 or newer, build
-	// the LITE graph instead. What LITE gives up is listed at each site,
-	// and pappus.lua runs THE SAME TEST (see lite_mode there) so the
-	// script's own pages agree with the engine about what exists.
+	// NOT ANY MORE: AUTO IS FULL ON EVERY MACHINE. Idle nodes pause, and
+	// the governor (prGovTick) takes detail away before the load passes the
+	// budget. On a factory norns FULL idles at about 21% and, with every
+	// stage lit, is held near 75% with no dropouts (HARDWARE-RESULTS.md).
+	// LITE - what it gives up is listed at each site - is an override now,
+	// for an owner who would rather have the headroom.
 	//
-	// Three inputs, in order of authority:
+	// In order of authority:
 	//
 	//   PAPPUS_LITE      an environment variable, for the test harness -
 	//                    1/lite forces LITE, 0/full forces FULL
 	//   data/pappus/     mode.txt, holding "lite" or "full" - what the
-	//                    ENGINE param on PARAMS > PERFORMANCE writes, for
-	//                    an owner who disagrees with the detection
-	//   the device tree  bcm2711 (Pi 4, 400, CM4) and bcm2712 (Pi 5, CM5)
-	//                    are FULL; any other Raspberry Pi is LITE
+	//                    "engine (next load)" param on PARAMS > PERFORMANCE
+	//                    writes
+	//   otherwise        FULL
 	//
-	// A machine with no device tree at all - a desktop running scsynth,
-	// which is where the tests run - is FULL. Unknown is not the same as
-	// slow, and crippling a developer's laptop to be safe would hide the
-	// full graph from the only place it is easy to look at.
+	// pappus.lua's lite_mode answers the same question off the same two
+	// inputs, and has to agree: this decides whether GRAINSWARM 2 makes a
+	// sound, that decides whether its pages exist. The script still reads
+	// the device tree, but only for its UI economies (SLOW).
 	prLiteMode {
-		var env, path, txt, dt = "";
+		var env, path, txt;
 		env = "PAPPUS_LITE".getenv;
 		if(env.notNil) {
 			env = env.asString.toLower;
@@ -94,21 +92,7 @@ Engine_Pappus : CroneEngine {
 				if(txt.contains("full")) { ^false };
 			};
 		};
-		// /proc/device-tree/compatible is NUL-separated - "raspberrypi,
-		// 4-model-b\0brcm,bcm2711" - and readAllString hands the NULs back
-		// as ordinary characters, so a substring search still finds either
-		// half. Both files are read because a Compute Module names itself
-		// in `model` and its SoC only in `compatible`.
-		#["/proc/device-tree/compatible", "/proc/device-tree/model"].do { arg f;
-			if(File.exists(f)) {
-				var t = File.readAllString(f);
-				if(t.notNil) { dt = dt ++ t.toLower ++ " " };
-			};
-		};
-		if(dt.contains("bcm").not and: { dt.contains("raspberry").not }) { ^false };
-		^#["bcm2711", "bcm2712", "pi 4", "pi 5",
-			"compute module 4", "compute module 5"].any({ arg k;
-				dt.contains(k) }).not;
+		^false
 	}
 
 	// mkdir -p, one level at a time. File.mkdir will not create parents.
@@ -276,6 +260,7 @@ Engine_Pappus : CroneEngine {
 		this.prActivity;
 
 		gsave = Array.fill(graph[\ladder].size, { nil });
+		gat = Array.fill(graph[\ladder].size, { nil });
 		gtask = Routine({ loop { this.prGovTick; 0.5.wait } }).play(SystemClock);
 		this.addCommand("budget", "f", { arg msg;
 			budget = msg[1];
@@ -549,6 +534,7 @@ Engine_Pappus : CroneEngine {
 		if(now - glast < 1.2) { ^this };    // let the last change settle
 		if(gpend.notNil) {
 			gsave[gpend] = (gbefore - cpu).max(1);
+			gat[gpend] = cpu.max(1);
 			gpend = nil;
 		};
 		if(cpu > budget and: { level < maxl }) {
@@ -564,7 +550,7 @@ Engine_Pappus : CroneEngine {
 			gcalm = 0;
 		} {
 			if(level > 0) {
-				var s = gsave[level - 1] ? 10;
+				var s = this.prGovSaving(level - 1, cpu);
 				if(this.prStepUseful(level - 1).not) {
 					// nothing to give back: just step down past it
 					this.prGovLevel(level - 1);
@@ -579,6 +565,22 @@ Engine_Pappus : CroneEngine {
 				};
 			};
 		};
+	}
+
+	// What giving step i back would cost NOW. The saving was measured once,
+	// when the step went in, with the patch of that moment. A step's cost
+	// scales with how busy the patch is - capping grain overlap saves a lot
+	// in a dense cloud and little in a sparse one - so once the load has
+	// fallen, the stored number overstates it, and the step was held long
+	// after there was room for it (on a Pi 3: level 6 held at 59% under a
+	// budget of 80, HARDWARE-RESULTS.md). So it is scaled by the load now
+	// over the load it was measured at - never up: a heavier patch than the
+	// one measured keeps the measured number, and in a steady patch the two
+	// loads are the same and nothing changes, so this cannot make the
+	// governor flap where it held still before.
+	prGovSaving { arg i, cpu;
+		var s = gsave[i] ? 10, at = gat[i];
+		^if(at.isNil) { s } { s * (cpu / at).clip(0, 1) }
 	}
 
 	// Would applying ladder step i take anything away right now?

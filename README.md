@@ -83,24 +83,25 @@ GRAINSWARM 2 /
 
 ## FULL and LITE
 
-**The script asks what it is running on and builds itself to fit.** A factory
-norns is a Raspberry Pi 3 compute module; a shield is whatever is underneath
-it, which since 2019 is usually a Pi 4. The whole instrument measures
-comfortable on a Pi 4 and lands at ninety per cent plus, with audio dropouts,
-on a Pi 3 — so on a Pi 3 it builds a smaller instrument instead.
+**Every machine gets the whole instrument, a factory norns included.** Idle
+modules cost nothing (below), and the CPU governor takes detail away before
+the load gets too high. Measured on a factory norns (a Raspberry Pi 3): FULL
+idles at about 21% DSP load, and with every stage lit the governor holds it
+near 75% with no dropouts (`HARDWARE-RESULTS.md`).
 
-Both halves run the same test, off `/proc/device-tree`: `lite_mode` in
-`pappus.lua` and `prLiteMode` in `lib/Engine_Pappus.sc`. bcm2711 (Pi 4, 400,
-CM4) and bcm2712 (Pi 5, CM5) get FULL; any other Raspberry Pi gets LITE. A
-machine with no device tree at all — a desktop running the tests — gets FULL,
-because unknown is not the same as slow.
+What still follows the machine is the **UI**: on a Pi 3 the screen, grid and
+modulator rates start at their cheaper settings (see PERFORMANCE below).
+`lite_mode` in `pappus.lua` reads `/proc/device-tree` for that: bcm2711 (Pi 4,
+400, CM4) and bcm2712 (Pi 5, CM5) are fast, any other Raspberry Pi is slow, and
+a machine with no device tree (a desktop running the tests) is fast.
 
-**PARAMS > PERFORMANCE > ENGINE** shows what it decided and lets you disagree.
-FULL is there for a Pi 3 owner who wants both granulators and will pay for
-them; LITE is there for a Pi 4 owner who is running out of headroom anyway. It
-takes effect on the **next load** and has to: the engine is one SynthDef, and a
-SynthDef's topology is fixed the moment it is compiled. The choice is written
-to `mode.txt` in the script's data folder, which both sides read at load.
+**LITE** is a smaller instrument for an owner who would rather have the
+headroom: one granulator, half the resonator bank, LOSS as a filter. Choose it
+in **PARAMS > PERFORMANCE > engine (next load)**; the line under it shows what
+is running. It takes effect on the **next load**, because the graph is built
+when the engine is allocated. The choice is written to `mode.txt` in the
+script's data folder, which both the script and the engine
+(`prLiteMode` in `lib/Engine_Pappus.sc`) read at load.
 
 `PAPPUS_LITE=1` forces LITE for the test harness, on either side.
 
@@ -198,23 +199,26 @@ not always.
   turned up at once, by taking away detail you are least likely to hear in
   a busy patch, one step at a time:
 
-  | step | what goes |
-  |---|---|
-  | 1 | DELAY's diffusion |
-  | 2 | RESONATOR's upper three partials per voice (MODAL) / second comb (STRING) |
-  | 3 | LOSS's transform, swapped for two lowpasses |
-  | 4 | SWARM's duplicate grains |
-  | 5–6 | grain overlap, capped at 6 then 3 per voice (shorter grains, same loudness) |
-  | 7–8 | voice stealing: each swarm plays at most 6, then 4, of its gated voices — the top rows give way |
+  | step | what goes                                                                                       |
+  | ---- | ----------------------------------------------------------------------------------------------- |
+  | 1    | DELAY's diffusion                                                                               |
+  | 2    | RESONATOR's upper three partials per voice (MODAL) / second comb (STRING)                       |
+  | 3    | LOSS's transform, swapped for two lowpasses                                                     |
+  | 4    | SWARM's duplicate grains                                                                        |
+  | 5–6  | grain overlap, capped at 6 then 3 per voice (shorter grains, same loudness)                     |
+  | 7–8  | voice stealing: each swarm plays at most 6, then 4, of its gated voices — the top rows give way |
 
   It never removes a module you turned up. It measures what each step
   actually saves on your machine with your patch, and gives a step back only
-  when there is room for it plus a margin, so it does not flap. While it is
+  when there is room for it plus a margin, so it does not flap. If the patch
+  has got lighter since, it scales that saving down with the load, so steps
+  come back as soon as they fit. While it is
   holding something back the header shows **GOV n**, and **CPU nn Gn** when
   over 70 %. Not saved in psets: it describes the machine, not the patch.
 
-If you are seeing high CPU or hearing clicks, first check PARAMS >
-PERFORMANCE > ENGINE says LITE — and the other things worth knowing:
+If you are seeing high CPU or hearing clicks, first check that the cpu
+budget is not OFF, then try LITE in PARAMS > PERFORMANCE > engine (next load)
+— and the other things worth knowing:
 
 - **audio/** is scanned at load and every `.wav` in it becomes a NOISE type
   and a RESONATOR GRAIN type. Every one of them is held in memory for the

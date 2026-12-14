@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import defload as D  # noqa: E402
 
 # Commands this engine adds; everything else must match the old engine.
-NEW_COMMANDS = {"budget": "f", "sampleload": "is"}
+NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": "f"}
 
 STUB = r'''
 CronePollRegistry {
@@ -140,6 +140,18 @@ s.waitForBoot {
 	~say.("GOV", "off", e.level, e.cut.asArray.sort.join(","), e.gcpu.round(0.1));
 	~states.(e, "ungoverned");
 	e.cmd(\budget, 80);
+
+	// THE RESTORE ESTIMATE. A step measured saving 18 at a load of 75 is
+	// worth 18 at 75, less at a lighter 59, never more at a heavier 90;
+	// unmeasured it is the measured saving, and never measured it is 10.
+	e.slotAt(\gsave).put(5, 18); e.slotAt(\gat).put(5, 75);
+	~say.("GOVSAVE", "at", e.prGovSaving(5, 75).round(0.01));
+	~say.("GOVSAVE", "lighter", e.prGovSaving(5, 59).round(0.01));
+	~say.("GOVSAVE", "heavier", e.prGovSaving(5, 90).round(0.01));
+	e.slotAt(\gat).put(5, nil);
+	~say.("GOVSAVE", "noload", e.prGovSaving(5, 59).round(0.01));
+	e.slotAt(\gsave).put(5, nil);
+	~say.("GOVSAVE", "unmeasured", e.prGovSaving(5, 59).round(0.01));
 
 	// SAMPLE LOADING: a stereo file from audio/ lands in both halves of
 	// GRAINSWARM 1's capture, and the rest of the buffer is cleared.
@@ -272,6 +284,14 @@ def main():
         fails.append("governor did not climb under a 2%% budget: %s" % gov.get("low"))
     if "off" not in gov or int(gov["off"][0]) != 0 or gov["off"][1]:
         fails.append("budget off did not give everything back: %s" % gov.get("off"))
+
+    gs = dict(re.findall(r"^GOVSAVE (\S+) ([0-9.]+)$", res, re.M))
+    want_gs = {"at": 18.0, "lighter": 14.16, "heavier": 18.0, "noload": 18.0,
+               "unmeasured": 10.0}
+    for k, v in want_gs.items():
+        if k not in gs or abs(float(gs[k]) - v) > 0.01:
+            fails.append("governor restore estimate %s: %s, wanted %s"
+                         % (k, gs.get(k), v))
 
     states = dict(re.findall(r"^STATE (\S+) (.*)$", res, re.M))
 

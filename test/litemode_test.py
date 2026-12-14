@@ -1,17 +1,20 @@
-"""FULL or LITE: does each side name the same machine?
+"""FULL or LITE: does each side make the same choice?
 
-The engine compiles one of two graphs depending on what it is running on
-(prLiteMode in Engine_Pappus.sc) and the script builds one of two instruments
-off the same question (lite_mode in pappus.lua). THE TWO HAVE TO AGREE. If the
+The engine compiles one of two graphs (prLiteMode in Engine_Pappus.sc) and the
+script builds one of two instruments off the same question (lite_mode in
+pappus.lua). AUTO is FULL on every machine now - the governor keeps a Pi 3 in
+budget - so only the override can choose LITE. THE TWO HAVE TO AGREE. If the
 engine says LITE and the script says FULL, GRAINSWARM 2 gets two pages, a
 waveform, a grid lane and a visualiser over a granulator that was never built -
 silence with a picture of a sound on top, which is exactly the class of failure
 this codebase keeps paying for. If it goes the other way, the pages are gone
 and the granulator is running anyway.
 
-So both are asked the same eleven questions here, against the device-tree
+So both are asked the same twelve questions here, against the device-tree
 strings real machines actually publish, and the answers are compared to each
-other as well as to what they should be.
+other as well as to what they should be. The script is also asked the second
+question, which still does read the device tree: is the MACHINE slow (SLOW),
+which sets the UI economies' defaults.
 
 Neither side can be imported: prLiteMode is a method on a class that needs
 CroneEngine, and pappus.lua wants the whole norns API. So each is driven the
@@ -33,44 +36,49 @@ SCRIPT = os.path.join(ROOT, "pappus.lua")
 
 NUL = "\0"
 
-# label, /proc/device-tree/compatible, /proc/device-tree/model, mode.txt, LITE?
+# label, /proc/device-tree/compatible, /proc/device-tree/model, mode.txt,
+# LITE? (the engine choice), SLOW? (the machine)
 #
 # The compatible strings are NUL-separated lists, which is what the devicetree
 # filesystem actually hands over and why both sides search rather than parse.
 CASES = [
     ("Pi 4 model B",
      "raspberrypi,4-model-b" + NUL + "brcm,bcm2711" + NUL,
-     "Raspberry Pi 4 Model B Rev 1.4" + NUL, None, False),
+     "Raspberry Pi 4 Model B Rev 1.4" + NUL, None, False, False),
     ("Pi 5",
      "raspberrypi,5-model-b" + NUL + "brcm,bcm2712" + NUL,
-     "Raspberry Pi 5 Model B Rev 1.0" + NUL, None, False),
+     "Raspberry Pi 5 Model B Rev 1.0" + NUL, None, False, False),
     ("CM4",
      "raspberrypi,4-compute-module" + NUL + "brcm,bcm2711" + NUL,
-     "Raspberry Pi Compute Module 4 Rev 1.1" + NUL, None, False),
+     "Raspberry Pi Compute Module 4 Rev 1.1" + NUL, None, False, False),
     ("Pi 400",
      "raspberrypi,400" + NUL + "brcm,bcm2711" + NUL,
-     "Raspberry Pi 400 Rev 1.0" + NUL, None, False),
+     "Raspberry Pi 400 Rev 1.0" + NUL, None, False, False),
     # the one that matters: a factory norns names itself only in `model`, and
-    # its SoC is bcm2837 either way
+    # its SoC is bcm2837 either way. FULL engine, slow machine.
     ("factory norns (CM3)",
      "raspberrypi,3-compute-module" + NUL + "brcm,bcm2837" + NUL,
-     "Raspberry Pi Compute Module 3 Rev 1.0" + NUL, None, True),
+     "Raspberry Pi Compute Module 3 Rev 1.0" + NUL, None, False, True),
     ("Pi 3B+ shield",
      "raspberrypi,3-model-b-plus" + NUL + "brcm,bcm2837" + NUL,
-     "Raspberry Pi 3 Model B Plus Rev 1.3" + NUL, None, True),
+     "Raspberry Pi 3 Model B Plus Rev 1.3" + NUL, None, False, True),
     ("Pi Zero 2 W",
      "raspberrypi,model-zero-2-w" + NUL + "brcm,bcm2837" + NUL,
-     "Raspberry Pi Zero 2 W Rev 1.0" + NUL, None, True),
+     "Raspberry Pi Zero 2 W Rev 1.0" + NUL, None, False, True),
     # a desktop has no device tree at all, and unknown is not the same as slow
-    ("no device tree", None, None, None, False),
-    # ...and the override beats the machine, in both directions
+    ("no device tree", None, None, None, False, False),
+    # ...and the override chooses the engine, in both directions, without
+    # changing what the machine is
     ("Pi 3 + mode.txt full",
      "raspberrypi,3-compute-module" + NUL + "brcm,bcm2837" + NUL,
-     None, "full\n", False),
+     None, "full\n", False, True),
     ("Pi 4 + mode.txt lite",
      "raspberrypi,4-model-b" + NUL + "brcm,bcm2711" + NUL,
-     None, "lite\n", True),
-    ("desktop + mode.txt lite", None, None, "lite\n", True),
+     None, "lite\n", True, False),
+    ("Pi 3 + mode.txt lite",
+     "raspberrypi,3-compute-module" + NUL + "brcm,bcm2837" + NUL,
+     None, "lite\n", True, True),
+    ("desktop + mode.txt lite", None, None, "lite\n", True, False),
 ]
 
 
@@ -100,8 +108,8 @@ def find_lua():
 def probe_body():
     """prLiteMode, lifted out and made callable on its own.
 
-    Two edits, and only two. The file paths become injectable so the same code
-    can be pointed at fixtures instead of at /proc, and `^` becomes a block's
+    Two edits, and only two. The mode.txt path becomes injectable so the same
+    code can be pointed at fixtures, and `^` becomes a block's
     non-local exit - a method return is a PARSE ERROR inside an interpreted
     Function, and sclang answers a parse error by sitting in its REPL with
     nothing on stdout, so getting this wrong looks exactly like a hang.
@@ -112,13 +120,8 @@ def probe_body():
     body = src[i + len("\tprLiteMode "):j].rstrip()
     body = body.replace(
         'Platform.userHomeDir ++ "/dust/data/pappus/mode.txt"', "~modepath")
-    body = body.replace(
-        '#["/proc/device-tree/compatible", "/proc/device-tree/model"]',
-        "~dtfiles")
     body = (body.replace("^true", "ret.value(true)")
-                .replace("^false", "ret.value(false)")
-                .replace('^#["bcm2711"', 'ret.value(#["bcm2711"')
-                .replace("dt.contains(k) }).not;", "dt.contains(k) }).not);"))
+                .replace("^false", "ret.value(false)"))
     assert "^" not in body, "a return was left unconverted:\n" + body
     return "{ block { arg ret;" + body[body.index("{") + 1:].rstrip() + " }"
 
@@ -130,7 +133,7 @@ def engine_answers(work):
     fix = os.path.join(work, "sc")
     os.makedirs(fix, exist_ok=True)
     lines = []
-    for label, compat, model, mode, _want in CASES:
+    for label, compat, model, mode, _want, _slow in CASES:
         # a fresh folder per case, so a file from the last one cannot be read
         # by this one - the whole point is what happens when a file is ABSENT
         sub = os.path.join(fix, label.replace(" ", "_").replace("/", "_"))
@@ -195,7 +198,7 @@ end
 
 dofile("pappus.lua")
 io.open = real_open
-print("ANSWER " .. tostring(LITE))
+print("ANSWER " .. tostring(LITE) .. " " .. tostring(SLOW))
 '''
 
 
@@ -204,7 +207,7 @@ def lua_answers(work):
     if not lua:
         return None
     out = []
-    for label, compat, model, mode, _want in CASES:
+    for label, compat, model, mode, _want, _slow in CASES:
         sub = os.path.join(work, "lua", label.replace(" ", "_").replace("/", "_"))
         os.makedirs(sub, exist_ok=True)
         if mode is not None:
@@ -226,32 +229,36 @@ def lua_answers(work):
                 if l.startswith("ANSWER ")]
         if not line:
             return ["lua probe said nothing:\n" + (r.stdout + r.stderr)[-1200:]]
-        out.append(line[0].split()[1] == "true")
+        w = line[0].split()
+        out.append((w[1] == "true", w[2] == "true"))
     return out
 
 
 def lua_source_matches():
     """The two implementations, compared as text rather than as behaviour.
 
-    The Lua side cannot be pointed at a fake /proc - it reads the absolute
-    path, and on a desktop there is nothing there - so the eleven machines can
-    only be put to the engine. What can be checked on this side is that the
-    script is asking the SAME question: same two files, same fast list, same
-    override name. A key added to one list and not the other is precisely how
-    the two would drift apart and nothing would say so.
+    Both sides must read the same override: same file, same variable. The
+    device tree is the script's alone now (for SLOW), so its fast list is
+    checked on that side only - and the engine must NOT read it, or a Pi 3
+    would get the LITE graph under a script that built FULL's pages.
     """
     lua = open(SCRIPT).read()
     sc = open(ENGINE).read()
     bad = []
-    for token in ("/proc/device-tree/compatible", "/proc/device-tree/model",
-                  "mode.txt", "PAPPUS_LITE",
-                  "bcm2711", "bcm2712", "pi 4", "pi 5",
-                  "compute module 4", "compute module 5"):
+    for token in ("mode.txt", "PAPPUS_LITE"):
         if token not in lua:
             bad.append("pappus.lua's lite_mode never mentions %r" % token)
         if token not in sc:
             bad.append("Engine_Pappus.sc's prLiteMode never mentions %r"
                        % token)
+    for token in ("/proc/device-tree/compatible", "/proc/device-tree/model",
+                  "bcm2711", "bcm2712", "pi 4", "pi 5",
+                  "compute module 4", "compute module 5"):
+        if token not in lua:
+            bad.append("pappus.lua's lite_mode never mentions %r" % token)
+    if "/proc/device-tree" in sc:
+        bad.append("Engine_Pappus.sc reads the device tree again: the engine "
+                   "choice must not depend on the machine")
     return bad
 
 
@@ -268,7 +275,7 @@ if __name__ == "__main__":
         fails.append("the engine answered %d of %d cases"
                      % (len(eng), len(CASES)))
     else:
-        for (label, _c, _m, _mo, want), got in zip(CASES, eng):
+        for (label, _c, _m, _mo, want, _s), got in zip(CASES, eng):
             mark = "ok" if got == want else "FAIL"
             print("  engine  %-24s lite=%-5s want=%-5s %s"
                   % (label, got, want, mark))
@@ -283,18 +290,22 @@ if __name__ == "__main__":
     elif lua and isinstance(lua[0], str):
         fails.extend(lua)
     else:
-        for (label, _c, _m, _mo, want), got in zip(CASES, lua):
-            mark = "ok" if got == want else "FAIL"
-            print("  script  %-24s lite=%-5s want=%-5s %s"
-                  % (label, got, want, mark))
+        for (label, _c, _m, _mo, want, wslow), (got, slow) in zip(CASES, lua):
+            ok = got == want and slow == wslow
+            print("  script  %-24s lite=%-5s want=%-5s slow=%-5s want=%-5s %s"
+                  % (label, got, want, slow, wslow, "ok" if ok else "FAIL"))
             if got != want:
                 fails.append("script called %s %s, wanted %s"
                              % (label, "LITE" if got else "FULL",
                                 "LITE" if want else "FULL"))
+            if slow != wslow:
+                fails.append("script called the %s machine %s, wanted %s"
+                             % (label, "slow" if slow else "fast",
+                                "slow" if wslow else "fast"))
         # ...and the claim this test exists for: not just that each side is
         # right, but that they are right TOGETHER, machine by machine.
         if eng and not isinstance(eng[0], str):
-            for (label, _c, _m, _mo, _w), e, l in zip(CASES, eng, lua):
+            for (label, *_r), e, (l, _s) in zip(CASES, eng, lua):
                 if e != l:
                     fails.append(
                         "engine and script DISAGREE about %s: %s vs %s"
@@ -305,4 +316,5 @@ if __name__ == "__main__":
         for f in fails:
             print("  FAIL " + f)
         sys.exit(1)
-    print("LITE MODE TEST OK  (both sides name the same machine)")
+    print("LITE MODE TEST OK  (both sides make the same choice; SLOW follows "
+          "the machine)")
