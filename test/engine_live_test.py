@@ -139,6 +139,15 @@ s.waitForBoot {
 	e.cmd(\budget, 0); 2.wait;
 	~say.("GOV", "off", e.level, e.cut.asArray.sort.join(","), e.gcpu.round(0.1));
 	~states.(e, "ungoverned");
+
+	// A CUT STEP IN FORCE IS STILL USEFUL. With the governor off (so no tick
+	// interferes), put steps 1-2 in by hand: their nodes pause because of
+	// the cut, and the steps must still count as holding something back,
+	// or the governor steps straight back past them and flaps.
+	e.prGovLevel(2); 1.5.wait;
+	~say.("CUTUSEFUL", e.cut.asArray.sort.join(","),
+		e.prStepUseful(0), e.prStepUseful(1));
+	e.prGovLevel(0); 1.wait;
 	e.cmd(\budget, 80);
 
 	// THE RESTORE ESTIMATE. A step measured saving 18 at a load of 75 is
@@ -284,6 +293,14 @@ def main():
         fails.append("governor did not climb under a 2%% budget: %s" % gov.get("low"))
     if "off" not in gov or int(gov["off"][0]) != 0 or gov["off"][1]:
         fails.append("budget off did not give everything back: %s" % gov.get("off"))
+
+    cu = re.search(r"^CUTUSEFUL (\S*) (\S+) (\S+)$", res, re.M)
+    # (LITE has no tier B, so there step 2 has nothing to cut and is never
+    # useful; step 1 must be either way)
+    if not cu or not cu.group(1) or cu.group(2) != "true" or \
+            (not lite and cu.group(3) != "true"):
+        fails.append("a cut step in force no longer counts as useful: %s"
+                     % (cu.group(0) if cu else "no CUTUSEFUL line"))
 
     gs = dict(re.findall(r"^GOVSAVE (\S+) ([0-9.]+)$", res, re.M))
     want_gs = {"at": 18.0, "lighter": 14.16, "heavier": 18.0, "noload": 18.0,

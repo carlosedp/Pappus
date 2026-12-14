@@ -83,8 +83,80 @@ installed and active during these runs. Section numbers refer to
 
 ## Not yet tested
 
-Sections 6 (the two deliberate sound changes), 7 (sample loading freeze
-time), 8 (REVERSE), 9 (DICE: K1 hold time), 10 (UI) and 11 (regression).
+Sections 6 (the two deliberate sound changes), 8 (REVERSE, by ear), 9 (DICE:
+K1 hold time), 10 (UI) and 11 (regression). Section 7's freeze time is
+measured (above); the rest of section 7 isn't.
+
+## Remote run on the device (Claude over SSH, 2026-12-14)
+
+Same Pi 3, driven from a desktop through the matron and sclang REPLs
+(params set by script, avgCPU sampled once a second, xruns from
+`_norns.audio_get_xrun_count()`). FULL by auto-detect (no `mode.txt`), SLOW
+true, screen fps 15. No input plugged in; the swarms were recording silence,
+which costs the same CPU.
+
+**Governor flapping, found and fixed.** With a patch that needed only ladder
+steps 1-2, the governor alternated between levels 1 and 2 every second or
+two: avgCPU 73-98%, 51 xruns in 11 s. Cause: `prStepUseful` asked whether a
+cut step's nodes were running, and a node the governor has cut is paused
+because of the cut, so the step looked useless and was given straight back.
+The owner's heavier patches never showed it, because they settled on a
+voice step (4-8), which doesn't pause nodes. Fixed: it now asks whether the
+patch needs the node (`prNeed`).
+
+| step | before the fix | after |
+| --- | --- | --- |
+| a idle, source OFF | 20.1 | 20.1 |
+| b source STEREO, SOS 0 | 19.9 | 20.1 |
+| c SOS .8, 4 voices, resonator/delay/reverb | 52.1 | 52.7 |
+| d everything, budget 80 | 80.8 (73-98), levels 1-2 flapping, 51 xruns / 11 s | **71.6 (70.6-74.4), level 4 steady, 0 xruns** |
+| e everything, budget OFF | 87.1, 158 xruns / 11 s | 86.8, 192 xruns / 11 s |
+
+From overload back to budget 80 it reached level 4 in about 6 s and held
+(31 xruns during those seconds, coming from the overloaded state).
+
+**Restore (the scaled-saving fix).** From level 4 at about 77%, the patch was
+lightened to about 55%. The governor gave steps back in about 12 s
+(4, 3, 2, 1, 0) and settled at 62% with nothing cut. 1 xrun in 40 s.
+
+**Crackles: neither screen fps nor REVERSE.** Patch d, budget 80, 32 s each:
+
+| fps | reverse | avgCPU | xruns |
+| --- | --- | --- | --- |
+| 15 | 0 | 73.4 | 2 |
+| 15 | 0.5 | 73.1 | 1 |
+| 25 | 0.5 | 73.5 | 2 |
+| 25 | 0 | 72.6 | 1 |
+| 15 | 0 | 72.1 | 0 |
+
+So a governed Pi 3 at about 73% has an occasional xrun (0-2 per 30 s)
+whatever the screen or REVERSE do. That is the likely source of the two
+crackles heard in free play. Worth trying: a default budget of 70.
+
+Also seen: in this run the level crept from 4 to 8, a step at a time,
+each time a parameter change spiked avgCPU over 80 for one reading, and it
+didn't come back down at about 72% (restoring needs room under 75). A
+sustained-over-budget rule, or a lower budget, would stop the ratchet.
+
+**Sample loading stalls sclang, not matron.** Longest gap between replies
+while loading into GRAINSWARM 1:
+
+| file | sclang | matron |
+| --- | --- | --- |
+| 10.4 s, 44.1 kHz stereo | 2.5 s | 0.1 s |
+| 79 s, 44.1 kHz stereo (60 s used) | 12.5 s | 0.1 s |
+
+The script's UI stays responsive, but the engine queues commands, and the
+governor and polls stop, for those seconds. The cost is the resampling loop
+in sclang (`prSampleLoad`); a 48 kHz file skips it. Moving the resampling
+off sclang is now worth doing.
+
+**Remote-testing gotcha.** On this norns logind's `RemoveIPC` is on (the
+default) and user `we` has no linger, so the last SSH session logging out
+deletes JACK's shared memory. Restarting the norns services after that
+leaves crone and matron unable to connect to JACK. While working over SSH,
+keep one session open for the duration (or `loginctl enable-linger we`,
+with the owner's agreement).
 
 ## What follows from this
 
@@ -95,3 +167,5 @@ session (desktop-tested, to be confirmed on the device):
   only. The device tree still sets the cheaper UI defaults (SLOW).
 - The governor scales a step's stored saving by current load / load when
   measured (never up), so steps come back sooner after a big moment.
+  Confirmed on the device (above).
+- The governor no longer flaps on cut steps (above).

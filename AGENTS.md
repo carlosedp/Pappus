@@ -208,17 +208,18 @@ reporting.
   Still unknown: how long sample loading freezes sclang on a Pi 3, and how
   long K1 must be held before dice counts. Settled: `avgCPU` is live on
   norns, and the governor works.
-- **Two crackles** with screen fps 25 and REVERSE on; not isolated yet (see
-  `HARDWARE-RESULTS.md`).
-- **Governor restore, fixed on desktop, retest on the device:** a step's
-  stored saving is now scaled by load now / load when measured, never up
-  (`prGovSaving`). On the Pi 3 it had held level 6 at 59% under budget 80.
-  Retest: turn a heavy patch down to about 60% and see whether steps come
-  back. Still possible: knob moves made while a step is being measured
-  inflate its saving.
-- **Auto-detect chooses FULL on a Pi 3 now.** On the next device session,
-  confirm a fresh load (no `mode.txt`) says `FULL graph` with screen fps 15.
-  The ladder order needs no retuning so far.
+- **Crackles:** not fps or REVERSE. A governed Pi 3 at about 73% has 0-2
+  xruns per 30 s regardless. Try a default budget of 70 and measure.
+- **Governor ratchet:** one-reading spikes over budget (e.g. on a parameter
+  change) add a step, and at about 72% there's no room to restore it, so the
+  level creeps up to 8. Consider requiring two over-budget ticks, or a
+  lower budget.
+- **Sample loading stalls sclang 12.5 s** for a 60 s 44.1 kHz file on a Pi 3
+  (2.5 s for 10 s); matron is unaffected. Move the resampling off sclang.
+- **Testing over SSH:** keep one SSH session open while you work; the last
+  logout deletes JACK's shared memory on this norns (details in
+  `HARDWARE-RESULTS.md`). The matron REPL is ws 5555 (newline), sclang is
+  5556 (code ends with ESC, `\x1b`); output comes back on the socket.
 - **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
   pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.

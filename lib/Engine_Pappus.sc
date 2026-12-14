@@ -473,15 +473,21 @@ Engine_Pappus : CroneEngine {
 	// generation counter catches. A substitute (graph[\subs]) is needed
 	// only while the node it stands in for is cut.
 	prWant { arg key;
-		var cond = graph[\conds][key];
 		var subs = graph[\subs] ?? { () };
-		var need = cond.isNil or: { cond.value(params) };
+		var need = this.prNeed(key);
 		var orig = subs.findKeyForValue(key);
 		^if(orig.notNil) {
 			need and: { cut.includes(orig) }
 		} {
 			need and: { cut.includes(key).not }
 		}
+	}
+
+	// Does the PATCH need this node - its cond alone, whatever the governor
+	// has cut?
+	prNeed { arg key;
+		var cond = graph[\conds][key];
+		^cond.isNil or: { cond.value(params) }
 	}
 
 	prActivity {
@@ -583,11 +589,21 @@ Engine_Pappus : CroneEngine {
 		^if(at.isNil) { s } { s * (cpu / at).clip(0, 1) }
 	}
 
-	// Would applying ladder step i take anything away right now?
+	// Would applying ladder step i take anything away right now - or, for a
+	// step in force, is it holding anything back?
+	//
+	// A cut step asks whether the PATCH needs its nodes (prNeed), not
+	// whether they are running: a node the governor has cut is paused
+	// BECAUSE of the cut, so asking nstate made every cut step look useless
+	// the moment it took effect, the next tick stepped straight back past
+	// it with no calm period, the node came back, the load went over budget
+	// and the step went in again - every second or two. Measured on a Pi 3
+	// with a patch that only needed steps 1-2: levels 1 and 2 alternating,
+	// avgCPU swinging 73-98, 51 xruns in 11 s.
 	prStepUseful { arg i;
 		var step = graph[\ladder][i];
 		^if(step[0] == \cut) {
-			step[1].any({ arg k; this.prCuttable(k) and: { nstate[k] == \on } })
+			step[1].any({ arg k; this.prCuttable(k) and: { this.prNeed(k) } })
 		} {
 			#[\voice1, \voice2].any({ arg k; nstate[k] == \on })
 		}
