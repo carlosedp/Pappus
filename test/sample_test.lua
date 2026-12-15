@@ -75,8 +75,17 @@ do
   check(entered and entered.filter == "audio", "the browser does not show audio files")
   check(entered and entered.dir and entered.dir:find("audio/", 1, true),
         "the browser did not start in the sample's folder: " .. tostring(entered and entered.dir))
+  -- the screen is the browser's while it is open: pappus's UI metro must not
+  -- draw over it (on the device it did, 25 times a second)
+  local drew = false
+  local real = redraw
+  redraw = function() drew = true end
+  for _ = 1, 5 do mock.advance_time(1 / 25); mock.metros[1].event() end
+  redraw = real
+  check(not drew, "the UI metro drew over the open file browser")
   local n0 = mock.calls.engine["sampleload"] or 0
   if cb then cb("cancel") end
+  check(sample_picking == false, "the browser closed, but pappus still doesn't draw")
   check((mock.calls.engine["sampleload"] or 0) == n0, "cancelling the browser loaded something")
   local f = params:get("m_sample")
   if cb then cb(f) end

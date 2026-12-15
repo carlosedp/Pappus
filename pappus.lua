@@ -3966,14 +3966,26 @@ end
 local SAMPLE_EXT = { wav = true, wave = true, aif = true, aiff = true, flac = true }
 
 -- SOURCE = FILE, K3 on the waveform: norns' file browser, starting in the
--- folder of the file loaded last (or dust/audio). It takes the screen and
--- keys while open (it swaps the redraw/key/enc globals) and hands them back.
+-- folder of the file loaded last (or dust/audio). It takes the keys and
+-- encoders while open (it swaps the key/enc globals) and hands them back.
+--
+-- The SCREEN it does not take from a script that draws on its own timer:
+-- on 2.9.4 fileselect.enter sets redraw to a no-op and then calls
+-- norns.menu.init(), which in play mode puts the script's redraw straight
+-- back - so the UI metro painted pappus over the browser 25 times a second
+-- (seen on the device: the list flashed up on each turn and vanished). So
+-- the metro holds off while sample_picking is set (a global: the main
+-- chunk is at the local limit).
+sample_picking = false
+
 function pick_sample(w)
   local cur = params:get(swid(w, "sample"))
   local dir = (type(cur) == "string" and cur:match("^(.*/)[^/]+%.%w+$")) or _path.audio
   local ok, fs = pcall(require, "fileselect")
   if not ok then return end
+  sample_picking = true
   fs.enter(dir, function(path)
+    sample_picking = false
     if path and path ~= "cancel" then params:set(swid(w, "sample"), path) end
   end, "audio")
 end
@@ -4621,7 +4633,8 @@ function init()
     if spettru_strings then spettru_strings(dt) end
     vis_update(dt)
     pappus_advance(dt)
-    redraw()
+    -- not while the file browser is open: see pick_sample
+    if not sample_picking then redraw() end
     grid_redraw()
   end
   ui_metro:start()
