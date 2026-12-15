@@ -86,6 +86,12 @@ SINES = [
      {"mplay": 2, "mspeed": 1.5}, 330, 0),
     ("seam, recording, -1x", dict(REC, mbuflen=3.003),
      {"mplay": 2, "mspeed": -1}, 220, 0),
+    # SOURCE OFF holds the buffer, at SOS 0 too (it used to write zeros
+    # over it): OFF at 5 s, then at 8 s locked and played - the recording
+    # must still be there. Measured from 9 s.
+    ("OFF holds, SOS 0", {}, {"msrc": 1, "_8": lock_at(1)}, 220, 0),
+    # SOURCE FILE plays the buffer at SOS 0, unlocked, and holds it
+    ("FILE plays, SOS 0", {}, {"msrc": 5, "mplay": 2, "mspeed": 1}, 220, 0),
 ]
 
 CHIRPS = [
@@ -108,8 +114,10 @@ def render(src, cases, tag):
     k = text.index("fork {")
     late = []
     for c in cases:
-        late.append("[" + ", ".join("[5.0, ['/n_set', 2000, \\%s, %s]]" % (kk, v)
-                                    for kk, v in c[2].items()) + "]")
+        ev = [(5.0, kk, v) for kk, v in c[2].items() if not kk.startswith("_")]
+        ev += [(8.0, kk, v) for kk, v in c[2].get("_8", {}).items()]
+        late.append("[" + ", ".join("[%s, ['/n_set', 2000, \\%s, %s]]" % (t, kk, v)
+                                    for t, kk, v in ev) + "]")
     # paused as the engine would pause them at the start; from 5 s on the
     # settings change, so nothing is paused (the engine would unpause the
     # tape node then): pause = false
@@ -142,6 +150,7 @@ def main():
     ref = 20 * math.log10(max(G.rms(G.read_wav(paths[0])[0][sk:]), 1e-9))
     for (name, _s, late, hz, allow), path in zip(SINES, paths):
         l, _r = G.read_wav(path)
+        sk = int(G.SR * (9.0 if "_8" in late else SKIP))
         secs = (len(l) - sk) / G.SR
         got = zc(l[sk:]) / 2 / secs
         lvl = 20 * math.log10(max(G.rms(l[sk:]), 1e-9))
@@ -150,7 +159,9 @@ def main():
         tol = 0.05 if "0.52" in name else 0.02
         # locked tape at the dry input's level; the recording cases overdub
         # (SOS 0.6), so their level is only reported
-        lvl_ok = abs(lvl - ref) < 1.0 if late.get("mlock") else True
+        lvl_ok = (abs(lvl - ref) < 1.0
+                  if (late.get("mlock") or late.get("_8") or late.get("msrc") == 5)
+                  else True)
         ok = abs(got - hz) < hz * tol and lvl_ok and cps <= allow + 1e-9
         if not ok:
             fails.append(name)

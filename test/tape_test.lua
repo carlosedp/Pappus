@@ -103,7 +103,7 @@ end
 params:set("m_play", 1)
 check(cell_at(pg, 1).id == "m_pitch", "GRAINS page cell 1 is not PITCH")
 -- E3 on the waveform (cell zero) switches PLAY
-for _ = 1, 10 do enc(2, -1) end
+for _ = 1, 10 do enc(1, -1) end
 check(current_cell() == 0, "could not select the waveform")
 enc(3, 1)
 check(params:get("m_play") == 2, "E3 on the waveform did not switch to TAPE")

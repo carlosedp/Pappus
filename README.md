@@ -44,13 +44,16 @@ Each GRAINSWARM records from the input, or plays a sound file.
   0 you hear the input passing straight through; raise **SOS** to bring the
   grains in (the waveform band says so while it is at 0). Long-press K3 locks
   the buffer.
-- **A sound file:** PARAMS > GRAINSWARM > **1 sample** (or **2 sample**).
-  Pick a WAV, AIFF or FLAC from `dust/audio`. The swarm is locked so the
-  file is not recorded over, and BUFFR becomes the file's length (2–60 s).
+- **A sound file:** with the waveform highlighted, turn E2 to **FILE** (the
+  last SOURCE) and press **K3**: norns' file browser opens on `dust/audio`
+  (PARAMS > GRAINSWARM > **1 sample** does the same). Pick a WAV, AIFF or
+  FLAC. SOURCE stays on FILE, which records nothing, so the file is never
+  recorded over, and the swarm plays it whatever SOS and LOCK are. BUFFR
+  becomes the file's length (2–60 s).
   A file at another sample rate is resampled to the engine's rate when it
   loads (by `sox`, which a norns has, so the knobs stay live; a 60 s file
-  takes a moment to arrive, and the old sound plays until it does). Unlock it or turn SOS down to start
-  recording over it again. A pset remembers which file it was; a snapshot
+  takes a moment to arrive, and the old sound plays until it does). Switch
+  SOURCE to an input to record over it. A pset remembers which file it was; a snapshot
   carries its own audio instead. To hear the file as it is rather than as
   grains, switch the swarm to TAPE (below).
 
@@ -74,8 +77,8 @@ tape's controls (the second page, BUFFR and the rest, stays as it is):
 
 The loop point is crossfaded, so any start and end loop without a click. The
 waveform shows the tape's playhead (the bright line) and a TAPE tag. Like the grains, the tape fades in with
-SOS (or LOCK), so a loaded sample, which is locked, plays as soon as PLAY is
-TAPE. Unlocked, the buffer keeps recording under the tape: at 1× the tape
+SOS (or LOCK, or SOURCE FILE), so a loaded sample plays as soon as MODE is
+TAPE. Unlocked with SOURCE on an input, the buffer keeps recording under the tape: at 1× the tape
 plays the input back a loop later, and at other speeds it is ducked for a
 moment where it crosses the record head, so it doesn't click there. SPEED
 can be an LFO destination (G1.SPEED, G2.SPEED). A swarm on TAPE pauses its

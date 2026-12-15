@@ -136,6 +136,13 @@ position to control rate: that smears dense 1× clouds (measured).
    in `tape_speed` (run from `update_timing`). On TAPE the first GRAINSWARM
    page's cells come from the page's `tape` list (`cell_at`), and achene's
    GRAIN page becomes its TAPE page (`A.tick`).
+11. **SOURCE FILE.** The last SOURCE (5): records nothing, holds the
+   buffer, and plays it at full (the grains' and tape's SOS crossfade
+   counts it like LOCK). K3 on the selected waveform opens norns'
+   `fileselect` (`pick_sample`); `sample_load` sets FILE instead of
+   locking. Fixed with it: OFF kept only SOS's share of the buffer, so at
+   SOS 0 it wrote zeros (a loaded sample vanished on unlock); OFF and FILE
+   now retain everything, in the engine and in the waveform model.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),

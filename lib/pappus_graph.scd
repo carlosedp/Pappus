@@ -109,23 +109,29 @@ var capdef = { arg name, pfx;
 		var src = k.("src", 1), msos = k.("sos", 0),
 			mlock = k.("lock", 0), mbuflen = k.("buflen", 8);
 		var run = \run.kr(1);
-		var ssel, capl, capr, frames, sos, sosret, sosin,
+		var ssel, capl, capr, frames, sos, sosret, sosin, srcon,
 			wlen, wphase, oldl, oldr, sxf;
 		ssel = src.round(1);
 		capl = cap[0];
 		capr = cap[1];
 		frames = BufFrames.kr(bufl);
 		sos = Lag.kr(msos, lagt).max(mlock).clip(0, 1);
-		sosret = (sos * 1.05).clip(0, 1);
-		sosin = ((1 - sos) * 4).clip(0, 1) * Lag.kr(run, 0.02)
-			* Lag.kr(ssel > 1.5, 0.02);
+		// SOURCE OFF (1) and FILE (5) record nothing and HOLD the buffer:
+		// retention 1. This used to keep only SOS's share, so OFF with SOS
+		// at 0 wrote zeros over the buffer - a loaded sample vanished the
+		// moment it was unlocked, though the script (and its picture of
+		// the buffer) took OFF to hold it.
+		srcon = Lag.kr((ssel > 1.5) * (ssel < 4.5), 0.02);
+		sosret = (sos * 1.05).clip(0, 1).max(1 - srcon);
+		sosin = ((1 - sos) * 4).clip(0, 1) * Lag.kr(run, 0.02) * srcon;
 		wlen = (Lag.kr(mbuflen, 0.1) * SampleRate.ir).clip(4800, frames);
 		wphase = Phasor.ar(0, BufRateScale.kr(bufl), 0, wlen);
 		oldl = BufRd.ar(1, bufl, wphase, 1, 1);
 		oldr = BufRd.ar(1, bufr, wphase, 1, 1);
 		BufWr.ar(((capl * sosin) + (oldl * sosret)).clip2(1), bufl, wphase, 1);
 		BufWr.ar(((capr * sosin) + (oldr * sosret)).clip2(1), bufr, wphase, 1);
-		sxf = (Lag.kr(msos, lagt).max(mlock).clip(0, 1) / 0.6).clip(0, 1);
+		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(ssel > 4.5, lagt))
+			.clip(0, 1) / 0.6).clip(0, 1);
 		Out.ar(\bph.kr(0), wphase);
 		Out.ar(\bout.kr(0), [capl, capr] * (sxf * 0.5pi).cos);
 	})
@@ -147,7 +153,8 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 			melen = k.("elen", 1), mephase = k.("ephase", 0),
 			mswarm = k.("swarm", 0), mswarmmode = k.("swarmmode", 1),
 			mlock = k.("lock", 0), msos = k.("sos", 0),
-			mreverse = k.("reverse", 0), mplay = k.("play", 1);
+			mreverse = k.("reverse", 0), mplay = k.("play", 1),
+			msrc = k.("src", 1);
 		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
 		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
 		var probs = ("probs" ++ sfx).asSymbol.kr(1 ! 8);
@@ -348,7 +355,9 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 		gsum = gsum * (2 / gover).sqrt;
 		gsum = gsum * 1.66;
 
-		sxf = (Lag.kr(msos, lagt).max(mlock).clip(0, 1) / 0.6).clip(0, 1);
+		// SOURCE FILE plays the buffer at full, as LOCK does
+		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(msrc > 4.5, lagt))
+			.clip(0, 1) / 0.6).clip(0, 1);
 		// PLAY: the cloud is silent in TAPE mode (the tape node plays the
 		// buffer instead), faded over 50 ms so the switch doesn't click. At
 		// GRAINS the gain is exactly 1, so nothing changes.
@@ -390,7 +399,7 @@ var tapedef = { arg name, pfx;
 		var mbuflen = k.("buflen", 8), mwinstart = k.("winstart", 0),
 			mwinend = k.("winend", 1), mspeed = k.("speed", 1),
 			mplay = k.("play", 1), mlock = k.("lock", 0), msos = k.("sos", 0),
-			mxfade = k.("xfade", 0.01);
+			mxfade = k.("xfade", 0.01), msrc = k.("src", 1);
 		var t_sync = \t_sync.tr(0);
 		var wphase = In.ar(\bph.kr(0), 1);
 		var frames, wlen, winlo, lo, hi, span, xf, len, spd, fwd, q, off,
@@ -435,7 +444,8 @@ var tapedef = { arg name, pfx;
 		r = (BufRd.ar(1, bufr, main, 1, 4) * duck.(main) * (f * 0.5pi).cos)
 			+ (BufRd.ar(1, bufr, other, 1, 4) * duck.(other) * (f * 0.5pi).sin);
 
-		sxf = (Lag.kr(msos, lagt).max(mlock).clip(0, 1) / 0.6).clip(0, 1);
+		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(msrc > 4.5, lagt))
+			.clip(0, 1) / 0.6).clip(0, 1);
 		Out.ar(\bout.kr(0), [l, r] * (sxf * 0.5pi).sin * actk.value
 			* Lag.kr(mplay > 1.5, 0.05));
 	})
@@ -916,12 +926,14 @@ buses: (in: 2, ci1: 2, ci2: 2, cd: 2, g1: 2, g2: 2, ph1: 1, ph2: 1, nz: 1, pana:
 // A node is only ever paused when its contribution is already zero, so
 // these are exact, not heuristics.
 conds: (
-	voice1: { arg p; (p[\msos].max(p[\mlock]) > 0) and: { p[\gates].sum > 0.001 }
-		and: { p[\mplay] < 1.5 } },
-	voice2: { arg p; (p[\nsos].max(p[\nlock]) > 0) and: { p[\gates2].sum > 0.001 }
-		and: { p[\nplay] < 1.5 } },
-	tape1: { arg p; (p[\msos].max(p[\mlock]) > 0) and: { p[\mplay] > 1.5 } },
-	tape2: { arg p; (p[\nsos].max(p[\nlock]) > 0) and: { p[\nplay] > 1.5 } },
+	voice1: { arg p; (p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
+		and: { p[\gates].sum > 0.001 } and: { p[\mplay] < 1.5 } },
+	voice2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
+		and: { p[\gates2].sum > 0.001 } and: { p[\nplay] < 1.5 } },
+	tape1: { arg p; (p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
+		and: { p[\mplay] > 1.5 } },
+	tape2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
+		and: { p[\nplay] > 1.5 } },
 	rnoise: { arg p; (p[\pwet] > 0) and: { p[\pgrain] > 0 } },
 	modal_a: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
 	modal_b: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
@@ -975,8 +987,8 @@ subs: (loss: \losslite),
 // Parameter defaults, for the engine's copy of the current values. Only
 // the ones the conds and holds read are needed.
 defaults: (
-	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1,
-	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1,
+	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1, msrc: 1,
+	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1, nsrc: 1,
 	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,

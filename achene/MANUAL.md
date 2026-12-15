@@ -182,7 +182,7 @@ on E3 or a mode; achene has the main ones, and the rest stay on the norns.
 | knob | name   | what it does                                                                          |
 | ---- | ------ | ------------------------------------------------------------------------------------- |
 | E5   | SOS    | sound on sound: 0 records over, the middle layers new on old, the top freezes          |
-| E6   | SRC    | what the swarm records: OFF, STEREO, MONO L, MONO R                                    |
+| E6   | SRC    | what the swarm records: OFF, STEREO, MONO L, MONO R, or FILE (plays a loaded file; pick it on the norns) |
 | E7   | BUFFR  | the buffer's length, 2–60 s                                                           |
 | E8   | WIN.ST | where the grains' window starts in the buffer                                          |
 | E9   | WIN.EN | where it ends                                                                          |

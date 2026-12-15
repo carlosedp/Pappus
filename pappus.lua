@@ -2053,7 +2053,7 @@ end
 -- nothing about WHY; "NO INPUT" says what is wrong and "STEREO IN" says what
 -- is happening, which is the same information a mixer prints on a channel.
 function src_label(i)
-  return ({ "NO INPUT", "STEREO IN", "MONO L", "MONO R" })[i] or "NO INPUT"
+  return ({ "NO INPUT", "STEREO IN", "MONO L", "MONO R", "FILE" })[i] or "NO INPUT"
 end
 
 local function scan_label()
@@ -2613,7 +2613,7 @@ local function add_params()
   -- write one input to BOTH buffers, so a mono source arrives centred rather
   -- than stacked against one speaker.
   params:add_option("m_src", "1 source",
-    { "OFF", "STEREO", "MONO L", "MONO R" }, 1)
+    { "OFF", "STEREO", "MONO L", "MONO R", "FILE" }, 1)
   params:set_action("m_src", function(x) engine.msrc(x) end)
 
   -- sound on sound. 0 records normally, the middle layers new over old with
@@ -2807,7 +2807,7 @@ local function add_params()
   -- selector's arithmetic gives a gain of zero for anything past MONO R - so
   -- the option survived as a setting that silently recorded nothing.
   params:add_option("n_src", "2 source",
-    { "OFF", "STEREO", "MONO L", "MONO R" }, 1)
+    { "OFF", "STEREO", "MONO L", "MONO R", "FILE" }, 1)
   params:set_action("n_src", function(x) engine.nsrc(x) end)
 
   params:add_control("n_sos", "2 sos",
@@ -3542,38 +3542,15 @@ local function advance_swarm(dt, w)
   local ret = math.min(sos * 1.05, 1)
   local ing = util.clamp((1 - sos) * 4, 0, 1)
 
-  -- SOURCE, mirrored from the engine. OFF gates the write shut and the
-  -- displayed buffer holds, exactly as the real one does.
+  -- SOURCE, mirrored from the engine. OFF and FILE gate the write shut and
+  -- the displayed buffer holds, exactly as the real one does. (It kept only
+  -- SOS's share, like the engine did, so both faded at SOS 0.)
   local src = params:get(swid(w, "src"))
-  if src == 1 then ing = 0 end
+  if src == 1 or src == 5 then ing = 0; ret = 1 end
   local lvl = in_amp
-  if src == 5 then
-    -- SWARM 2 RECORDING SWARM 1, and this is the line that made it look
-    -- broken.
-    --
-    -- It used to be `in_amp * (is swarm 1 firing)`. in_amp is the LIVE INPUT
-    -- level - so the moment swarm 1 was playing from a buffer it had already
-    -- captured, with nothing new coming in the front, this went to zero and
-    -- swarm 2's waveform drew a flat line. The engine was recording swarm 1
-    -- perfectly well the whole time; the picture said it was getting nothing,
-    -- which is worse than no picture.
-    --
-    -- The fix is to ask the right thing. Swarm 1's display already models what
-    -- swarm 1 is playing: the captured amplitude AT ITS OWN PLAYHEAD, gated by
-    -- whether a grain is firing. That is the same model its own waveform is
-    -- drawn from, so the two views agree with each other - which is the
-    -- property that actually matters here.
-    --
-    -- Still a model and not a measurement: nothing polls swarm 1's output.
-    local V1 = VS[1]
-    local f = 0
-    for v = 1, NVOICE do
-      if grains[v].on then f = math.max(f, V1.flash[v] or 0) end
-    end
-    local sl = util.clamp(
-      math.floor(win_map(V1.spos, 1) * WAVE_N) + 1, 1, WAVE_N)
-    lvl = (V1.wave[sl] or 0) * (0.35 + (0.65 * f))
-  end
+  -- (Source 5 used to be GRAINSWARM 1's output, modelled here; that option
+  -- went when the engine dropped it, and 5 is FILE now, which records
+  -- nothing.)
 
   V.slot_peak = math.max(V.slot_peak, lvl)
   V.wpos = (V.wpos + (dt / buflen(w))) % 1
@@ -3900,8 +3877,9 @@ end
 -- instead of recording one. The engine does the reading (and resamples a
 -- file that is not at the server's rate); this side makes it musical:
 --
---   * the swarm is LOCKED first, and the lock given time to land, or the
---     record head writes over the file the moment it arrives
+--   * SOURCE goes to FILE first, and is given time to land: FILE records
+--     nothing and holds the buffer (or the record head would write over the
+--     file the moment it arrives), and plays it whatever SOS and LOCK are
 --   * BUFFR becomes the file's length (clamped to 2..60 s), so the loop is
 --     the sample, not the sample plus silence
 --   * the output is ducked around the swap, the way a snapshot load is
@@ -3987,6 +3965,19 @@ end
 
 local SAMPLE_EXT = { wav = true, wave = true, aif = true, aiff = true, flac = true }
 
+-- SOURCE = FILE, K3 on the waveform: norns' file browser, starting in the
+-- folder of the file loaded last (or dust/audio). It takes the screen and
+-- keys while open (it swaps the redraw/key/enc globals) and hands them back.
+function pick_sample(w)
+  local cur = params:get(swid(w, "sample"))
+  local dir = (type(cur) == "string" and cur:match("^(.*/)[^/]+%.%w+$")) or _path.audio
+  local ok, fs = pcall(require, "fileselect")
+  if not ok then return end
+  fs.enter(dir, function(path)
+    if path and path ~= "cancel" then params:set(swid(w, "sample"), path) end
+  end, "audio")
+end
+
 function sample_load(w, path)
   if type(path) ~= "string" then return end
   local ext = path:match("%.([%w]+)$")
@@ -3997,7 +3988,9 @@ function sample_load(w, path)
   local dur = frames / rate
   local loop = util.clamp(dur, BUFLEN_MIN, BUFLEN_MAX)
   local function swap()
-    params:set(swid(w, "lock"), 2)
+    -- FILE: nothing records over it, and it plays whatever SOS and LOCK are
+    -- (it used to lock the swarm instead, and unlocking erased it)
+    params:set(swid(w, "src"), 5)
     if clock and clock.sleep then clock.sleep(0.08) end   -- the lock's 20 ms lag, and then some
     engine.sampleload(w, path)
     params:set(swid(w, "buflen"), loop)
@@ -4954,6 +4947,10 @@ function key(n, z)
           local id = PAGES[page].toggle
           if id then params:set(id, params:get(id) == 1 and 2 or 1) end
         end
+      elseif sel[page] == 0 and PAGES[page].sw
+          and params:get(swid(PAGES[page].sw, "src")) == 5 then
+        -- the waveform selected, SOURCE on FILE: K3 picks the file
+        pick_sample(PAGES[page].sw)
       else
         local was = LANE.at[LANE.n]
         goto_lane_index(LANE.at[LANE.n] + 1)
@@ -5856,7 +5853,10 @@ function draw_waveform()
   -- (Not while locked: a locked buffer plays whatever it holds - a loaded
   -- sample, with the source off - so neither hint is true then.)
   local hint
-  if lock_on then
+  if si == 5 then
+    -- FILE: what K3 does here, whatever else is going on
+    hint = (sel[page] == 0) and "K3 = PICK FILE" or "E1 TO WAVE, K3 = FILE"
+  elseif lock_on then
     hint = nil
   elseif si == 1 then
     hint = (sel[page] == 0) and "E2 = SOURCE" or "E1 TO WAVE, E2 = SRC"
