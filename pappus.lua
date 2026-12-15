@@ -628,6 +628,15 @@ local PAGES = {
     },
   },
   {
+    -- every modulation route on one grid (MX, below), in the instrument's
+    -- lane, just before SIGNAL
+    name = "MOD MATRIX",
+    short = "MATRIX",
+    kind = "matrix",
+    rows = 0,
+    cells = {},
+  },
+  {
     name = "SIGNAL",
     kind = "hallat",
     toggle = "mx_dim",
@@ -2172,6 +2181,7 @@ local EHIST_N = 96
 local env = { val = 0, peak = 0, hist = {}, hpos = 1, acc = 0,
               pk = { 0, 0, 0, 0, 0 } }
 for k = 1, EHIST_N do env.hist[k] = 0 end
+pappus.env = env   -- read by the MOD MATRIX page (MX) for its live pulse
 local mod_metro
 local mod_last = 0
 
@@ -2393,6 +2403,195 @@ local mod_stale = {}
 -- ...and the eight LFO slots already had their ids precomputed in LFO_ID; the
 -- envelope's two were still being concatenated here on every tick.
 local ENV_ID = { { d = "env_d1", a = "env_a1" }, { d = "env_d2", a = "env_a2" } }
+
+-- ---------------------------------------------------------------------------
+-- MOD MATRIX: every modulation route on one page, as a grid. Sources across
+-- (the eight LFOs and the envelope follower), the destinations in use down
+-- the side, a square at each crossing whose brightness is the amount.
+--
+-- It is a VIEW of the routing params, not a second copy of them: each
+-- source still has its two slots (lfoN_d1/a1, lfoN_d2/a2, env_d1/a1,
+-- env_d2/a2), and every edit here is a params:set on one of those - so the
+-- MODNI pages, psets and snapshots see exactly what this page does. A row
+-- is a destination some slot points at; the cell is that slot's amount.
+--
+--   E1 row, E2 column (0 is the name column), E3 the value:
+--     on a crossing, the amount; a crossing with no route takes the
+--     source's free slot ("L3 FULL" in the header when both are used)
+--     on a name, the destination: every route on the row moves with it
+--     on + ADD, a destination for a new row
+--   long K2: remove the route (on a name: the whole row)
+--   long K3 on a source: LEARN - the next control turned, on any page or
+--     on achene, becomes that source's destination
+--
+-- One global table: the main chunk is at Lua's local limit.
+-- ---------------------------------------------------------------------------
+MX = { row = 1, col = 1, top = 1, src = 1, pending = nil, learn = nil }
+MX.NSRC = 9
+MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E" }
+MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV" }
+
+-- the two slots of source s: { dest param, amount param }
+function MX.slots(s)
+  if s == MX.NSRC then return { { "env_d1", "env_a1" }, { "env_d2", "env_a2" } } end
+  local pre = "lfo" .. s .. "_"
+  return { { pre .. "d1", pre .. "a1" }, { pre .. "d2", pre .. "a2" } }
+end
+
+function MX.dest_name(di) return MOD_DESTS[di] and MOD_DESTS[di].name or "?" end
+function MX.ndest() return #MOD_DESTS end
+-- the MOD_DESTS index of a param id, nil if it can't be modulated
+function MX.index_of(id)
+  for i = 2, #MOD_DESTS do if MOD_DESTS[i].id == id then return i end end
+  return nil
+end
+
+-- the rows: destinations in use (in MOD_DESTS order, which is page order),
+-- the one being added, then + ADD (0)
+function MX.rows()
+  local used = {}
+  for s = 1, MX.NSRC do
+    for _, sl in ipairs(MX.slots(s)) do
+      local di = params:get(sl[1])
+      if di > 1 then used[di] = true end
+    end
+  end
+  if MX.pending then used[MX.pending] = true end
+  local out = {}
+  for di = 2, #MOD_DESTS do if used[di] then out[#out + 1] = di end end
+  out[#out + 1] = 0
+  return out
+end
+
+-- source s's slot pointing at di: the amount param, or nil
+function MX.route(s, di)
+  for _, sl in ipairs(MX.slots(s)) do
+    if params:get(sl[1]) == di then return sl[2], sl[1] end
+  end
+  return nil
+end
+
+function MX.say(text, secs)
+  dice_flash = { text = text, t = util.time() + (secs or 0.9) }
+end
+
+-- give source s a route to di: its free slot (amount 0), or nil if full
+function MX.connect(s, di)
+  local a = MX.route(s, di)
+  if a then return a end
+  for _, sl in ipairs(MX.slots(s)) do
+    if params:get(sl[1]) == 1 then
+      params:set(sl[2], 0)
+      params:set(sl[1], di)
+      return sl[2]
+    end
+  end
+  MX.say((s == MX.NSRC and "ENV" or ("L" .. s)) .. " FULL", 1.2)
+  return nil
+end
+
+function MX.cursor()
+  local rows = MX.rows()
+  MX.row = util.clamp(MX.row, 1, #rows)
+  return rows[MX.row], rows
+end
+
+-- keep the cursor on destination di after the rows have been rebuilt
+function MX.follow(di)
+  for i, r in ipairs(MX.rows()) do if r == di then MX.row = i end end
+end
+
+function MX.enc(n, d)
+  if n == 1 then
+    MX.row = MX.row + d
+    MX.cursor()
+    return
+  end
+  if n == 2 then
+    MX.col = util.clamp(MX.col + d, 0, MX.NSRC)
+    if MX.col > 0 then MX.src = MX.col end
+    return
+  end
+  local di = MX.cursor()
+  if MX.col == 0 then
+    -- the destination: walk MOD_DESTS (page order), skipping OFF
+    local from = (di and di > 1) and di or 1
+    local to = util.clamp(from + d, 2, #MOD_DESTS)
+    if to == from then return end
+    if di and di > 1 then
+      for s = 1, MX.NSRC do
+        for _, sl in ipairs(MX.slots(s)) do
+          if params:get(sl[1]) == di then params:set(sl[1], to) end
+        end
+      end
+    end
+    MX.pending = to
+    MX.follow(to)
+    return
+  end
+  if not di or di == 0 then return end
+  local a = MX.route(MX.col, di) or MX.connect(MX.col, di)
+  if a then
+    bump(a, d, false)
+    if MX.pending == di then MX.pending = nil end
+  end
+end
+
+-- long K2: the route under the cursor, or on a name the whole row
+function MX.remove()
+  local di = MX.cursor()
+  if not di or di == 0 then return end
+  for s = 1, MX.NSRC do
+    if MX.col == 0 or MX.col == s then
+      for _, sl in ipairs(MX.slots(s)) do
+        if params:get(sl[1]) == di then
+          params:set(sl[2], 0)
+          params:set(sl[1], 1)
+        end
+      end
+    end
+  end
+  if MX.pending == di then MX.pending = nil end
+  MX.cursor()
+end
+
+-- long K3: arm (or cancel) LEARN for the source under the cursor (or the
+-- last one picked, from the name column)
+function MX.arm()
+  if MX.learn then
+    MX.learn = nil
+    MX.say("LEARN OFF")
+    return
+  end
+  MX.learn = (MX.col > 0) and MX.col or MX.src
+  -- short: it shares the header with the value, on whatever page you go to
+  MX.say(((MX.learn == MX.NSRC) and "ENV" or ("L" .. MX.learn)) .. " LEARN", 600)
+end
+
+-- a control was turned somewhere: while LEARN is armed it becomes the
+-- source's destination (with an amount of a quarter, so it's heard)
+function MX.touch(id)
+  if not MX.learn or not id then return end
+  local di = MX.index_of(id)
+  if not di then return end
+  local s = MX.learn
+  MX.learn = nil
+  local a = MX.connect(s, di)
+  if not a then return end
+  if params:get(a) == 0 then params:set(a, 0.25) end
+  MX.src, MX.col = s, s
+  MX.pending = nil
+  MX.follow(di)
+  MX.say(((s == MX.NSRC) and "ENV" or ("L" .. s)) .. " > " .. MX.dest_name(di), 1.5)
+end
+
+-- how far source s is swinging right now, 0..1, for the cells' pulse
+function MX.live(s)
+  if params:get("mod_bypass") == 2 then return 0 end
+  if s == MX.NSRC then return math.abs(pappus.env and pappus.env.val or 0) end
+  local l = pappus.lfos[s]
+  return l and math.abs(l.val or 0) or 0
+end
 
 local function mod_route(di, amt, val)
   if di <= 1 then return end
@@ -4709,6 +4908,11 @@ end
 function enc(n, d)
   local pg = PAGES[page]
 
+  if pg.kind == "matrix" then
+    MX.enc(n, d)
+    return
+  end
+
   if pg.kind == "ritratt" then
     -- E2 walks the slots one at a time, E3 a whole row - which is what makes
     -- a hundred and twenty of them reachable without a grid
@@ -4781,6 +4985,8 @@ function enc(n, d)
   -- live here. A knob that cannot do anything is worse than no knob, and the
   -- cell is drawn dimmed to say so.
   if c.id == "clock_tempo" and clock_external() then return end
+  -- MOD MATRIX LEARN: the control being turned is the destination
+  if MX.learn then MX.touch((n == 2) and c.id or (c.mode or c.alt or c.id)) end
   if n == 2 then
     bump(c.id, d, false)
   elseif n == 3 then
@@ -4924,6 +5130,8 @@ function key(n, z)
         if PAGES[page].kind == "ritratt" then
           snap_recall(snap_state().sel)
           snap_pulse(snap_state().sel)
+        elseif PAGES[page].kind == "matrix" then
+          MX.remove()
         else
           -- Put the selected parameter back where it started, and take any
           -- modulator off it. Without the second half it looks like nothing
@@ -4956,7 +5164,9 @@ function key(n, z)
         return
       end
       if held > 0.4 then
-        do
+        if PAGES[page].kind == "matrix" then
+          MX.arm()
+        else
           local id = PAGES[page].toggle
           if id then params:set(id, params:get(id) == 1 and 2 or 1) end
         end
@@ -6674,6 +6884,126 @@ function draw_lfo_lane(i, top, h)
   screen.text(tostring(i))
 end
 
+-- MOD MATRIX (see MX). Names down the left, a column per source, a square
+-- at each crossing: filled for a positive amount, an outline with a bar
+-- through it for a negative one, brightness the size, pulsing with the
+-- source as it moves. Five rows show; the grid scrolls with the cursor.
+MX.NW = 54          -- the name column: room for "G1.RATE.A"
+MX.CW = 8           -- a source column
+MX.RH = 8           -- a row
+MX.ROWS = 5
+MX.Y0 = 18          -- the first row's top
+
+-- the header's value: what the cursor is on
+function MX.info()
+  local di = MX.cursor()
+  if MX.col == 0 then
+    if di == 0 then return "E3 ADD" end
+    return MX.dest_name(di)
+  end
+  local who = (MX.col == MX.NSRC) and "ENV" or ("L" .. MX.col)
+  if di == 0 then return who end
+  local a = MX.route(MX.col, di)
+  if not a then return who .. " --" end
+  return string.format("%s %+.2f", who, params:get(a))
+end
+
+function draw_matrix()
+  local di_cur, rows = MX.cursor()
+  if MX.row < MX.top then MX.top = MX.row end
+  if MX.row > MX.top + MX.ROWS - 1 then MX.top = MX.row - MX.ROWS + 1 end
+  MX.top = util.clamp(MX.top, 1, math.max(1, #rows - MX.ROWS + 1))
+  local blink = (util.time() % 0.5) < 0.25
+
+  -- the source labels, and a column for each
+  for s = 1, MX.NSRC do
+    local x = MX.NW + ((s - 1) * MX.CW)
+    local on = (MX.col == s)
+    local learning = (MX.learn == s)
+    if learning and blink then
+      screen.level(15)
+      screen.rect(x, MX.Y0 - 7, MX.CW - 1, 7)
+      screen.fill()
+      screen.level(0)
+    else
+      screen.level(on and 15 or 5)
+    end
+    screen.move(x + 2, MX.Y0 - 2)
+    screen.text(MX.LABEL[s])
+  end
+
+  for r = MX.top, math.min(#rows, MX.top + MX.ROWS - 1) do
+    local di = rows[r]
+    local y = MX.Y0 + ((r - MX.top) * MX.RH)
+    local here = (r == MX.row)
+    -- the name
+    local name = (di == 0) and "+ ADD" or MX.dest_name(di)
+    while screen.text_extents(name) > MX.NW - 3 and #name > 1 do
+      name = name:sub(1, -2)
+    end
+    if here and MX.col == 0 then
+      screen.level(15)
+      screen.rect(0, y, MX.NW - 2, MX.RH - 1)
+      screen.fill()
+      screen.level(0)
+    else
+      local used = false
+      if di > 0 then
+        for s = 1, MX.NSRC do if MX.route(s, di) then used = true end end
+      end
+      screen.level((di == 0) and 4 or (used and 12 or 6))
+    end
+    screen.move(1, y + 6)
+    screen.text(name)
+    -- the crossings
+    if di > 0 then
+      for s = 1, MX.NSRC do
+        local x = MX.NW + ((s - 1) * MX.CW)
+        local a = MX.route(s, di)
+        if a then
+          local amt = params:get(a)
+          local lv = math.floor(3 + (math.abs(amt) * 10 * (0.7 + (0.3 * MX.live(s)))) + 0.5)
+          screen.level(util.clamp(lv, 3, 15))
+          if amt >= 0 then
+            screen.rect(x + 1, y + 1, MX.CW - 3, MX.RH - 3)
+            screen.fill()
+          else
+            screen.rect(x + 1.5, y + 1.5, MX.CW - 4, MX.RH - 4)
+            screen.stroke()
+            screen.move(x + 1, y + 3.5)
+            screen.line(x + MX.CW - 2, y + 3.5)
+            screen.stroke()
+          end
+        else
+          screen.level(2)
+          screen.rect(x + 3, y + 3, 1, 1)
+          screen.fill()
+        end
+        if here and MX.col == s then
+          screen.level(15)
+          screen.rect(x - 0.5, y - 0.5, MX.CW, MX.RH)
+          screen.stroke()
+        end
+      end
+    elseif here and MX.col > 0 then
+      local x = MX.NW + ((MX.col - 1) * MX.CW)
+      screen.level(6)
+      screen.rect(x - 0.5, y - 0.5, MX.CW, MX.RH)
+      screen.stroke()
+    end
+  end
+
+  -- more rows than fit: a scroll mark
+  if #rows > MX.ROWS then
+    local h = 60 - MX.Y0
+    local th = math.max(3, h * MX.ROWS / #rows)
+    local ty = MX.Y0 + ((h - th) * (MX.top - 1) / math.max(1, #rows - MX.ROWS))
+    screen.level(4)
+    screen.rect(126, ty, 1, th)
+    screen.fill()
+  end
+end
+
 function draw_magna()
   local pair = PAGES[page].lfos or { 1, 2 }
   screen.aa(0)
@@ -7395,6 +7725,8 @@ function redraw()
     local st = snap_state()
     value = string.format("%03d", st.sel)
     if scenes[st.sel] and scenes[st.sel].wav then value = value .. " *" end
+  elseif pg.kind == "matrix" then
+    value = MX.info()
   elseif not c then
     -- cell zero on a GRAINSWARM page is the waveform, and its value is the
     -- source. Everywhere else a page with no cell simply has no value.
@@ -7593,6 +7925,8 @@ function redraw()
     draw_spettru()
   elseif k == "delay" then
     draw_stillel()
+  elseif k == "matrix" then
+    draw_matrix()
   elseif k == "magna" then
     draw_magna()
   elseif k == "envmod" then

@@ -91,6 +91,29 @@ grain plays backwards. A reversed grain covers the same stretch of buffer a
 forward one would, read from the end, so turning it up turns the cloud around
 without moving it. It is modulatable like any other E3 control.
 
+## mod matrix
+
+**MOD MATRIX**, the page just before SIGNAL, shows every modulation route on
+one grid: the eight LFOs and the envelope follower across the top, the
+destinations in use down the side, and a square at each crossing. A brighter
+square is a bigger amount; a negative amount is an outline with a bar through
+it. Squares pulse with their source.
+
+- **E1** moves between rows, **E2** between columns (the first column is the
+  destination's name).
+- **E3 on a crossing** sets the amount. A crossing with no route takes the
+  source's free slot; each source has two, and the header says `L3 FULL`
+  when both are used.
+- **E3 on a name** changes the destination, and every route on that row
+  moves with it. On **+ ADD** it picks a destination for a new row.
+- **Long K2** removes the route under the cursor, or on a name the whole row.
+- **Long K3 on a source** arms LEARN (`L3 LEARN` in the header). The next
+  control you turn, on any page, becomes that source's destination, at an
+  amount of 0.25. Long K3 again cancels it.
+
+The page edits the same routing params as the MODNI pages, so psets,
+snapshots and those pages all agree with it.
+
 ## dice
 
 **Hold K1, press K3** to roll the page you are on: every control moves

@@ -144,6 +144,14 @@ position to control rate: that smears dense 1× clouds (measured).
    SOS 0 it wrote zeros (a loaded sample vanished on unlock); OFF and FILE
    now retain everything, in the engine and in the waveform model.
 
+12. **MOD MATRIX.** A page before SIGNAL (`kind = "matrix"`) drawing every
+   route as a grid: sources (8 LFOs + ENV) across, destinations in use
+   down. It is a view of the existing slot params (`lfoN_dK/aK`,
+   `env_dK/aK`), not new state; the global `MX` holds the cursor and the
+   logic, `draw_matrix` the picture. LEARN (`MX.learn`) is fed by
+   `MX.touch(id)` from the cell encoder path (and achene's). Tests:
+   `test/matrix_test.lua`.
+
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
 and with everything up the governor holds it at about 75%.
