@@ -32,7 +32,8 @@ import graph_test as G  # noqa: E402
 
 # Commands this engine adds; everything else must match the old engine.
 NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": "f",
-                "mplay": "i", "mspeed": "f", "nplay": "i", "nspeed": "f"}
+                "mplay": "i", "mspeed": "f", "nplay": "i", "nspeed": "f",
+                "mxfade": "f", "nxfade": "f"}
 
 STUB = r'''
 CronePollRegistry {

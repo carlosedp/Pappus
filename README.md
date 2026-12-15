@@ -59,19 +59,21 @@ Each GRAINSWARM records from the input, or plays a sound file.
 Each GRAINSWARM plays its buffer as grains or as **TAPE**: straight, as a
 loop, the way a tape machine or a sampler would. Select the waveform (turn
 E1 back past the first cell) and turn **E3** to switch; PARAMS > GRAINSWARM
-> **1 play** does the same. On TAPE the first GRAINSWARM page holds the
-tape's controls:
+> **1 mode** does the same. On TAPE the first GRAINSWARM page holds the
+tape's controls (the second page, BUFFR and the rest, stays as it is):
 
 | cell | does |
 |---|---|
 | SPEED | varispeed, −3× to +3×: pitch follows speed, negative plays backwards |
-| SYNC | FREE, or a length (1/4 to 16 bars): the speed is set so one pass of the loop lasts that long at the current tempo, and SPEED only gives the direction |
+| PITCH | SPEED in semitones, ±24: on tape they're the same thing, so +12 doubles the speed. The knob to tune a loop with |
+| SYNC | FREE, or a length (1/4 to 16 bars): the speed is set so one pass of the loop lasts that long at the current tempo, and SPEED only gives the direction. PITCH still transposes, so octaves stay in sync |
+| XFADE | the crossfade at the loop point, 1 ms to 0.5 s: short keeps a beat tight, long smooths a loop whose ends don't meet |
+| SOS | as on the grains' page |
 | WIN.ST, WIN.EN | the loop's start and end in the buffer |
-| SOS, BUFFR, SRC | as on the grains' pages |
-| PLAY | back to GRAINS |
+| MODE | back to GRAINS |
 
 The loop point is crossfaded, so any start and end loop without a click. The
-waveform shows the tape's playhead. Like the grains, the tape fades in with
+waveform shows the tape's playhead (the bright line) and a TAPE tag. Like the grains, the tape fades in with
 SOS (or LOCK), so a loaded sample, which is locked, plays as soon as PLAY is
 TAPE. Unlocked, the buffer keeps recording under the tape: at 1× the tape
 plays the input back a loop later, and at other speeds it is ducked for a
@@ -119,7 +121,7 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 
 | control | does |
 |---|---|
-| E1 | page: SWARM 1 GRAIN (SWARM 1 TAPE on TAPE), SWARM 1 BUFFER, (SWARM 2 ×2 on FULL), RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD |
+| E1 | page: SWARM 1 GRAIN (SWARM 1 TAPE in TAPE mode), SWARM 1 BUFFER, (SWARM 2 ×2 on FULL), RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD |
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
 | E5–E12 | the page's eight parameters; hold an encoder down while turning it for fine steps. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | jump to SWARM, RESONATOR, DELAY / COLOUR, SPACE / SIGNAL / MOD; again: the next page of the group |

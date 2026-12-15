@@ -457,13 +457,13 @@ local PAGES = {
     -- PLAY = TAPE: what the eight cells hold instead (see cell_at)
     tape = {
       { id = "m_speed",     label = "SPEED",  bipolar = true },
+      { id = "m_tpitch",    label = "PITCH",  bipolar = true },
       { id = "m_tsync",     label = "SYNC"   },
+      { id = "m_txfade",    label = "XFADE"  },
+      { id = "m_sos", alt = "m_tilt", label = "SOS" },
       { id = "m_win_start", label = "WIN.ST" },
       { id = "m_win_end",   label = "WIN.EN" },
-      { id = "m_sos", alt = "m_tilt", label = "SOS" },
-      { id = "m_buflen",    label = "BUFFR"  },
-      { id = "m_src",       label = "SRC"    },
-      { id = "m_play",      label = "PLAY"   },
+      { id = "m_play",      label = "MODE"   },
     },
   },
   {
@@ -519,13 +519,13 @@ local PAGES = {
     },
     tape = {
       { id = "n_speed",     label = "SPEED",  bipolar = true },
+      { id = "n_tpitch",    label = "PITCH",  bipolar = true },
       { id = "n_tsync",     label = "SYNC"   },
+      { id = "n_txfade",    label = "XFADE"  },
+      { id = "n_sos", alt = "n_tilt", label = "SOS" },
       { id = "n_win_start", label = "WIN.ST" },
       { id = "n_win_end",   label = "WIN.EN" },
-      { id = "n_sos", alt = "n_tilt", label = "SOS" },
-      { id = "n_buflen",    label = "BUFFR"  },
-      { id = "n_src",       label = "SRC"    },
-      { id = "n_play",      label = "PLAY"   },
+      { id = "n_play",      label = "MODE"   },
     },
   },
   {
@@ -1879,21 +1879,25 @@ local tapsig = {}
 TSYNC_NAMES = { "FREE", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS" }
 TSYNC_BEATS = { 0, 1, 2, 4, 8, 16, 32, 64 }
 
--- The speed the tape node gets. With SYNC, the speed that makes one pass of
--- the window last the chosen length at the current tempo (and SPEED's sign
--- for the direction), within what the engine plays (0.05 to 4x). The
--- engine's loop is the window less its 10 ms crossfade, so that comes off.
+-- The speed the tape node gets: SPEED, transposed by PITCH. With SYNC, the
+-- speed that makes one pass of the window last the chosen length at the
+-- current tempo (and SPEED's sign for the direction), then PITCH: an octave
+-- up plays the loop twice per length, so octaves stay in sync. Within what
+-- the engine plays (4x). The engine's loop is the window less its
+-- crossfade (XFADE), so that comes off.
 -- Read through pval, so an LFO on SPEED moves the sound, and run every
 -- frame from update_timing, so a tempo, BUFFR or window change follows.
 function tape_speed(w)
   local s = pval(swid(w, "speed"))
+  local tr = 2 ^ (pval(swid(w, "tpitch")) / 12)
   local sy = params:get(swid(w, "tsync"))
-  if sy <= 1 then return s end
+  if sy <= 1 then return util.clamp(s * tr, -4, 4) end
   local lo = pval(swid(w, "win_start"))
   local hi = math.max(pval(swid(w, "win_end")), lo + 0.01)
-  local loop = math.max(buflen(w) * (hi - lo) - 0.01, 0.01)
+  local span = buflen(w) * (hi - lo)
+  local loop = math.max(span - math.min(params:get(swid(w, "txfade")), span * 0.5), 0.01)
   local target = TSYNC_BEATS[sy] * 60 / clock.get_tempo()
-  local mag = util.clamp(loop / target, 0.05, 4)
+  local mag = util.clamp(loop / target * tr, 0.05, 4)
   return (s < 0) and -mag or mag
 end
 
@@ -2660,13 +2664,23 @@ local function add_params()
   -- size so the loop lasts that long at the current tempo; SPEED then only
   -- gives the direction. See tapedef in lib/pappus_graph.scd, and
   -- tape_speed for SYNC.
-  params:add_option("m_play", "1 play", { "GRAINS", "TAPE" }, 1)
+  params:add_option("m_play", "1 mode", { "GRAINS", "TAPE" }, 1)
   params:set_action("m_play", function(x) engine.mplay(x) end)
   params:add_control("m_speed", "1 tape speed",
     controlspec.new(-3, 3, "lin", 0, 1, "x"))
   params:set_action("m_speed", function() update_timing() end)
   params:add_option("m_tsync", "1 tape sync", TSYNC_NAMES, 1)
   params:set_action("m_tsync", function() update_timing() end)
+  -- PITCH: SPEED in semitones. On tape the two are the same thing, so it
+  -- multiplies SPEED (+12 doubles it); it is the knob to tune a loop with.
+  params:add_number("m_tpitch", "1 tape pitch", -24, 24, 0,
+    function(p) return string.format("%+dst", p:get()) end)
+  params:set_action("m_tpitch", function() update_timing() end)
+  -- XFADE: the loop point's crossfade. Short keeps a beat tight; long
+  -- smooths a tonal loop whose ends don't meet.
+  params:add_control("m_txfade", "1 tape xfade",
+    controlspec.new(0.001, 0.5, "exp", 0, 0.01, "s"))
+  params:set_action("m_txfade", function(x) engine.mxfade(x); update_timing() end)
 
   -- ---- GRAINSWARM 2/2 ----
 
@@ -2825,13 +2839,19 @@ local function add_params()
   params:add_file("n_sample", "2 sample", _path.audio)
   params:set_action("n_sample", function(x) sample_load(2, x) end)
 
-  params:add_option("n_play", "2 play", { "GRAINS", "TAPE" }, 1)
+  params:add_option("n_play", "2 mode", { "GRAINS", "TAPE" }, 1)
   params:set_action("n_play", function(x) engine.nplay(x) end)
   params:add_control("n_speed", "2 tape speed",
     controlspec.new(-3, 3, "lin", 0, 1, "x"))
   params:set_action("n_speed", function() update_timing() end)
   params:add_option("n_tsync", "2 tape sync", TSYNC_NAMES, 1)
   params:set_action("n_tsync", function() update_timing() end)
+  params:add_number("n_tpitch", "2 tape pitch", -24, 24, 0,
+    function(p) return string.format("%+dst", p:get()) end)
+  params:set_action("n_tpitch", function() update_timing() end)
+  params:add_control("n_txfade", "2 tape xfade",
+    controlspec.new(0.001, 0.5, "exp", 0, 0.01, "s"))
+  params:set_action("n_txfade", function(x) engine.nxfade(x); update_timing() end)
 
   params:add_control("n_buflen", "2 buffer",
     controlspec.new(BUFLEN_MIN, BUFLEN_MAX, "exp", 0, 8, "s"))
@@ -3790,7 +3810,8 @@ local SCENE_EXTRA = {
   "m_lock", "s_hold", "p_freeze", "bypass", "mx_dim",
   "env_d1", "env_d2", "mod_bypass",
   "n_euclid", "n_elen", "n_lock",
-  "m_play", "m_speed", "m_tsync", "n_play", "n_speed", "n_tsync",
+  "m_play", "m_speed", "m_tsync", "m_tpitch", "m_txfade",
+  "n_play", "n_speed", "n_tsync", "n_tpitch", "n_txfade",
   -- every LFO's shape and destination are cell MODES now, so scene_ids picks
   -- them up from PAGES; they were listed here when there were two of them and
   -- the list would have to grow by hand every time an LFO was added
@@ -5736,15 +5757,7 @@ function draw_waveform()
     screen.stroke()
   end
 
-  -- TAPE: its playhead, bright and full height, where the grains would be
   local tape = params:get(swid(w, "play")) == 2
-  if tape then
-    screen.level(15)
-    local x = math.floor(win_map(V.tpos or 0, w) * WAVE_N) + 0.5
-    screen.move(x, WAVE_TOP)
-    screen.line(x, WAVE_TOP + WAVE_H)
-    screen.stroke()
-  end
 
   -- grains as dots: x is where in the buffer, y is pitch, size is how loud.
   -- SWARM's duplicates ride along as smaller satellites at their interval, so
@@ -5795,9 +5808,11 @@ function draw_waveform()
     dot(m.pitch, r, math.floor(9 + (f * 6)), true)
   end
 
-  -- playhead, folded into the active window like the engine's is
+  -- playhead, folded into the active window like the engine's is: the
+  -- grains' scan position, or on TAPE the tape's (only one: the grains'
+  -- line used to stay on the screen beside the tape's)
   screen.level(locked and 15 or 12)
-  local x = math.floor(win_map(V.spos, w) * WAVE_N) + 0.5
+  local x = math.floor(win_map(tape and (V.tpos or 0) or V.spos, w) * WAVE_N) + 0.5
   screen.move(x, WAVE_TOP - 1)
   screen.line(x, WAVE_TOP + WAVE_H + 1)
   screen.stroke()

@@ -68,6 +68,9 @@ SINES = [
     ("-2.5x", {}, lock_at(-2.5), 550, 0),
     ("3x, window 0.1-0.37", {"mwinstart": 0.1, "mwinend": 0.37},
      lock_at(3), 660, 0),
+    # a long crossfade (XFADE 0.3 s of a 1.08 s loop)
+    ("2x, xfade 0.3 s", {"mwinstart": 0.1, "mwinend": 0.37, "mxfade": 0.3},
+     lock_at(2), 440, 0),
     # an 80 ms loop: the crossfade is an eighth of it, and where the two
     # heads are out of phase it eats zero crossings, so the pitch reads low
     ("0.7x, window 0.5-0.52", {"mwinstart": 0.5, "mwinend": 0.52},

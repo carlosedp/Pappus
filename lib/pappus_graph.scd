@@ -364,7 +364,7 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 // here like any other.
 //
 // THE LOOP POINT is a crossfade, not a jump. The playhead q runs over
-// len = span - xf (xf: 10 ms). Forward, the main head reads lo + xf + q;
+// len = span - xf (xf: XFADE, 10 ms by default). Forward, the main head reads lo + xf + q;
 // in its last xf frames a second head reads lo + (q - (len - xf)) - the
 // start of the loop - and fades in as the main head fades out, so when q
 // wraps the main head carries on from exactly where the second one is.
@@ -389,7 +389,8 @@ var tapedef = { arg name, pfx;
 		var bufl = \bufl.kr(0), bufr = \bufr.kr(0);
 		var mbuflen = k.("buflen", 8), mwinstart = k.("winstart", 0),
 			mwinend = k.("winend", 1), mspeed = k.("speed", 1),
-			mplay = k.("play", 1), mlock = k.("lock", 0), msos = k.("sos", 0);
+			mplay = k.("play", 1), mlock = k.("lock", 0), msos = k.("sos", 0),
+			mxfade = k.("xfade", 0.01);
 		var t_sync = \t_sync.tr(0);
 		var wphase = In.ar(\bph.kr(0), 1);
 		var frames, wlen, winlo, lo, hi, span, xf, len, spd, fwd, q, off,
@@ -400,7 +401,8 @@ var tapedef = { arg name, pfx;
 		lo = winlo * wlen;
 		hi = Lag.kr(mwinend, lagt).clip(0.01, 1).max(winlo + 0.01) * wlen;
 		span = hi - lo;
-		xf = (0.01 * SampleRate.ir).min(span * 0.25);
+		// XFADE: the loop point's crossfade, at most half the loop
+		xf = (Lag.kr(mxfade, 0.1).clip(0.001, 2) * SampleRate.ir).min(span * 0.5);
 		len = span - xf;
 		spd = Lag.kr(mspeed, 0.05).clip(-4, 4);
 		fwd = spd >= 0;

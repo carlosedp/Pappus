@@ -62,6 +62,22 @@ params:set("m_tsync", 1)
 frame()
 check(near(last("mspeed"), 0.3), "FREE did not give SPEED back")
 
+-- PITCH transposes SPEED in semitones, in FREE and in SYNC
+params:set("m_tpitch", 12)
+frame()
+check(near(last("mspeed"), 0.6), "PITCH +12 did not double SPEED")
+params:set("m_tsync", 4)
+frame()
+check(near(last("mspeed"), (1.99 / 4) * 2, 1e-3), "PITCH +12 did not double SYNC's speed")
+-- XFADE reaches the engine, and SYNC allows for it
+params:set("m_txfade", 0.2)
+frame()
+check(near(last("mxfade"), 0.2), "XFADE did not reach the engine")
+check(near(last("mspeed"), (1.8 / 4) * 2, 1e-3), "SYNC did not allow for XFADE")
+params:set("m_tpitch", 0)
+params:set("m_txfade", 0.01)
+params:set("m_tsync", 1)
+
 -- --------------------------------------------------------- LFO on SPEED
 do
   local found
@@ -77,7 +93,13 @@ for i, p in ipairs(pappus.pages) do
   if p.kind == "grain" and p.sw == 1 then pg = p; goto_page_index(i) break end
 end
 check(cell_at(pg, 1).id == "m_speed", "TAPE page cell 1 is not SPEED")
-check(cell_at(pg, 8).id == "m_play", "TAPE page cell 8 is not PLAY")
+check(cell_at(pg, 2).id == "m_tpitch", "TAPE page cell 2 is not PITCH")
+check(cell_at(pg, 8).id == "m_play", "TAPE page cell 8 is not MODE")
+do
+  local ids = {}
+  for i = 1, 8 do ids[cell_at(pg, i).id] = true end
+  check(not ids.m_buflen, "BUFFR is on the TAPE page (it is on page 2)")
+end
 params:set("m_play", 1)
 check(cell_at(pg, 1).id == "m_pitch", "GRAINS page cell 1 is not PITCH")
 -- E3 on the waveform (cell zero) switches PLAY
@@ -94,6 +116,23 @@ VS[1].tpos = 0
 params:set("m_speed", 1)
 for _ = 1, 25 do frame() end
 check(#VS[1].marks == 0, "grain dots drawn on TAPE")
+-- one playhead: the grains' scan position is not drawn on TAPE. Over a
+-- flat trace, locked (no write head), a tall line is a playhead.
+do
+  params:set("m_win_start", 0); params:set("m_win_end", 1)
+  for i = 1, 128 do VS[1].wave[i] = 0 end
+  VS[1].spos, VS[1].tpos = 0.9, 0.3
+  mock.ops = {}; mock.recording = true; redraw(); mock.recording = false
+  local tall, mx, my = {}, nil, nil
+  for _, o in ipairs(mock.ops) do
+    if o.op == "move" then mx, my = o.args[1], o.args[2]
+    elseif o.op == "line" and mx and o.args[1] == mx and math.abs(o.args[2] - my) > 10 then
+      tall[math.floor(mx)] = true
+    end
+  end
+  check(not tall[math.floor(0.9 * 128)], "the grains' playhead is drawn on TAPE")
+  check(tall[math.floor(0.3 * 128)], "the tape's playhead is not drawn")
+end
 check((VS[1].tpos or 0) > 0.05, "the tape playhead did not move")
 redraw()
 

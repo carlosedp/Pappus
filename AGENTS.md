@@ -126,9 +126,10 @@ position to control rate: that smears dense 1× clouds (measured).
    "achene control" defaults to auto: the connected vport whose name has
    "achene" in it, rechecked from `midi.add`/`midi.remove` (wrapped in
    `achene.setup`, restored in cleanup).
-10. **TAPE.** PLAY (`m_play`/`n_play`): GRAINS or TAPE per swarm. `tapedef`
+10. **TAPE.** MODE (`m_play`/`n_play`, labelled MODE): GRAINS or TAPE per swarm. `tapedef`
    in the graph plays the buffer over the window at SPEED (`mspeed`), with
-   a 10 ms crossfaded loop point (two heads) and a duck where a head meets
+   a crossfaded loop point (two heads, XFADE `mxfade`, 10 ms default; PITCH
+   `m_tpitch` multiplies SPEED in Lua) and a duck where a head meets
    the record head (centred on the record node's block, since that node
    writes a whole block first). The voice node fades itself out on TAPE
    and its cond pauses it; the tape node is the reverse. Lua works out SYNC

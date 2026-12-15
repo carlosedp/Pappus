@@ -187,7 +187,7 @@ on E3 or a mode; achene has the main ones, and the rest stay on the norns.
 | E8   | WIN.ST | where the grains' window starts in the buffer                                          |
 | E9   | WIN.EN | where it ends                                                                          |
 | E10  | VOICES | how many voices play at once (1–8)                                                    |
-| E11  | PLAY   | GRAINS, or TAPE: the buffer played straight, as a loop (see below)                    |
+| E11  | MODE   | GRAINS, or TAPE: the buffer played straight, as a loop (see below)                    |
 | E12  | TILT   | a tilt EQ before the buffer: it shapes what's recorded                                 |
 
 V.SPRD, how far apart the voices sit on the scale, is on the norns'
@@ -195,19 +195,19 @@ GRAINSWARM page.
 
 ### SWARM 1 TAPE
 
-While swarm 1's PLAY is TAPE, its GRAIN page is this one instead, under
+While swarm 1's MODE is TAPE, its GRAIN page is this one instead, under
 this name:
 
 | knob | name   | what it does                                                                          |
 | ---- | ------ | ------------------------------------------------------------------------------------- |
 | E5   | SPEED  | varispeed, −3× to +3×: pitch follows speed, negative plays backwards                   |
-| E6   | SYNC   | FREE, or 1/4 to 16 bars: the speed that makes one pass of the loop last that long      |
-| E7   | WIN.ST | where the loop starts in the buffer                                                   |
-| E8   | WIN.EN | where it ends                                                                         |
+| E6   | PITCH  | SPEED in semitones, ±24 (+12 doubles it)                                              |
+| E7   | SYNC   | FREE, or 1/4 to 16 bars: the speed that makes one pass of the loop last that long      |
+| E8   | XFADE  | the crossfade at the loop point, 1 ms to 0.5 s                                        |
 | E9   | SOS    | as on SWARM 1 BUFFER                                                                  |
-| E10  | BUFFR  | the buffer's length                                                                   |
-| E11  | SRC    | what the swarm records                                                                |
-| E12  | PLAY   | back to GRAINS                                                                        |
+| E10  | WIN.ST | where the loop starts in the buffer                                                   |
+| E11  | WIN.EN | where it ends                                                                         |
+| E12  | MODE   | back to GRAINS                                                                        |
 
 ### SWARM 2 GRAIN, SWARM 2 TAPE and SWARM 2 BUFFER
 

@@ -68,18 +68,18 @@ A.COLOURS = C
 -- are short because achene gives each slot a quarter of 128 pixels.
 -- A swarm's GRAIN page is its TAPE page while its PLAY is TAPE (`play`):
 -- A.tick swaps `slots` and `name` between the two sets below, the way the
--- norns page swaps its cells. PLAY itself is on the BUFFER page, so it can
--- be reached from either.
+-- norns page swaps its cells. MODE (PLAY) is also on the BUFFER page, so
+-- it can be reached from either.
 local function swarm_page(n, p, rate_id, swarm2)
   local grain = {
     { p .. "_pitch", "PITCH" }, { p .. "_size", "SIZE" }, { rate_id, "RATE" },
     { p .. "_spray", "SPRAY" }, { p .. "_scan", "SLIDE" }, { p .. "_contour", "SHAPE" },
     { p .. "_reverse", "REV" }, { p .. "_swarm", "SWARM" } }
   local tape = {
-    { p .. "_speed", "SPEED" }, { p .. "_tsync", "SYNC" },
-    { p .. "_win_start", "WIN.ST" }, { p .. "_win_end", "WIN.EN" },
-    { p .. "_sos", "SOS" }, { p .. "_buflen", "BUFFR" }, { p .. "_src", "SRC" },
-    { p .. "_play", "PLAY" } }
+    { p .. "_speed", "SPEED" }, { p .. "_tpitch", "PITCH" },
+    { p .. "_tsync", "SYNC" }, { p .. "_txfade", "XFADE" },
+    { p .. "_sos", "SOS" }, { p .. "_win_start", "WIN.ST" },
+    { p .. "_win_end", "WIN.EN" }, { p .. "_play", "MODE" } }
   return { name = "SWARM " .. n .. " GRAIN", group = 1, swarm2 = swarm2,
            slots = grain, grain = grain, tape = tape, play = p .. "_play",
            grain_name = "SWARM " .. n .. " GRAIN", tape_name = "SWARM " .. n .. " TAPE" }
@@ -90,12 +90,12 @@ local ALL_PAGES = {
   { name = "SWARM 1 BUFFER", group = 1, slots = {
     { "m_sos", "SOS" }, { "m_src", "SRC" }, { "m_buflen", "BUFFR" },
     { "m_win_start", "WIN.ST" }, { "m_win_end", "WIN.EN" },
-    { "m_voices", "VOICES" }, { "m_play", "PLAY" }, { "m_tilt", "TILT" } } },
+    { "m_voices", "VOICES" }, { "m_play", "MODE" }, { "m_tilt", "TILT" } } },
   swarm_page(2, "n", "n_rate_div", true),
   { name = "SWARM 2 BUFFER", group = 1, swarm2 = true, slots = {
     { "n_sos", "SOS" }, { "n_src", "SRC" }, { "n_buflen", "BUFFR" },
     { "n_win_start", "WIN.ST" }, { "n_win_end", "WIN.EN" },
-    { "n_voices", "VOICES" }, { "n_play", "PLAY" }, { "n_tilt", "TILT" } } },
+    { "n_voices", "VOICES" }, { "n_play", "MODE" }, { "n_tilt", "TILT" } } },
   { name = "RESONATOR", group = 2, slots = {
     { "p_freq", "FREQ" }, { "p_structure", "STRUCT" }, { "p_bright", "BRIGHT" },
     { "p_damp", "DAMP" }, { "p_pos", "POS" }, { "p_model", "MODEL" },
