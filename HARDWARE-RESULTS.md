@@ -230,6 +230,14 @@ lists achene as "achene" in SYSTEM > DEVICES > MIDI (port 2 here). On auto,
 pappus took it at load, and found it again at once after an unplug and
 replug while running.
 
+## MOD MATRIX, on the device (2026-12-15)
+
+The owner tried the matrix on the norns and on achene (script 1.3.0). In the
+first try, browsing a new row's destination landed on an existing row and
+took it over, new rows jumped to the top, and a second empty row replaced
+the first. Fixed in 0a23a4d. On the retest, both the norns page and achene's
+grid (E5-E8, K15 LEARN) worked as intended.
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this
