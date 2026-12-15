@@ -207,6 +207,25 @@ BUFFR is 60, and sox's temp files are removed.
 `test/norns_bench.py` is the harness for all of these (phases: table,
 restore, ratchet, crackle, budget70, sample).
 
+## achene, on the device (2026-12-15)
+
+No achene connected: the protocol was driven through `achene.handle` from
+the REPL, with achene's port set to an empty one (16) and its sender
+replaced by a counter. The script loads with `lib/achene.lua` on the
+device; a turn moves the parameter, K5 toggles LOCK and back. Cost in
+matron, per 25 Hz tick:
+
+| tick | time | sent |
+| --- | --- | --- |
+| a new page | 0.84 ms | 3 messages, 161 bytes |
+| idle, first version (every slot formatted) | 0.49 ms | nothing |
+| idle, raw values compared first | 0.12 ms | nothing |
+| while a knob turns (CC in, turn, tick) | 0.66 ms | one VALUE |
+
+So achene left idle costs about 0.3 % of a Pi 3 core. Still to do with the
+controller itself: the USB link, SysEx arriving whole on achene, and the
+feel of the knobs.
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this

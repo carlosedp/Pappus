@@ -243,7 +243,13 @@ reporting.
   on the device), while short commands work. Push to `fork`, then on the
   device `git pull`, run through matron (`io.popen` in the REPL), and
   restart with `_norns.reset()` from the REPL (SYSTEM > RESTART). That needs
-  no SSH session at all, so it can't trip the JACK problem either.
+  no SSH session at all, so it can't trip the JACK problem either. A
+  Lua-only change needs just `norns.script.load("code/pappus/pappus.lua")`,
+  sent as a **separate** REPL call from the pull: in one chunk, the blocking
+  `io.popen` backs up the old script's metro events, which then fire after
+  norns has cleared the params (a flood of "invalid paramset index"). The
+  REPL also runs each line as its own chunk: wrap multi-line code in one
+  `do ... end` line, or `local`s are gone on the next line.
 - **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
   pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.
