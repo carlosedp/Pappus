@@ -165,6 +165,11 @@ LITE = lite_mode()
 -- does not also quietly bring back the encoder lag reported on the forum.
 SLOW = lite_mode(true)
 
+-- achene, the hands-on controller: its pages, protocol and MIDI live in
+-- lib/achene.lua (and the controller's half in lib/achene/pappus.lua). Global for
+-- the same reason as LITE. It reads LITE, so it is loaded after it.
+achene = include("lib/achene")
+
 -- MODAL's partials per voice that the ENGINE ACTUALLY RUNS. LITE builds
 -- twenty-four resonators out of the forty-eight - partials one to three of
 -- each voice - so the bank's power normalisation and its picture both have to
@@ -1269,6 +1274,8 @@ function midi_connect()
   local n = params:get("mi_dev")
   midi_dev = midi.connect(n)
   midi_dev.event = function(data)
+    -- achene on the same port: its messages are its own, never notes
+    if achene.handle(n, data) then return end
     if params:get("mi_mode") == 1 then return end
     local ch = params:get("mi_ch")
     local msg = midi.to_msg(data)
@@ -1279,6 +1286,9 @@ function midi_connect()
       midi_note_off(msg.note)
     end
   end
+  -- the notes port just took over a port's events; achene re-wires itself
+  -- around it (its own port, or a share of this one)
+  if achene.ready then achene.connect() end
 end
 
 -- the pattern EUCLID would generate right now
@@ -3200,6 +3210,8 @@ local function add_params()
 
   params:add_option("mi_vel", "velocity to level", { "off", "on" }, 2)
 
+  achene.add_params()
+
   params:add_option("mx_dim", "dim output", { "off", "on" }, 1)
   params:set_action("mx_dim", function(x)
     engine.amp(dbl(params:get("mx_out") + (x == 2 and -15 or 0)))
@@ -4532,6 +4544,12 @@ function init()
   end
   mod_metro:start()
 
+  -- last, so its metros come after the screen's and the modulation's
+  achene.setup({
+    status = function() return cpu, gov_level end,
+    dice = function(ids, amount) return dice_roll(ids, amount) end,
+  })
+
   -- MIDI clock already works: norns' clock source handles it and every
   -- tempo-derived value here reads clock.get_tempo() live. What was missing is
   -- PHASE - the granulator free-ran against the transport. These realign it.
@@ -4564,6 +4582,7 @@ function cleanup()
   -- meter7 was left running after the script exited - a poll firing out of
   -- sclang forever, for a page no longer on screen.
   for i = 1, 7 do stop_poll("meter" .. i) end
+  achene.cleanup()
   audio.level_monitor(1)
 end
 
@@ -4897,7 +4916,8 @@ end
 DICE_SKIP = { mx_out = true, mx_limit = true, mx_dim = true, m_buflen = true,
   n_buflen = true, m_src = true, n_src = true, bypass = true, m_lock = true,
   n_lock = true, m_sample = true, n_sample = true, s_hold = true,
-  p_freeze = true }
+  p_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
+  mod_bypass = true }
 dice_last = nil              -- { page = n, vals = { {id, value}, ... } }
 dice_flash = nil             -- { text = "...", t = until }
 dice_keys = {}               -- K2/K3 presses that DICE owns, until released
@@ -4910,32 +4930,46 @@ function dice_can(id)
   return ok and p ~= nil and not p.file
 end
 
+-- Roll a list of params (see above), returning what they were, in order,
+-- for an undo. Shared by dice_page and achene's DICE key (lib/achene.lua).
+function dice_roll(ids, amount)
+  amount = util.clamp(amount or params:get("dice_amount"), 0, 1)
+  local vals, seen = {}, {}
+  for _, id in ipairs(ids) do
+    if not seen[id] and dice_can(id) then
+      seen[id] = true
+      vals[#vals + 1] = { id, params:get(id) }
+      local p = params:lookup_param(id)
+      if is_option(id) then
+        if math.random() < amount * 0.5 then params:set(id, math.random(1, #p.options)) end
+      elseif is_number(id) then
+        local v = params:get(id)
+        local t = math.random(p.min, p.max)
+        params:set(id, util.round(v + ((t - v) * amount)))
+      else
+        local r = params:get_raw(id)
+        params:set_raw(id, util.clamp(r + ((math.random() - r) * amount), 0, 1))
+      end
+    end
+  end
+  return vals
+end
+
 function dice_page(amount)
   local pg = PAGES[page]
   if not (pg and pg.cells) or pg.kind == "ritratt" then return end
   amount = util.clamp(amount or params:get("dice_amount"), 0, 1)
-  local vals, seen = {}, {}
-  local function roll(id)
-    if seen[id] or not dice_can(id) then return end
-    seen[id] = true
-    vals[#vals + 1] = { id, params:get(id) }
-    local p = params:lookup_param(id)
-    if is_option(id) then
-      if math.random() < amount * 0.5 then params:set(id, math.random(1, #p.options)) end
-    elseif is_number(id) then
-      local v = params:get(id)
-      local t = math.random(p.min, p.max)
-      params:set(id, util.round(v + ((t - v) * amount)))
-    else
-      local r = params:get_raw(id)
-      params:set_raw(id, util.clamp(r + ((math.random() - r) * amount), 0, 1))
-    end
-  end
+  local ids = {}
   for i = 1, #pg.cells do
     local c = cell_at(pg, i)
-    if c then roll(c.id); roll(c.alt); roll(c.mode) end
+    if c then
+      -- one at a time: alt and mode are often nil, which ipairs stops at
+      if c.id then ids[#ids + 1] = c.id end
+      if c.alt then ids[#ids + 1] = c.alt end
+      if c.mode then ids[#ids + 1] = c.mode end
+    end
   end
-  dice_last = { page = page, vals = vals }
+  dice_last = { page = page, vals = dice_roll(ids, amount) }
   -- "DICE 30", no percent sign: the header squeezes it out next to a value
   dice_flash = { text = string.format("DICE %d", math.floor(amount * 100 + 0.5)),
                  t = util.time() + 0.8 }

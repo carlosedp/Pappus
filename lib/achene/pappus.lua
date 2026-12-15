@@ -1,0 +1,257 @@
+-- pappus.lua: hands-on control of the pappus norns script
+--
+-- A thin surface: the knobs and keys go to pappus as CCs, and pappus sends
+-- back, as SysEx, what to draw - the page, its eight parameters, how their
+-- values read on the norns, and the key colours. The pages live in pappus
+-- (lib/achene.lua there), so this script never needs to change with them.
+--
+-- On the norns: PARAMS > ACHENE: achene control on, achene device = this
+-- controller's MIDI port, channel = cfg.ch below (16).
+--
+-- E1        page                E2-E4   SOS 1, SOS 2 (LITE: SWARM), OUT
+-- E5-E12    the page's parameters, as drawn; hold the knob down to turn fine
+-- K1-K4     SWARM, RESONATOR, DELAY/COLOUR, SPACE/SIGNAL/MOD (again: next)
+-- K5 LOCK 1  K6 LOCK 2  K7 RES FREEZE  K8 DELAY HOLD
+-- K9 COLOUR BYPASS  K10 LFO BYPASS  K11 DICE the page  K12 UNDO
+-- K13 REVERSE while held  K14 FREEZE while held  K16 SHIFT (fine; push resets)
+--
+-- Copy it to achene with greenhouse, as pappus.lua.
+
+local VERSION = "1.0.0"
+
+cfg = {
+  ch = 16,   -- the channel pappus listens on (PARAMS > ACHENE > channel)
+}
+
+local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
+local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP = 1, 2, 3, 4, 5
+
+-- pappus's colour numbers (lib/achene.lua's COLOURS), as LED colours
+local PALETTE = {
+  [0] = {0, 0, 0},        -- off
+  [1] = {10, 10, 12},     -- dim: there, not on
+  [2] = {200, 200, 200},  -- white
+  [3] = {255, 110, 0},    -- amber
+  [4] = {255, 0, 0},      -- red
+  [5] = {0, 200, 40},     -- green
+  [6] = {0, 50, 255},     -- blue
+  [7] = {0, 190, 200},    -- cyan
+  [8] = {200, 0, 200},    -- magenta
+}
+
+-- what pappus told us; nil page until it has
+local S = {
+  page = nil,             -- {index, count, name, slots = {{label, value, pos, kind}}}
+  keys = {},
+  cpu = nil, gov = 0, lite = false,
+  popup = nil, popup_until = 0,
+  touched = nil, touched_until = 0,
+  held = {},
+  dirty = true,
+}
+
+-- ------------------------------------------------------------- the screen
+
+-- text cut to fit w pixels: a value too wide loses its unit first
+-- ("0.25 beats" -> "0.25"), and only then letters
+local function fit(s, w)
+  s = tostring(s)
+  if screen_text_width(s) > w then
+    s = s:match("^(%S+) ") or s:match("^([%-%d%.]+)%a+$") or s
+  end
+  while #s > 1 and screen_text_width(s) > w do s = s:sub(1, -2) end
+  return s
+end
+
+-- kind 0 a level, 1 bipolar (from the middle), 2 a choice (no bar), 3 a
+-- switch (a box, filled when on)
+local function bar(x, y, w, pos, kind)
+  if kind == 2 then return end
+  if kind == 3 then
+    screen_rect(x, y, 7, 4, 1, pos > 63)
+    return
+  end
+  screen_rect(x, y, w, 4, 1, false)
+  local inner = w - 2
+  local at = math.floor(pos / 127 * inner + 0.5)
+  local a, b = 0, at
+  if kind == 1 then a = inner // 2 end
+  if b < a then a, b = b, a end
+  if b > a then screen_rect(x + 1 + a, y + 1, b - a, 2, 1, true) end
+  if kind == 1 then screen_line(x + 1 + inner // 2, y - 1, x + 1 + inner // 2, y + 4, 1) end
+end
+
+local function cell(i, sl, now)
+  local col, row = (i - 1) % 4, (i - 1) // 4
+  local x, y = col * 32, 12 + row * 24
+  local label = fit(sl.label, 30)
+  if S.touched == i and now < S.touched_until then
+    screen_rect(x, y - 1, screen_text_width(label) + 1, 9, 1, true)
+    screen_text(x + 1, y, label, 0)
+  else
+    screen_text(x, y, label)
+  end
+  screen_text(x, y + 8, fit(sl.value, 31))
+  bar(x, y + 17, 29, sl.pos, sl.kind)
+end
+
+local function draw_popup()
+  local p = S.popup
+  screen_rect(10, 14, 108, 36, 0, true)
+  screen_rect(10, 14, 108, 36, 1, false)
+  screen_text(14, 17, p.label)
+  screen_font(1, 2)
+  screen_text(14, 27, fit(p.value, 100))
+  screen_font(1, 1)
+  bar(14, 44, 100, p.pos, p.kind == 3 and 0 or p.kind)
+end
+
+local function redraw()
+  local now = get_time()
+  screen_clear()
+  screen_font(1, 1)
+  if not S.page then
+    screen_text(0, 0, "pappus")
+    screen_text(128 - screen_text_width("v" .. VERSION), 0, "v" .. VERSION)
+    screen_line(0, 9, 127, 9, 1)
+    screen_text(0, 16, "waiting for the norns")
+    screen_text(0, 32, "PARAMS > ACHENE:")
+    screen_text(0, 40, "control on, device = achene")
+    screen_text(0, 48, "channel " .. cfg.ch)
+    screen_refresh()
+    return
+  end
+  local pg = S.page
+  screen_text(0, 0, fit(pg.name, 76))
+  local st = pg.index .. "/" .. pg.count
+  if S.cpu then
+    st = st .. "  " .. S.cpu .. "%"
+    if S.gov > 0 then st = st .. " G" .. S.gov end
+  end
+  screen_text(128 - screen_text_width(st), 0, st)
+  screen_line(0, 9, 127, 9, 1)
+  for i = 1, 8 do
+    if pg.slots[i] and pg.slots[i].label ~= "" then cell(i, pg.slots[i], now) end
+  end
+  if S.popup and now < S.popup_until then draw_popup() end
+  screen_refresh()
+end
+
+local frame = metro.init(function()
+  local now = get_time()
+  -- a popup or a highlight running out needs a frame too
+  if (S.popup and now >= S.popup_until) then S.popup = nil S.dirty = true end
+  if (S.touched and now >= S.touched_until) then S.touched = nil S.dirty = true end
+  if S.dirty then
+    S.dirty = false
+    redraw()
+  end
+end, 1 / 30)
+if frame then frame:start() end
+
+-- ------------------------------------------------------------- the keys
+
+local function leds()
+  for k = 1, 16 do
+    local c = PALETTE[S.keys[k] or 1] or PALETTE[1]
+    if S.held[k] and (S.keys[k] or 1) <= 1 then c = PALETTE[2] end
+    key_led(k, c[1], c[2], c[3])
+  end
+  key_led_refresh()
+end
+
+-- ------------------------------------------------------------- from pappus
+
+-- a reader over the message's bytes after the command
+local function reader(b, i)
+  local r = {}
+  function r.byte()
+    local v = b:byte(i) or 0
+    i = i + 1
+    return v
+  end
+  function r.str()
+    local j = b:find("\0", i, true) or #b
+    local s = b:sub(i, j - 1)
+    i = j + 1
+    return s
+  end
+  return r
+end
+
+local function slot(r)
+  return {label = r.str(), value = r.str(), pos = r.byte(), kind = r.byte()}
+end
+
+function event_sysex(b, port)
+  if b:byte(2) ~= 0x7D or b:byte(3) ~= 0x50 or b:byte(4) ~= 0x41 then return end
+  -- the F7 off the end, so it isn't read as data
+  if b:byte(#b) == 0xF7 then b = b:sub(1, -2) end
+  local cmd = b:byte(5)
+  local r = reader(b, 6)
+  if cmd == CMD_PAGE then
+    local pg = {index = r.byte(), count = r.byte(), name = r.str(), slots = {}}
+    for i = 1, 8 do pg.slots[i] = slot(r) end
+    S.page = pg
+    S.popup = nil
+  elseif cmd == CMD_VALUE then
+    local i = r.byte()
+    if S.page and i >= 1 and i <= 8 then
+      -- no label in a VALUE: it keeps the page's
+      local sl = S.page.slots[i]
+      sl.value, sl.pos, sl.kind = r.str(), r.byte(), r.byte()
+    end
+  elseif cmd == CMD_KEYS then
+    for k = 1, 16 do S.keys[k] = r.byte() end
+    leds()
+  elseif cmd == CMD_STATUS then
+    S.cpu, S.gov, S.lite = r.byte(), r.byte(), r.byte() == 1
+  elseif cmd == CMD_POPUP then
+    S.popup = {label = r.str(), value = r.str(), pos = r.byte(), kind = r.byte()}
+    S.popup_until = get_time() + 1.0
+  else
+    return
+  end
+  S.dirty = true
+end
+
+-- SysEx over USB also arrives here in 3-byte pieces: not ours to read
+function event_midi(b1, b2, b3, port) end
+
+-- ------------------------------------------------------------- to pappus
+
+local function send(cc, v) midi_cc(cc, v, cfg.ch) end
+
+-- until pappus has answered, say hello every two seconds: the norns may
+-- start after achene does, or pappus may not be running yet
+local hello = metro.init(function()
+  if not S.page then send(CC_HELLO, 127) end
+end, 2)
+if hello then hello:start() end
+
+function event_enc(n, d)
+  while d ~= 0 do   -- a fast spin can be more than one CC holds
+    local step = math.max(-63, math.min(d, 63))
+    send(CC_ENC + n, 64 + step)
+    d = d - step
+  end
+  if n >= 5 then
+    S.touched, S.touched_until = n - 4, get_time() + 0.6
+    S.dirty = true
+  end
+end
+
+function event_enc_key(n, z)
+  send(CC_PUSH + n, z == 1 and 127 or 0)
+end
+
+function event_key(n, z)
+  S.held[n] = z == 1 or nil
+  send(CC_KEY + n, z == 1 and 127 or 0)
+  leds()
+end
+
+leds()
+redraw()
+send(CC_HELLO, 127)
+print("pappus " .. VERSION .. ": ch " .. cfg.ch)

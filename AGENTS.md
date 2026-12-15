@@ -37,6 +37,8 @@ S-4-style features.
 | `pappus.lua` | the script, ~7.7k lines. **The main chunk is at Lua's 200-local limit**: new file-level state must be a *global*, as the code already does (`LITE`, `SLOW`, `VS`, `dice_*`, `sample_load`, ...). |
 | `lib/Engine_Pappus.sc` | the engine class: buffers, buses, node creation, command routing, pausing, governor, sample loading, polls. |
 | `lib/pappus_graph.scd` | **all the DSP**: one SynthDef per module, node order, bus wiring, pause conditions, governor ladder, LITE skip list. Loaded by the engine at alloc *and* by the tests, so tests run the graph that ships. It's `.scd`, not `.sc`, on purpose: norns compiles every `.sc` under dust into the class library. |
+| `lib/achene.lua` | the achene controller's pages, protocol and MIDI (global `achene`, loaded with `include`). |
+| `lib/achene/pappus.lua` | the script that runs **on achene** (iii Lua, not norns). In `lib/` so the norns script menu doesn't list it. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
 | `TESTING-ON-NORNS.md` | hardware checklist for the owner. Keep it as is. |
 
@@ -113,6 +115,13 @@ position to control rate: that smears dense 1× clouds (measured).
    on SHAPE).
 8. **DICE.** Hold K1 + K3 rolls the page, K1 + K2 undoes. `dice_amount`.
    Skip list `DICE_SKIP`; modulation destinations are never rolled.
+9. **achene.** Hands-on control from an achene controller (S-4-style pages
+   of 8 on its encoders). achene sends CCs (relative turns, applied with
+   `params:delta`); pappus sends SysEx with each slot's label, value text
+   and position, so the controller script never changes with the pages.
+   Protocol at the top of `lib/achene.lua`. It can share the notes port
+   (`midi_connect` offers each message to `achene.handle` first). Its
+   metros are created last in `init`: tests index `mock.metros[1..2]`.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
@@ -190,6 +199,7 @@ The suite (from the repo root):
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
 | `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
 | `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |
+| `test/achene_sim.sh` | the achene script in achene's simulator, round trip through pappus in the mock (`test/achene_bridge.lua`). Needs an achene checkout (`ACHENE=`, default `../achene`). |
 | `for t in test/*_test.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. Uses `test/mock_norns.lua`. |
 
 - The ~24 older NRT harnesses (`sos_test.py` etc.) target the pre-split single

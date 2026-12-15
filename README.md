@@ -73,6 +73,39 @@ has been held. Dice never touches output level, limiter, DIM, BUFFR, SOURCE,
 LOCK, HOLD, FREEZE, BYPASS, the sample files, or any modulation routing.
 PARAMS > PERFORMANCE also has **dice page** and **undo dice**.
 
+## achene
+
+[achene](https://vfmod.com/achene) is a MIDI controller with twelve push
+encoders, sixteen lit keys and a screen, run by Lua scripts. With its pappus
+script, it plays pappus hands on, the way the S-4's panel does: eight
+parameters a page on its eight lower encoders, their names and values on its
+screen as the norns shows them.
+
+1. Copy `lib/achene/pappus.lua` to achene (greenhouse: drag it onto the
+   console) and run it. It says "waiting for the norns".
+2. Connect achene to the norns by USB. In PARAMS > ACHENE, set **achene
+   control** on, **achene device** to achene's port (SYSTEM > DEVICES >
+   MIDI), and **achene channel** 16.
+
+| control | does |
+|---|---|
+| E1 | page: SWARM 1 GRAIN, SWARM 1 BUFFER, (SWARM 2 ×2 on FULL), RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD |
+| E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
+| E5–E12 | the page's eight parameters; hold an encoder down while turning it for fine steps |
+| K1–K4 | jump to SWARM, RESONATOR, DELAY / COLOUR, SPACE / SIGNAL / MOD; again: the next page of the group |
+| K5, K6 | LOCK swarm 1, swarm 2 |
+| K7, K8 | resonator FREEZE, delay HOLD |
+| K9, K10 | COLOUR BYPASS, LFO BYPASS |
+| K11, K12 | DICE the page achene shows (by dice amount), UNDO it |
+| K13 | REVERSE every grain while held |
+| K14 | FREEZE while held: both buffers locked and the delay held |
+| K16 | SHIFT: turns are fine; SHIFT + push puts a parameter back to its default |
+
+The pages live in pappus (`lib/achene.lua`), not on achene: achene sends its
+knobs and keys as CCs, pappus sends back what to draw as SysEx. The protocol
+is described at the top of `lib/achene.lua`. achene can share the MIDI notes
+port: its channel is never read as notes.
+
 ## the chain
 
 ```

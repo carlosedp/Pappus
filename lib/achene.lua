@@ -1,0 +1,498 @@
+-- achene: hands-on control of pappus from an achene controller.
+--
+-- achene (vfmod.com/achene) is a MIDI controller run by Lua scripts: twelve
+-- push encoders, sixteen lit keys and a 128 x 64 screen. Its script for pappus
+-- (lib/achene/pappus.lua in this repository) is a THIN SURFACE: it sends what is
+-- touched and draws what it is told. Everything about pappus - the pages, the
+-- parameters on them, their names and how their values read - lives here, so
+-- the two can't drift apart when pappus changes, and the screen shows the
+-- value exactly as the norns would ("1/16", "-12.00 st"), not a guess at it
+-- from a CC number.
+--
+-- THE PROTOCOL, on one MIDI channel (PARAMS > ACHENE > channel, 16 default):
+--
+--   achene -> pappus, control changes:
+--     CC 1-12    encoder n turned: 64 + detents (63 one left, 66 two right)
+--     CC 21-32   encoder n pushed (127) / released (0)
+--     CC 41-56   key n pressed (127) / released (0)
+--     CC 100     hello: send everything again (achene sends it at start-up)
+--
+--   pappus -> achene, SysEx F0 7D 50 41 <cmd> ... F7 (7D is the ID for
+--   non-commercial use; 50 41 is "PA"). Strings are 7-bit ASCII, ended by 0.
+--     01 PAGE    index, count, name, then 8 slots of: label, value, pos, kind
+--     02 VALUE   slot (1-8), value, pos, kind
+--     03 KEYS    16 colours, one per key (see COLOURS below)
+--     04 STATUS  cpu %, governor level, LITE (0/1)
+--     05 POPUP   label, value, pos, kind: one of the global encoders moved
+--   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
+--   choice (no bar), 3 a switch.
+--
+-- WHY CCs ONE WAY AND SYSEX THE OTHER. Encoders are relative, so pappus
+-- applies a turn with params:delta, at the parameter's own resolution - no
+-- 7-bit steps, no jump when the norns has moved a value meanwhile. The way
+-- back needs text, which only SysEx carries. Nothing comes in as SysEx: a
+-- norns hands incoming SysEx to a script in pieces, so a CC is the safer
+-- hello.
+--
+-- THE LAYOUT, as achene's panel is drawn:
+--
+--   E1  page          E2  SOS 1         E3  SOS 2 (LITE: SWARM)  E4  OUT
+--   E5-E12            the page's eight parameters, two rows of four as the
+--                     encoders sit; push and turn for fine steps
+--   K1-K4             jump to a module: SWARM, RESONATOR, DELAY/COLOUR,
+--                     SPACE/SIGNAL/MOD (again: the next page of that group)
+--   K5  LOCK 1        K6  LOCK 2        K7  RES FREEZE    K8  DELAY HOLD
+--   K9  COLOUR BYPASS K10 LFO BYPASS    K11 DICE page     K12 UNDO dice
+--   K13 REVERSE while held (punch-in)   K14 FREEZE while held: both buffers
+--                                       locked and the delay held
+--   K15 (free)        K16 SHIFT: turns are fine, a push resets to default
+--
+-- Global, not local: the script's main chunk is at Lua's 200-local ceiling.
+
+local A = {}
+
+local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
+local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5 }
+local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
+local SHIFT = 16
+
+-- key colours, as indexes into achene's palette (lib/achene/pappus.lua)
+local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
+            BLUE = 6, CYAN = 7, MAGENTA = 8 }
+A.COLOURS = C
+
+-- The pages. group: which of K1-K4 reaches it. swarm2: only on FULL. Labels
+-- are short because achene gives each slot a quarter of 128 pixels.
+local ALL_PAGES = {
+  { name = "SWARM 1 GRAIN", group = 1, slots = {
+    { "m_pitch", "PITCH" }, { "m_size", "SIZE" }, { "m_rate", "RATE" },
+    { "m_spray", "SPRAY" }, { "m_scan", "SLIDE" }, { "m_contour", "SHAPE" },
+    { "m_reverse", "REV" }, { "m_swarm", "SWARM" } } },
+  { name = "SWARM 1 BUFFER", group = 1, slots = {
+    { "m_sos", "SOS" }, { "m_src", "SRC" }, { "m_buflen", "BUFFR" },
+    { "m_win_start", "WIN.ST" }, { "m_win_end", "WIN.EN" },
+    { "m_voices", "VOICES" }, { "m_vspread", "SPREAD" }, { "m_tilt", "TILT" } } },
+  { name = "SWARM 2 GRAIN", group = 1, swarm2 = true, slots = {
+    { "n_pitch", "PITCH" }, { "n_size", "SIZE" }, { "n_rate_div", "RATE" },
+    { "n_spray", "SPRAY" }, { "n_scan", "SLIDE" }, { "n_contour", "SHAPE" },
+    { "n_reverse", "REV" }, { "n_swarm", "SWARM" } } },
+  { name = "SWARM 2 BUFFER", group = 1, swarm2 = true, slots = {
+    { "n_sos", "SOS" }, { "n_src", "SRC" }, { "n_buflen", "BUFFR" },
+    { "n_win_start", "WIN.ST" }, { "n_win_end", "WIN.EN" },
+    { "n_voices", "VOICES" }, { "n_vspread", "SPREAD" }, { "n_tilt", "TILT" } } },
+  { name = "RESONATOR", group = 2, slots = {
+    { "p_freq", "FREQ" }, { "p_structure", "STRUCT" }, { "p_bright", "BRIGHT" },
+    { "p_damp", "DAMP" }, { "p_pos", "POS" }, { "p_model", "MODEL" },
+    { "p_grain", "GRAIN" }, { "p_wet", "WET" } } },
+  { name = "DELAY", group = 3, slots = {
+    { "s_rate", "TIME" }, { "s_feedback", "FDBK" }, { "s_spread", "SPREAD" },
+    { "s_euclid", "EUCLID" }, { "s_steps", "STEPS" }, { "s_tilt", "TILT" },
+    { "s_diffuse", "DIFF" }, { "s_wet", "WET" } } },
+  { name = "COLOUR", group = 3, slots = {
+    { "drive", "DRIVE" }, { "crush", "CRUSH" }, { "crush_mode", "C.MODE" },
+    { "loss", "LOSS" }, { "noise", "NOISE" }, { "noise_type", "N.TYPE" },
+    { "noise_tone", "N.TONE" }, { "k_wow", "WOW" } } },
+  { name = "SPACE", group = 4, slots = {
+    { "r_verb", "VERB" }, { "r_decay", "TIME" }, { "r_shimmer", "SHINE" },
+    { "r_shimmer_mode", "S.INT" }, { "mx_comp", "COMP" },
+    { "mx_limit", "LIMIT" }, { "mx_out", "OUT" }, { "dice_amount", "DICE" } } },
+  { name = "SIGNAL", group = 4, slots = {
+    { "p_in1", "RES 1" }, { "p_in2", "RES 2" }, { "s_in1", "DLY 1" },
+    { "s_in2", "DLY 2" }, { "k_in1", "COL 1" }, { "k_in2", "COL 2" },
+    { "o_in1", "DIR 1" }, { "o_in2", "DIR 2" } } },
+  { name = "MOD", group = 4, slots = {
+    { "env_atk", "ATK" }, { "env_rel", "REL" }, { "env_src", "SRC" },
+    { "env_sens", "SENS" }, { "mod_hold", "HOLD" }, { "mod_bypass", "BYPASS" },
+    { "cpu_budget", "BUDGET" }, { "s_pspread", "P.SPRD" } } },
+}
+
+-- E2-E4: the performance knobs, whatever page is up
+local GLOBALS_FULL = { [2] = { "m_sos", "SOS 1" }, [3] = { "n_sos", "SOS 2" },
+                       [4] = { "mx_out", "OUT" } }
+local GLOBALS_LITE = { [2] = { "m_sos", "SOS" }, [3] = { "m_swarm", "SWARM" },
+                       [4] = { "mx_out", "OUT" } }
+
+-- K5-K10: switches, each an off/on option param, and its lit colour
+local TOGGLES = {
+  [5] = { "m_lock", C.AMBER }, [6] = { "n_lock", C.AMBER, swarm2 = true },
+  [7] = { "p_freeze", C.CYAN }, [8] = { "s_hold", C.BLUE },
+  [9] = { "bypass", C.RED }, [10] = { "mod_bypass", C.MAGENTA },
+}
+local GROUP_COLOUR = { C.GREEN, C.CYAN, C.BLUE, C.MAGENTA }
+
+-- what the script tells us, set by A.setup
+A.status_fn = nil   -- returns cpu %, governor level
+A.dice_fn = nil     -- dice(ids, amount) -> undo list; nil: no dice
+
+local S = {
+  on = false, port = 0, ch = 16, dev = nil,
+  pages = {}, page = 1, globals = GLOBALS_FULL,
+  sent = {}, sent_keys = "", sent_status = "", dirty = true,
+  held = {}, pushed = {}, undo = nil, punch = {},
+}
+A.state = S   -- for tests
+
+-- ---------------------------------------------------------------------------
+-- reading a parameter the way achene draws it
+-- ---------------------------------------------------------------------------
+
+-- the param, or nil (lookup_param raises on an unknown id)
+local function param(id)
+  if not id then return nil end
+  local ok, p = pcall(params.lookup_param, params, id)
+  return ok and p or nil
+end
+
+local function exists(id) return param(id) ~= nil end
+
+-- value text, pos 0-127, kind
+local function describe(id)
+  local p = param(id)
+  if not p then return "--", 0, 2 end
+  local text = params:string(id) or ""
+  local pos, kind = 0, 2
+  -- by shape, not by p.t, as the script's own is_option/is_number do
+  if p.options then                             -- option
+    local n = #p.options
+    pos = n > 1 and (params:get(id) - 1) / (n - 1) or 0
+    kind = (n == 2 and p.options[1] == "off") and 3 or 2
+  elseif p.controlspec then                     -- control
+    pos = params:get_raw(id)
+    local r = p.controlspec
+    kind = (r.minval < 0 and r.maxval > 0) and 1 or 0
+  elseif p.min and p.max then                   -- number
+    pos = p.max > p.min and (params:get(id) - p.min) / (p.max - p.min) or 0
+    kind = 0
+  end
+  return text, math.floor(util.clamp(pos, 0, 1) * 127 + 0.5), kind
+end
+
+-- ---------------------------------------------------------------------------
+-- sending
+-- ---------------------------------------------------------------------------
+
+local function push_str(t, s)
+  s = tostring(s or "")
+  for i = 1, math.min(#s, 16) do
+    local b = s:byte(i)
+    t[#t + 1] = (b < 32 or b > 126) and 63 or b   -- "?" for anything odd
+  end
+  t[#t + 1] = 0
+end
+
+local function sysex(cmd, body)
+  if not S.dev then return end
+  local t = { SYSEX[1], SYSEX[2], SYSEX[3], SYSEX[4], cmd }
+  for i = 1, #body do t[#t + 1] = body[i] & 0x7F end
+  t[#t + 1] = 0xF7
+  S.dev:send(t)
+end
+
+-- body helpers append to a table and return it, so a message is one table
+local function body_value(t, id)
+  local text, pos, kind = describe(id)
+  push_str(t, text)
+  t[#t + 1] = pos
+  t[#t + 1] = kind
+  return text .. "|" .. pos
+end
+
+local function send_page()
+  local pg = S.pages[S.page]
+  local t = { S.page, #S.pages }
+  push_str(t, pg.name)
+  for i = 1, 8 do
+    local sl = pg.slots[i]
+    push_str(t, sl and sl[2] or "")
+    S.sent[i] = body_value(t, sl and sl[1])
+  end
+  sysex(CMD.PAGE, t)
+end
+
+local function send_value(i)
+  local sl = S.pages[S.page].slots[i]
+  local t = { i }
+  local key = body_value(t, sl and sl[1])
+  if key ~= S.sent[i] then
+    S.sent[i] = key
+    sysex(CMD.VALUE, t)
+  end
+end
+
+local function popup(n)
+  local g = S.globals[n]
+  if not (g and exists(g[1])) then return end
+  local t = {}
+  push_str(t, g[2])
+  body_value(t, g[1])
+  sysex(CMD.POPUP, t)
+end
+
+local function on(id)
+  return exists(id) and params:get(id) == 2
+end
+
+local function key_colours()
+  local k = {}
+  for i = 1, 16 do k[i] = C.OFF end
+  local g = S.pages[S.page].group
+  for i = 1, 4 do
+    k[i] = (g == i) and GROUP_COLOUR[i] or C.DIM
+  end
+  for n, tg in pairs(TOGGLES) do
+    if exists(tg[1]) and not (tg.swarm2 and LITE) then
+      k[n] = on(tg[1]) and tg[2] or C.DIM
+    end
+  end
+  k[11] = C.DIM
+  k[12] = S.undo and C.WHITE or C.OFF
+  k[13] = S.punch.reverse and C.RED or C.DIM
+  k[14] = S.punch.freeze and C.CYAN or C.DIM
+  k[SHIFT] = S.held[SHIFT] and C.WHITE or C.DIM
+  return k
+end
+
+local function send_keys(force)
+  local k = key_colours()
+  local s = table.concat(k, ",")
+  if force or s ~= S.sent_keys then
+    S.sent_keys = s
+    sysex(CMD.KEYS, k)
+  end
+end
+
+local function send_status(force)
+  if not A.status_fn then return end
+  local cpu, gov = A.status_fn()
+  local t = { util.clamp(math.floor((cpu or 0) + 0.5), 0, 127),
+              util.clamp(gov or 0, 0, 127), LITE and 1 or 0 }
+  local s = table.concat(t, ",")
+  if force or s ~= S.sent_status then
+    S.sent_status = s
+    sysex(CMD.STATUS, t)
+  end
+end
+
+-- 25 times a second: what changed since the last look goes out
+function A.tick()
+  if not (S.on and S.dev) then return end
+  if S.dirty then
+    S.dirty = false
+    send_page()
+    send_keys(true)
+    send_status(true)
+    return
+  end
+  for i = 1, 8 do send_value(i) end
+  send_keys(false)
+end
+
+-- ---------------------------------------------------------------------------
+-- receiving
+-- ---------------------------------------------------------------------------
+
+local function goto_page(i)
+  S.page = util.clamp(i, 1, #S.pages)
+  S.dirty = true
+end
+
+local function group_key(g)
+  -- first page of the group, or the next one if already in it
+  local cur = S.pages[S.page]
+  if cur.group == g then
+    local i = S.page % #S.pages + 1
+    while S.pages[i].group ~= g do i = i % #S.pages + 1 end
+    goto_page(i)
+  else
+    for i, pg in ipairs(S.pages) do
+      if pg.group == g then goto_page(i); return end
+    end
+  end
+end
+
+local function turn(id, d, fine)
+  local p = param(id)
+  if not p then return end
+  if p.controlspec and fine then
+    params:delta(id, d * 0.1)
+  else
+    params:delta(id, d)
+  end
+end
+
+local function page_ids()
+  local ids = {}
+  for _, sl in ipairs(S.pages[S.page].slots) do
+    if exists(sl[1]) then ids[#ids + 1] = sl[1] end
+  end
+  return ids
+end
+
+local function dice()
+  if not A.dice_fn then return end
+  S.undo = A.dice_fn(page_ids(), params:get("dice_amount"))
+end
+
+local function undo()
+  if not S.undo then return end
+  for i = #S.undo, 1, -1 do params:set(S.undo[i][1], S.undo[i][2]) end
+  S.undo = nil
+end
+
+-- punch-ins: set while held, put back on release
+local function punch(name, z, sets)
+  if z == 1 then
+    if S.punch[name] then return end
+    local back = {}
+    for _, kv in ipairs(sets) do
+      if exists(kv[1]) then
+        back[#back + 1] = { kv[1], params:get(kv[1]) }
+        params:set(kv[1], kv[2])
+      end
+    end
+    S.punch[name] = back
+  elseif S.punch[name] then
+    for _, kv in ipairs(S.punch[name]) do params:set(kv[1], kv[2]) end
+    S.punch[name] = nil
+  end
+end
+
+local function key(n, z)
+  S.held[n] = (z == 1) or nil
+  if n == 13 then
+    punch("reverse", z, { { "m_reverse", 1 }, { "n_reverse", 1 } })
+  elseif n == 14 then
+    punch("freeze", z, { { "m_lock", 2 }, { "n_lock", 2 }, { "s_hold", 2 } })
+  end
+  if z ~= 1 then return end
+  if n <= 4 then
+    group_key(n)
+  elseif TOGGLES[n] then
+    local id = TOGGLES[n][1]
+    if exists(id) and not (TOGGLES[n].swarm2 and LITE) then
+      params:set(id, on(id) and 1 or 2)
+    end
+  elseif n == 11 then
+    dice()
+  elseif n == 12 then
+    undo()
+  end
+end
+
+local function enc(n, d)
+  local fine = S.held[SHIFT] or S.pushed[n]
+  if n == 1 then
+    goto_page(S.page + (d > 0 and 1 or -1))
+  elseif n <= 4 then
+    local g = S.globals[n]
+    if g then turn(g[1], d, fine); popup(n) end
+  else
+    local sl = S.pages[S.page].slots[n - 4]
+    if sl then turn(sl[1], d, fine) end
+  end
+end
+
+local function enc_push(n, z)
+  S.pushed[n] = (z == 1) or nil
+  if z == 1 and S.held[SHIFT] and n >= 5 then
+    local sl = S.pages[S.page].slots[n - 4]
+    local p = sl and param(sl[1])
+    if p then
+      if p.set_default then p:set_default()
+      elseif p.controlspec then params:set(sl[1], p.controlspec.default)
+      elseif p.default ~= nil then params:set(sl[1], p.default) end
+    end
+  end
+end
+
+-- One MIDI message from the port achene is on. True if it was achene's, so
+-- the caller doesn't treat it as a note.
+function A.handle(port, data)
+  if not (S.on and port == S.port and data and data[1]) then return false end
+  if data[1] ~= (0xB0 | (S.ch - 1)) then return false end
+  local cc, v = data[2], data[3]
+  if cc == CC_HELLO then
+    S.dirty = true
+  elseif cc > CC_ENC and cc <= CC_ENC + 12 then
+    if v ~= 64 then enc(cc - CC_ENC, v - 64) end
+  elseif cc > CC_PUSH and cc <= CC_PUSH + 12 then
+    enc_push(cc - CC_PUSH, v > 0 and 1 or 0)
+  elseif cc > CC_KEY and cc <= CC_KEY + 16 then
+    key(cc - CC_KEY, v > 0 and 1 or 0)
+  else
+    return false
+  end
+  return true
+end
+
+-- ---------------------------------------------------------------------------
+-- set-up
+-- ---------------------------------------------------------------------------
+
+local function build_pages()
+  S.pages = {}
+  for _, pg in ipairs(ALL_PAGES) do
+    if not (pg.swarm2 and LITE) then S.pages[#S.pages + 1] = pg end
+  end
+  S.globals = LITE and GLOBALS_LITE or GLOBALS_FULL
+  S.page = util.clamp(S.page, 1, #S.pages)
+end
+
+-- Which port and channel, and whether it's on at all. The port's MIDI
+-- events: if it is also the notes port (mi_dev), the script's own handler
+-- offers each message here first (see midi_connect); otherwise achene gets
+-- the port to itself.
+function A.connect()
+  if not A.ready then return end
+  local was = S.port
+  S.on = params:get("achene") == 2
+  S.port = params:get("achene_dev")
+  S.ch = params:get("achene_ch")
+  S.dev = midi.connect(S.port)
+  local notes = params:get("mi_dev")
+  if was ~= 0 and was ~= S.port and was ~= notes then
+    midi.connect(was).event = nil
+  end
+  if S.port ~= notes then
+    -- its own port: take its events while on, let go of them while off
+    S.dev.event = S.on and function(data) A.handle(S.port, data) end or nil
+  end
+  S.dirty = true
+end
+
+function A.add_params()
+  params:add_separator("achene_sep", "ACHENE")
+  params:add_option("achene", "achene control", { "off", "on" }, 1)
+  params:set_action("achene", function() A.connect() end)
+  params:add_number("achene_dev", "achene device", 1, 16, 2)
+  params:set_action("achene_dev", function() A.connect() end)
+  params:add_number("achene_ch", "achene channel", 1, 16, 16)
+  params:set_action("achene_ch", function() A.connect() end)
+end
+
+function A.setup(opts)
+  A.status_fn = opts.status
+  A.dice_fn = opts.dice
+  build_pages()
+  A.ready = true
+  A.connect()
+  if metro and metro.init then
+    S.metro = metro.init(function() A.tick() end, 1 / 25)
+    if S.metro then S.metro:start() end
+    S.slow = metro.init(function() if S.on and S.dev then send_status(false) end end, 1)
+    if S.slow then S.slow:start() end
+  end
+end
+
+function A.cleanup()
+  if S.metro then S.metro:stop() end
+  if S.slow then S.slow:stop() end
+  for _, b in pairs(S.punch) do
+    for _, kv in ipairs(b) do params:set(kv[1], kv[2]) end
+  end
+  S.punch = {}
+  if S.dev and S.port ~= params:get("mi_dev") then S.dev.event = nil end
+  A.ready = false
+end
+
+return A

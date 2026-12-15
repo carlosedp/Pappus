@@ -342,8 +342,8 @@ function M.install(engine_sc_path)
 
   local metros = {}
   _G.metro = {
-    init = function()
-      local m = { time = 1, event = nil }
+    init = function(f, t)
+      local m = { time = t or 1, event = f }
       m.start = function() m.running = true end
       m.stop = function() m.running = false end
       table.insert(metros, m)
@@ -421,14 +421,25 @@ function M.install(engine_sc_path)
   end
   _G.audio = { level_monitor = function() end, file_info = wav_info }
 
-  -- MIDI. A script assigns .event on a connected device; the test drives it
-  -- by calling M.midi.send{...}, which is the shape norns hands over.
-  local mdev = { name = "mock", port = 1, event = nil }
-  mdev.send = function(msg)
-    if mdev.event then mdev.event(_G.midi.to_data(msg)) end
+  -- MIDI. One device per port, like norns' vports: midi.connect(n) hands
+  -- back the same table every time for the same n, so two connects to one
+  -- port share .event (and the last assignment wins), as on hardware. What
+  -- the script SENDS (dev:send(bytes)) is recorded in dev.sent. The test
+  -- drives INPUT with M.midi.send{...} (port 1, the notes default) or
+  -- M.midi_in(port, bytes) - a separate injector, because on norns
+  -- dev:send is output.
+  local devs = {}
+  local function port(n)
+    n = n or 1
+    if not devs[n] then
+      local d = { name = "mock " .. n, port = n, event = nil, sent = {} }
+      d.send = function(self, data) self.sent[#self.sent + 1] = data end
+      devs[n] = d
+    end
+    return devs[n]
   end
   _G.midi = {
-    connect = function(n) mdev.port = n or 1; return mdev end,
+    connect = function(n) return port(n) end,
     to_msg = function(d)
       local t = d[1] & 0xf0
       local msg = { ch = (d[1] & 0x0f) + 1 }
@@ -437,6 +448,8 @@ function M.install(engine_sc_path)
         msg.note, msg.vel = d[2], d[3]
       elseif t == 0x80 then
         msg.type, msg.note, msg.vel = "note_off", d[2], d[3]
+      elseif t == 0xb0 then
+        msg.type, msg.cc, msg.val = "cc", d[2], d[3]
       else
         msg.type = "other"
       end
@@ -448,11 +461,22 @@ function M.install(engine_sc_path)
         return { 0x90 | ch, m.note, m.vel or 100 }
       elseif m.type == "note_off" then
         return { 0x80 | ch, m.note, 0 }
+      elseif m.type == "cc" then
+        return { 0xb0 | ch, m.cc, m.val }
       end
       return { 0xb0 | ch, 1, 0 }
     end,
   }
-  M.midi = mdev
+  M.midi_port = port
+  M.midi_in = function(n, data)
+    local d = port(n)
+    if d.event then d.event(data) end
+  end
+  M.midi = { send = function(msg) M.midi_in(1, _G.midi.to_data(msg)) end }
+
+  -- include() as norns does it for a script: relative to the script's folder
+  -- (the repo root here), without the .lua
+  _G.include = function(name) return dofile(name .. ".lua") end
 
   M.calls = calls
   return calls
