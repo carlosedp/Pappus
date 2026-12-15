@@ -222,9 +222,13 @@ matron, per 25 Hz tick:
 | idle, raw values compared first | 0.12 ms | nothing |
 | while a knob turns (CC in, turn, tick) | 0.66 ms | one VALUE |
 
-So achene left idle costs about 0.3 % of a Pi 3 core. Still to do with the
-controller itself: the USB link, SysEx arriving whole on achene, and the
-feel of the knobs.
+So achene left idle costs about 0.3 % of a Pi 3 core.
+
+With the controller itself (owner, same day): the USB link, the pages, the
+popups and the knobs all work as designed. Auto-detect (8d50e09): the norns
+lists achene as "achene" in SYSTEM > DEVICES > MIDI (port 2 here). On auto,
+pappus took it at load, and found it again at once after an unplug and
+replug while running.
 
 ## What follows from this
 
