@@ -19,6 +19,9 @@ Engine_Pappus : CroneEngine {
 	// load it was measured at
 	var <budget = 80, <level = 0, gsave, gat, gpend, gbefore, glast = 0,
 		gcalm = 0, ghist, gtask, <gcpu = 0;
+	// sample loading: sox's path ("" if none), and a generation per swarm so
+	// a load that finishes after a newer one has started is dropped
+	var sox, sgen, sduck = 0;
 	// LITE. True on a machine that cannot carry the whole graph - see
 	// prLiteMode for how that is decided. Read at alloc: LITE builds the
 	// graph without GRAINSWARM 2 and the second tier of each resonator
@@ -259,6 +262,11 @@ Engine_Pappus : CroneEngine {
 		// paused once its hold has passed.
 		this.prActivity;
 
+		// sox for sample loading, unless the tests ask for the fallback
+		sox = if("PAPPUS_NO_SOX".getenv.notNil) { "" } {
+			"command -v sox".unixCmdGetStdOut.stripWhiteSpace
+		};
+		sgen = [0, 0];
 		gsave = Array.fill(graph[\ladder].size, { nil });
 		gat = Array.fill(graph[\ladder].size, { nil });
 		gtask = Routine({ loop { this.prGovTick; 0.5.wait } }).play(SystemClock);
@@ -373,54 +381,138 @@ Engine_Pappus : CroneEngine {
 	// bundled loops are 44.1 kHz) cannot be: /b_readChannel would retag the
 	// buffer with the file's rate (measured), so the loop would be the wrong
 	// length and recording into it afterwards would skip frames. So it is
-	// resampled here, linearly, and sent in at the server's rate.
+	// resampled first.
 	//
-	// Synchronously, on purpose. Done in a routine that yields every so
-	// often, the routine's own variables came back holding the clock's
-	// wake-up values after the first yield. Blocking sclang for the length
-	// of the resample (about 0.3 s per 20 s of stereo on a desktop, a few
-	// seconds on a Pi 3) delays engine commands and polls, not audio: the
-	// server keeps running. The script fades out around a load anyway.
+	// BY SOX, IN ITS OWN PROCESS, when there is one (a stock norns has it).
+	// Resampling in sclang blocked the interpreter for the whole loop: on a
+	// Pi 3, 12.5 s for a 60 s stereo file, with every engine command, poll
+	// and the governor waiting behind it. sox writes a float WAV at the
+	// server's rate to /tmp and this reads that in when sox exits; sclang
+	// stays free meanwhile and the old audio keeps playing. Without sox
+	// (PAPPUS_NO_SOX set, or not installed) it falls back to the linear
+	// resample here, which still blocks.
+	//
+	// THE ENGINE DUCKS AROUND THE SWAP ITSELF. The script used to fade out
+	// around the command, which only covered the swap because the blocking
+	// resample held its fade-in commands back until the swap was done. Now
+	// the swap happens whenever sox finishes, so the duck goes with it:
+	// fade to 0 (the output's own 0.06 s lag), wait it out, clear and fill
+	// both buffers, and fade back to whatever the script last set once the
+	// server has read the file. Chained SystemClock callbacks rather than a
+	// Routine: yielding inside a routine here clobbered its variables.
 	prSampleLoad { arg w, path;
 		var srv = context.server;
-		var bl = [buf, buf2][w - 1], br = [bufr, buf2r][w - 1];
 		var sf = SoundFile.openRead(path);
-		var nch, sr, rc, nin, data, ratio, m, l, r;
+		var nch, sr, rc, gen, tmp, cmd;
 		if(sf.isNil) {
 			("Engine_Pappus: cannot read sample " ++ path).postln;
 			^this
 		};
 		nch = sf.numChannels;
 		sr = sf.sampleRate;
+		sf.close;
 		rc = (nch > 1).if(1, 0);
-		bl.zero;
-		br.zero;
+		sgen[w - 1] = sgen[w - 1] + 1;
+		gen = sgen[w - 1];
 		if(sr == srv.sampleRate) {
-			sf.close;
-			bl.readChannel(path, 0, -1, 0, false, [0]);
-			br.readChannel(path, 0, -1, 0, false, [rc]);
-		} {
-			nin = sf.numFrames.min((bufdur * sr).asInteger + 2);
-			data = FloatArray.newClear(nin * nch);
-			sf.readData(data);
-			sf.close;
-			ratio = sr / srv.sampleRate;
-			m = (((nin - 1) / ratio).floor.asInteger).min(bl.numFrames);
-			l = FloatArray.newClear(m);
-			r = FloatArray.newClear(m);
-			m.do({ arg i;
-				var x = i * ratio, j = x.asInteger, f = x - j;
-				var ia = j * nch, ib = (j + 1).min(nin - 1) * nch;
-				l[i] = data[ia] + ((data[ib] - data[ia]) * f);
-				r[i] = data[ia + rc] + ((data[ib + rc] - data[ia + rc]) * f);
-			});
-			// written at the server's rate and read in, so the buffers
-			// keep it
-			bl.loadCollection(l, 0);
-			br.loadCollection(r, 0);
+			^this.prSampleSwap(w, gen, path, rc, nil, path, sr)
 		};
-		("Engine_Pappus: GRAINSWARM " ++ w ++ " <- " ++ path
-			++ " (" ++ sr ++ " Hz)").postln;
+		if(sox.isEmpty) {
+			^this.prSampleSwap(w, gen, nil, rc, this.prResample(w, path), path, sr)
+		};
+		tmp = "/tmp/pappus_sample_" ++ w ++ "_" ++ gen ++ ".wav";
+		cmd = [sox, "-q", path.shellQuote, "-b", "32", "-e", "floating-point",
+			tmp.shellQuote, "trim", "0", bufdur, "rate", "-h",
+			srv.sampleRate.asInteger].join(" ");
+		cmd.unixCmd({ arg code;
+			if(sgen.notNil) {
+				if(code == 0 and: { File.exists(tmp) }) {
+					this.prSampleSwap(w, gen, tmp, rc, nil, path, sr);
+				} {
+					("Engine_Pappus: sox failed (" ++ code
+						++ "), resampling in sclang").postln;
+					File.delete(tmp);
+					this.prSampleSwap(w, gen, nil, rc,
+						this.prResample(w, path), path, sr);
+				};
+			} { File.delete(tmp) };
+		}, false);
+	}
+
+	// Duck, clear, fill from `file` (or from `lr`, a pair of FloatArrays
+	// already at the server's rate), un-duck. A load superseded by a newer
+	// one on the same swarm, or an engine freed meanwhile, does nothing but
+	// tidy its temp file away.
+	prSampleSwap { arg w, gen, file, rc, lr, path, sr;
+		var bl = [buf, buf2][w - 1], br = [bufr, buf2r][w - 1];
+		var istmp = file.notNil and: { file.beginsWith("/tmp/pappus_sample_") };
+		var stale = { sgen.isNil or: { sgen[w - 1] != gen } };
+		// un-duck only when the LAST swap in flight is done, so a superseded
+		// one can't open the output while a newer one is still filling
+		var unduck = {
+			sduck = (sduck - 1).max(0);
+			if(sduck == 0 and: { sgen.notNil }) {
+				grp.set(\fade, params[\fade] ? 1)
+			};
+		};
+		var done = {
+			if(istmp) { File.delete(file) };
+			if(stale.value.not) {
+				("Engine_Pappus: GRAINSWARM " ++ w ++ " <- " ++ path
+					++ " (" ++ sr ++ " Hz)").postln;
+			};
+			unduck.value;
+		};
+		if(stale.value) { if(istmp) { File.delete(file) }; ^this };
+		sduck = sduck + 1;
+		grp.set(\fade, 0);
+		SystemClock.sched(0.1, {
+			if(stale.value) {
+				if(istmp) { File.delete(file) };
+				unduck.value;
+			} {
+				bl.zero;
+				br.zero;
+				if(file.notNil) {
+					bl.readChannel(file, 0, -1, 0, false, [0]);
+					br.readChannel(file, 0, -1, 0, false, [rc], { done.value });
+				} {
+					bl.loadCollection(lr[0], 0);
+					br.loadCollection(lr[1], 0, { done.value });
+				};
+			};
+			nil
+		});
+	}
+
+	// The fallback: linear resampling in sclang, returning [left, right] at
+	// the server's rate. Synchronous - it blocks sclang for its length
+	// (about 0.3 s per 20 s of stereo on a desktop, 12.5 s for 60 s on a
+	// Pi 3). Done in a routine that yields every so often, the routine's
+	// own variables came back holding the clock's wake-up values after the
+	// first yield.
+	prResample { arg w, path;
+		var srv = context.server;
+		var bl = [buf, buf2][w - 1];
+		var sf = SoundFile.openRead(path);
+		var nch = sf.numChannels, sr = sf.sampleRate;
+		var rc = (nch > 1).if(1, 0);
+		var nin, data, ratio, m, l, r;
+		nin = sf.numFrames.min((bufdur * sr).asInteger + 2);
+		data = FloatArray.newClear(nin * nch);
+		sf.readData(data);
+		sf.close;
+		ratio = sr / srv.sampleRate;
+		m = (((nin - 1) / ratio).floor.asInteger).min(bl.numFrames);
+		l = FloatArray.newClear(m);
+		r = FloatArray.newClear(m);
+		m.do({ arg i;
+			var x = i * ratio, j = x.asInteger, f = x - j;
+			var ia = j * nch, ib = (j + 1).min(nin - 1) * nch;
+			l[i] = data[ia] + ((data[ib] - data[ia]) * f);
+			r[i] = data[ia + rc] + ((data[ib + rc] - data[ia + rc]) * f);
+		});
+		^[l, r]
 	}
 
 	// Controls every node is given at creation; a node without that control
@@ -658,6 +750,7 @@ Engine_Pappus : CroneEngine {
 	}
 
 	free {
+		sgen = nil;    // any sample load still running is dropped
 		gtask.stop;
 		grp.free;
 		abus.do({ arg b; b.free });

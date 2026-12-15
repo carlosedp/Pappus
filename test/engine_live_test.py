@@ -174,6 +174,7 @@ s.waitForBoot {
 
 	// SAMPLE LOADING: a stereo file from audio/ lands in both halves of
 	// GRAINSWARM 1's capture, and the rest of the buffer is cleared.
+	~say.("SOX", e.slotAt(\sox).isEmpty.if("none", { e.slotAt(\sox) }));
 	e.cmd(\sampleload, 1, "%(audio)s/rain.wav"); 4.wait;
 	~say.("SAMPLERATE", e.buf.sampleRate, e.bufr.sampleRate);
 	[e.buf, e.bufr].do({ arg b, side;
@@ -317,6 +318,10 @@ def main():
         fails.append("over-budget rule: %s, wanted 0000101 (a lone spike "
                      "no, a swinging overload yes, 95 at once)"
                      % (go.group(1) if go else "no GOVOVER line"))
+
+    sx = re.search(r"^SOX (\S+)$", res, re.M)
+    print("  sample resampling: %s" % ("sox (" + sx.group(1) + ")"
+          if sx and sx.group(1) != "none" else "sclang fallback"))
 
     gs = dict(re.findall(r"^GOVSAVE (\S+) ([0-9.]+)$", res, re.M))
     want_gs = {"at": 18.0, "lighter": 14.16, "heavier": 18.0, "noload": 18.0,

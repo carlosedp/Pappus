@@ -3890,16 +3890,12 @@ function sample_load(w, path)
     end
     VS[w].wave_peak = mx
   end
+  -- No fade here: the ENGINE ducks the output around the moment it swaps
+  -- the buffers, which is whenever its resample (sox, in its own process)
+  -- finishes - see prSampleLoad. A fade sent from here would either land
+  -- long before that, or reopen the output in the middle of the engine's.
   if not (clock and clock.run) then swap(); return end
-  clock.run(function()
-    for k = 1, 10 do engine.fade(1 - (k / 10)); clock.sleep(0.01) end
-    engine.fade(0)
-    clock.sleep(0.08)
-    swap()
-    clock.sleep(0.15)
-    for k = 1, 20 do engine.fade(k / 20); clock.sleep(0.01) end
-    engine.fade(1)
-  end)
+  clock.run(swap)
 end
 
 local function scene_path()

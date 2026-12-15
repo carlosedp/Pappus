@@ -26,6 +26,7 @@ check((mock.calls.engine["sampleload"] or 0) == 0,
 params:set("m_sample", "audio/notes.txt")
 check((mock.calls.engine["sampleload"] or 0) == 0, "a .txt was sent to the engine")
 
+local fades0 = mock.calls.engine["fade"] or 0
 params:set("m_sample", "audio/rain.wav")        -- 12.0 s, 44.1 kHz stereo
 check((mock.calls.engine["sampleload"] or 0) == 1, "rain.wav was not loaded")
 local last = mock.calls.last["sampleload"] or {}
@@ -34,8 +35,10 @@ check(last[1] == 1 and last[2] == "audio/rain.wav",
 check(params:get("m_lock") == 2, "GRAINSWARM 1 was not locked")
 check(math.abs(params:get("m_buflen") - 12.0) < 0.05,
   "BUFFR is " .. params:get("m_buflen") .. ", not the file's 12 s")
-check(mock.calls.last["fade"] and mock.calls.last["fade"][1] == 1,
-  "the output was left ducked")
+-- the ENGINE ducks around its own swap (whenever its resample finishes);
+-- a fade from the script would reopen the output in the middle of it
+check((mock.calls.engine["fade"] or 0) == fades0,
+  "the script sent fade during a sample load")
 
 local lit = 0
 for i = 1, #VS[1].wave do if VS[1].wave[i] > 0.01 then lit = lit + 1 end end

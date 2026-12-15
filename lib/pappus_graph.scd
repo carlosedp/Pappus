@@ -883,7 +883,10 @@ defaults: (
 	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12,
 	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0,
-	mtilt: 0, ntilt: 0, drive: 0, crush: 0
+	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
+	// not a pause condition: kept so the engine can restore the script's
+	// output fade after ducking around a sample load
+	fade: 1
 ),
 
 // What LITE leaves out, and what it swaps: the engine and the tests both
