@@ -37,7 +37,7 @@ def engine_source():
     split graph. To run one of these against the last single-def engine
     anyway - e.g. to compare - name a git ref that still has it:
 
-        PAPPUS_SINGLE_DEF_REF=main python3 test/sos_test.py
+        PAPPUS_SINGLE_DEF_REF=f95080f python3 test/sos_test.py
     """
     src = open(ENGINE).read()
     if "SynthDef(\\pappus," in src:

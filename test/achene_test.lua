@@ -19,6 +19,7 @@
 --   * SHIFT + push puts a parameter back to its default
 --   * sharing the notes port: achene's channel is never notes, notes still play
 --   * cleanup lets go of a held punch-in
+--   * PLAY = TAPE turns the GRAIN page into the TAPE page, and back
 --   * LITE: no swarm 2 pages, E3 is SWARM
 --   * the settings outlive the script (achene.txt), not in psets
 
@@ -326,6 +327,25 @@ dev.sent = {}
 A.tick()
 check(#dev.sent == 0, "achene sent while switched off")
 params:set("achene", 2)
+
+-- -------------------------------------------------------------------- TAPE
+S.page = 1
+A.tick(); messages()
+params:set("m_play", 2)
+A.tick()
+do
+  local pm = find(messages(), 1)
+  local t = pm and page_msg(pm)
+  check(t and t.name == "SWARM 1 TAPE", "PLAY = TAPE: page is " .. tostring(t and t.name))
+  check(t and t.slots[1].label == "SPEED", "the TAPE page's E5 is not SPEED")
+end
+params:set("m_play", 1)
+A.tick()
+do
+  local pm = find(messages(), 1)
+  local t = pm and page_msg(pm)
+  check(t and t.name == "SWARM 1 GRAIN", "PLAY = GRAINS: page is " .. tostring(t and t.name))
+end
 
 -- ---------------------------------------------------------------- settings
 params:set("achene_dev", 5)

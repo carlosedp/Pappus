@@ -16,7 +16,8 @@ be paused. This checks three claims, all offline in NRT:
 3. IT IS CHEAPER. Time the NRT render of each - wall-clock, on this machine.
    That is not a Pi 3 number, but the ratio between graphs is the claim.
 
-The old def is taken from git (main by default, PAPPUS_OLD_REF to change),
+The old def is taken from git (upstream's f95080f by default, the last
+single-def engine; PAPPUS_OLD_REF to change - `main` has the split now),
 so the comparison is against what shipped rather than a copy.
 
 Usage:  python3 test/graph_test.py [--quick] [--lite]
@@ -37,6 +38,8 @@ import harness as H  # noqa: E402
 import defload as D  # noqa: E402
 
 SR = 48000
+# upstream's last single-def engine (origin/main when this branch was merged)
+OLD_REF = "f95080f"
 DUR = 6.0          # comparison renders
 BENCH = 30.0       # timing renders
 
@@ -146,7 +149,7 @@ BASE = {"msrc": 2, "nsrc": 2}
 
 
 def script(work, lite, scen, quick, graph=None):
-    old = old_body(os.environ.get("PAPPUS_OLD_REF", "main"))
+    old = old_body(os.environ.get("PAPPUS_OLD_REF", OLD_REF))
     allocs = ",\n".join(H.alloc_msgs(True))
     # Every scenario's settings as an sclang Event
     sc_scen = ",\n".join(

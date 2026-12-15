@@ -18,13 +18,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import graph_test as G  # noqa: E402
 
-PAUSABLE = ["voice1", "voice2", "rnoise", "modal_a", "modal_b", "string_a",
+PAUSABLE = ["voice1", "voice2", "tape1", "tape2", "rnoise", "modal_a", "modal_b", "string_a",
             "string_b", "dtaps", "ddiff", "loss", "noise", "reverb"]
 
 EVERYTHING = dict(G.BASE, **dict(G.SCENARIOS[-1][1]))
 # STRING and MODAL can not both run (pmodel picks one), so they are measured
 # in two passes: MODAL selected, then STRING.
-PASSES = [("modal", dict(EVERYTHING, pmodel=1)), ("string", dict(EVERYTHING, pmodel=2))]
+# ...and a third with both swarms on TAPE, for what the tape nodes cost
+# against the clouds they replace.
+PASSES = [("modal", dict(EVERYTHING, pmodel=1)), ("string", dict(EVERYTHING, pmodel=2)),
+          ("tape", dict(EVERYTHING, pmodel=1, mplay=2, nplay=2))]
 
 
 def main():

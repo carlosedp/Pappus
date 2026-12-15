@@ -454,6 +454,17 @@ local PAGES = {
       { id = "m_sos", alt = "m_tilt",     label = "SOS"    },
       { id = "m_swarm",   label = "SWARM",  mode = "m_swarm_mode" },
     },
+    -- PLAY = TAPE: what the eight cells hold instead (see cell_at)
+    tape = {
+      { id = "m_speed",     label = "SPEED",  bipolar = true },
+      { id = "m_tsync",     label = "SYNC"   },
+      { id = "m_win_start", label = "WIN.ST" },
+      { id = "m_win_end",   label = "WIN.EN" },
+      { id = "m_sos", alt = "m_tilt", label = "SOS" },
+      { id = "m_buflen",    label = "BUFFR"  },
+      { id = "m_src",       label = "SRC"    },
+      { id = "m_play",      label = "PLAY"   },
+    },
   },
   {
     name = "GRAINSWARM",
@@ -505,6 +516,16 @@ local PAGES = {
       { id = "n_spray",   label = "SPRAY",  mode = "n_spray_mode" },
       { id = "n_sos", alt = "n_tilt",     label = "SOS"    },
       { id = "n_swarm",   label = "SWARM",  mode = "n_swarm_mode" },
+    },
+    tape = {
+      { id = "n_speed",     label = "SPEED",  bipolar = true },
+      { id = "n_tsync",     label = "SYNC"   },
+      { id = "n_win_start", label = "WIN.ST" },
+      { id = "n_win_end",   label = "WIN.EN" },
+      { id = "n_sos", alt = "n_tilt", label = "SOS" },
+      { id = "n_buflen",    label = "BUFFR"  },
+      { id = "n_src",       label = "SRC"    },
+      { id = "n_play",      label = "PLAY"   },
     },
   },
   {
@@ -844,6 +865,10 @@ local mach = { t = 0.26, p = {}, r = {} }
 function cell_at(pg, i)
   local c = pg.cells[i]
   if not c then return nil end
+  -- a GRAINSWARM's first page in TAPE mode: the tape's controls instead
+  if pg.tape and params:get(swid(pg.sw, "play")) == 2 then
+    return pg.tape[i] or c
+  end
   local sw = c.swap
   if not sw then return c end
   if params:get(sw.shape) <= 2 then return sw end
@@ -1849,6 +1874,29 @@ end
 -- nothing.
 local tapsig = {}
 
+-- TAPE SYNC: how long the loop lasts, in beats (FREE: SPEED as it is).
+-- Globals: the main chunk is at Lua's local limit.
+TSYNC_NAMES = { "FREE", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS" }
+TSYNC_BEATS = { 0, 1, 2, 4, 8, 16, 32, 64 }
+
+-- The speed the tape node gets. With SYNC, the speed that makes one pass of
+-- the window last the chosen length at the current tempo (and SPEED's sign
+-- for the direction), within what the engine plays (0.05 to 4x). The
+-- engine's loop is the window less its 10 ms crossfade, so that comes off.
+-- Read through pval, so an LFO on SPEED moves the sound, and run every
+-- frame from update_timing, so a tempo, BUFFR or window change follows.
+function tape_speed(w)
+  local s = pval(swid(w, "speed"))
+  local sy = params:get(swid(w, "tsync"))
+  if sy <= 1 then return s end
+  local lo = pval(swid(w, "win_start"))
+  local hi = math.max(pval(swid(w, "win_end")), lo + 0.01)
+  local loop = math.max(buflen(w) * (hi - lo) - 0.01, 0.01)
+  local target = TSYNC_BEATS[sy] * 60 / clock.get_tempo()
+  local mag = util.clamp(loop / target, 0.05, 4)
+  return (s < 0) and -mag or mag
+end
+
 local function update_timing()
   local hz = grain_hz()
   set_if_changed("mrate", hz, function(v) engine.mrate(v) end)
@@ -1871,6 +1919,7 @@ local function update_timing()
   end
   delay = util.clamp(delay, 0, buflen() * 0.98)
   set_if_changed("mdelay", delay, function(v) engine.mdelay(v) end)
+  set_if_changed("mspeed", tape_speed(1), function(v) engine.mspeed(v) end)
 
   -- ---- GRAINSWARM 2, the same three derived values ----
   -- Its RATE is a ratio of swarm 1's, so this has to be recomputed whenever
@@ -1895,6 +1944,7 @@ local function update_timing()
     end
     set_if_changed("ndelay", util.clamp(d2, 0, buflen(2) * 0.98),
       function(v) engine.ndelay(v) end)
+    set_if_changed("nspeed", tape_speed(2), function(v) engine.nspeed(v) end)
   end
 
   -- DELAY. One delay cycle is a division of the BEAT, not of the grain
@@ -2146,6 +2196,8 @@ local MOD_EXTRA = {
   { id = "s_hold",    name = "S.HOLD" },
   { id = "bypass",    name = "K.BYP" },
   { id = "mx_dim",    name = "H.DIM" },
+  { id = "m_speed",   name = "G1.SPEED" },
+  { id = "n_speed",   name = "G2.SPEED" },
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -2602,6 +2654,20 @@ local function add_params()
   params:add_file("m_sample", "1 sample", _path.audio)
   params:set_action("m_sample", function(x) sample_load(1, x) end)
 
+  -- PLAY: GRAINS, or TAPE - the buffer played straight, as a loop over the
+  -- window, at SPEED (varispeed: pitch follows, negative is backwards). Same
+  -- SOS crossfade against the dry input as the grains. SYNC sets SPEED's
+  -- size so the loop lasts that long at the current tempo; SPEED then only
+  -- gives the direction. See tapedef in lib/pappus_graph.scd, and
+  -- tape_speed for SYNC.
+  params:add_option("m_play", "1 play", { "GRAINS", "TAPE" }, 1)
+  params:set_action("m_play", function(x) engine.mplay(x) end)
+  params:add_control("m_speed", "1 tape speed",
+    controlspec.new(-3, 3, "lin", 0, 1, "x"))
+  params:set_action("m_speed", function() update_timing() end)
+  params:add_option("m_tsync", "1 tape sync", TSYNC_NAMES, 1)
+  params:set_action("m_tsync", function() update_timing() end)
+
   -- ---- GRAINSWARM 2/2 ----
 
   -- usable loop length inside the 60 s allocation. Everything time-based in
@@ -2758,6 +2824,14 @@ local function add_params()
 
   params:add_file("n_sample", "2 sample", _path.audio)
   params:set_action("n_sample", function(x) sample_load(2, x) end)
+
+  params:add_option("n_play", "2 play", { "GRAINS", "TAPE" }, 1)
+  params:set_action("n_play", function(x) engine.nplay(x) end)
+  params:add_control("n_speed", "2 tape speed",
+    controlspec.new(-3, 3, "lin", 0, 1, "x"))
+  params:set_action("n_speed", function() update_timing() end)
+  params:add_option("n_tsync", "2 tape sync", TSYNC_NAMES, 1)
+  params:set_action("n_tsync", function() update_timing() end)
 
   params:add_control("n_buflen", "2 buffer",
     controlspec.new(BUFLEN_MIN, BUFLEN_MAX, "exp", 0, 8, "s"))
@@ -3547,8 +3621,19 @@ local function advance_swarm(dt, w)
     V.spos = (V.wpos - ((sent[pre .. "delay"] or 0) / buflen(w))) % 1
   end
 
-  -- grain markers, spawned at the engine's trigger rate
-  local hz = sent[pre .. "rate"] or 8
+  -- TAPE: a playhead instead of grains. Its place in the window, 0..1,
+  -- moved at the speed the engine was sent: a model, like the dots, not a
+  -- measurement (nothing polls the tape's position).
+  local tape = params:get(swid(w, "play")) == 2
+  if tape then
+    local lo = pval(swid(w, "win_start"))
+    local span = math.max(pval(swid(w, "win_end")) - lo, 0.01)
+    V.tpos = ((V.tpos or 0) + (dt * (sent[pre .. "speed"] or 1)
+      / (buflen(w) * span))) % 1
+  end
+
+  -- grain markers, spawned at the engine's trigger rate (none on TAPE)
+  local hz = tape and 0 or (sent[pre .. "rate"] or 8)
   V.grain_acc = V.grain_acc + (dt * hz)
   local spawns = 0
   while V.grain_acc >= 1 and spawns < 6 do
@@ -3705,6 +3790,7 @@ local SCENE_EXTRA = {
   "m_lock", "s_hold", "p_freeze", "bypass", "mx_dim",
   "env_d1", "env_d2", "mod_bypass",
   "n_euclid", "n_elen", "n_lock",
+  "m_play", "m_speed", "m_tsync", "n_play", "n_speed", "n_tsync",
   -- every LFO's shape and destination are cell MODES now, so scene_ids picks
   -- them up from PAGES; they were listed here when there were two of them and
   -- the list would have to grow by hand every time an LFO was added
@@ -3723,6 +3809,7 @@ local function scene_ids()
         -- one on screen, so a snapshot has to carry both
         if c.swap then add(c.swap.id); add(c.swap.mode); add(c.swap.alt) end
       end
+      for _, c in ipairs(pg.tape or {}) do add(c.id); add(c.mode); add(c.alt) end
     end
   end
   for _, id in ipairs(SCENE_EXTRA) do add(id) end
@@ -4644,12 +4731,12 @@ function enc(n, d)
     sel[page] = i
     return
   end
-  -- CELL ZERO: the waveform. E2 walks the source, E3 does the same, because
-  -- there is only one thing to change and having E3 do nothing on the one
-  -- selection that is not a cell is a small mystery for no gain.
+  -- CELL ZERO: the waveform. E2 walks the source, E3 the PLAY mode -
+  -- GRAINS or TAPE - which is the other thing that decides what this band
+  -- is a picture of. (E3 used to repeat E2.)
   if sel[page] == 0 then
     local w = pg.sw or 1
-    params:delta(swid(w, "src"), d)
+    params:delta(swid(w, (n == 3) and "play" or "src"), d)
     return
   end
 
@@ -5649,6 +5736,16 @@ function draw_waveform()
     screen.stroke()
   end
 
+  -- TAPE: its playhead, bright and full height, where the grains would be
+  local tape = params:get(swid(w, "play")) == 2
+  if tape then
+    screen.level(15)
+    local x = math.floor(win_map(V.tpos or 0, w) * WAVE_N) + 0.5
+    screen.move(x, WAVE_TOP)
+    screen.line(x, WAVE_TOP + WAVE_H)
+    screen.stroke()
+  end
+
   -- grains as dots: x is where in the buffer, y is pitch, size is how loud.
   -- SWARM's duplicates ride along as smaller satellites at their interval, so
   -- the fifths and octaves are visible as well as audible.
@@ -5729,8 +5826,9 @@ function draw_waveform()
   -- K3's lock, said in the bottom corner on a black plate so it reads over
   -- the trace. Only the toggle: SOS pinned at max is not something K3
   -- releases, so it doesn't get told to.
-  if lock_on then
-    local t = "LOCKED K3"
+  if lock_on or tape then
+    local t = (tape and "TAPE" or "") .. ((tape and lock_on) and "  " or "")
+      .. (lock_on and "LOCKED K3" or "")
     local tw = screen.text_extents(t)
     screen.level(0)
     screen.rect(126 - tw - 2, WAVE_TOP + WAVE_H - 8, tw + 3, 8)

@@ -28,9 +28,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 import defload as D  # noqa: E402
+import graph_test as G  # noqa: E402
 
 # Commands this engine adds; everything else must match the old engine.
-NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": "f"}
+NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": "f",
+                "mplay": "i", "mspeed": "f", "nplay": "i", "nspeed": "f"}
 
 STUB = r'''
 CronePollRegistry {
@@ -196,6 +198,10 @@ s.waitForBoot {
 
 	// switching model must swap which resonator runs
 	e.cmd(\pmodel, 2); 1.5.wait; ~states.(e, "string");
+	// PLAY = TAPE: the tape nodes take over from the grain voices (the
+	// voices wait out their longest grain, msize + 0.25 s, before pausing)
+	~apply.(e, [[\mplay, 2], [\nplay, 2]]); 2.wait; ~states.(e, "tape");
+	~apply.(e, [[\mplay, 1], [\nplay, 1]]); 1.wait;
 	// and everything back to rest must pause it all again
 	~apply.(e, [[\msos, 0], [\nsos, 0], [\pwet, 0], [\swet, 0], [\loss, 0],
 		[\noise, 0], [\rverb, 0], [\sdiffuse, 0], [\pgrain, 0],
@@ -242,7 +248,7 @@ def main():
     open(os.path.join(classes, "CroneStub.sc"), "w").write(STUB)
     oldsrc = subprocess.run(
         ["git", "-C", ROOT, "show",
-         "%s:lib/Engine_Pappus.sc" % os.environ.get("PAPPUS_OLD_REF", "main")],
+         "%s:lib/Engine_Pappus.sc" % os.environ.get("PAPPUS_OLD_REF", G.OLD_REF)],
         capture_output=True, text=True, check=True).stdout
     # The old prLiteMode compared PAPPUS_LITE with Array.includes, which
     # tests identity, so no string ever matched and the variable forced
@@ -346,12 +352,14 @@ def main():
                            reverb="on", loss="on", noise="on", rnoise="on",
                            string_a="off"),
         "string": dict(string_a="on", modal_a="off"),
+        "tape": dict(tape1="on", voice1="off"),
         "rest": {k: "off" for k in st("rest")},
     }
     if not lite:
         expect["typical"].update(modal_b="on", voice2="off")
         expect["everything"].update(voice2="on", modal_b="on")
         expect["string"].update(string_b="on", modal_b="off")
+        expect["tape"].update(tape2="on", voice2="off")
     for label, want in expect.items():
         got = st(label)
         if not got:
@@ -402,7 +410,8 @@ def main():
     if "new-governed" in cpu:
         print("  everything, governed: %.1f%% (ungoverned %.1f%%)"
               % (cpu["new-governed"][0], cpu.get("new-everything", (0, 0))[0]))
-    for label in ("idle", "typical", "everything", "governed", "ungoverned", "string", "rest"):
+    for label in ("idle", "typical", "everything", "governed", "ungoverned", "string",
+                  "tape", "rest"):
         print("  %-10s %s" % (label, states.get(label, "")))
     if meters:
         print("  meters: %s" % meters.group(1))

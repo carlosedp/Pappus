@@ -25,10 +25,10 @@ everything idle): none (Lua only) · low · medium · high.
 | [x] | Record with overdub retention (SOS)                                     | ✅     |           |              | SOS, LOCK/freeze                                                                                                                                                  |
 | [x] | Load samples from storage                                               | ✅     |           |              | `1 sample` / `2 sample` (this branch), WAV/AIFF/FLAC, resampled to 48 kHz                                                                                         |
 | [x] | Reverse                                                                 | ✅     |           |              | REVERSE, per grain (this branch). Applies to grains, not to a tape playback, which pappus doesn't have                                                            |
-| [x] | Start/end trim                                                          | 🟡     |           |              | WIN.ST / WIN.EN window the grain region, but there's no straight playback to trim                                                                                 |
+| [x] | Start/end trim                                                          | ✅     |           |              | WIN.ST / WIN.EN: the grain region, and on TAPE the loop's start and end |
 | [x] | Achene integration for hands-on control (achene lua script)             | ✅     | very low  | S            | `achene/pappus.lua` on achene, `lib/achene.lua` in pappus: 10 pages of 8, globals, acceleration, switches with popups, punch-ins, dice, auto-detect. Tested on hardware (Pi 3 norns + achene). |
-| [ ] | **Tape playback**: the buffer played straight, as a loop, not as grains | ⬜     | low       | M            | One BufRd per swarm at a rate, crossfaded at the window edges, as a third mode beside the grain cloud. Pausable like everything else. The most S-4 thing missing. |
-| [ ] | **Varispeed** playback, ±3× (pitch follows speed)                       | ⬜     | low       | S, with tape | The rate of the tape player above. Tempo-synced speed: lock the loop length to bars.                                                                              |
+| [x] | **Tape playback**: the buffer played straight, as a loop, not as grains | ✅     | low       | M            | PLAY = TAPE per swarm (`tapedef`): two crossfaded read heads over the window, ducked at the record head while recording. Grain voices pause. `test/tape_test.py`. |
+| [x] | **Varispeed** playback, ±3× (pitch follows speed)                       | ✅     | low       | S, with tape | SPEED −3..3 (negative: backwards), an LFO destination; SYNC sets it so the loop lasts 1/4 to 16 bars. |
 | [ ] | Varispeed **recording** (OS 2.0)                                        | ⬜     | low       | M            | The record head runs at a rate ≠ 1. Touches the record loop, the seam guard and loop-length maths, so it needs care.                                              |
 | [ ] | Stretch (pitch and time independent)                                    | 🟡     |           |              | That's granular: SLIDE speed versus PITCH already does it. Could be exposed as a tape-mode "STRETCH" alias.                                                       |
 | [ ] | Bar-based chop / slices                                                 | ⬜     | none      | M            | Split the loop into N slices; grid or MIDI notes pick a slice (move WIN.ST/WIN.EN). Lua only.                                                                     |
@@ -109,8 +109,7 @@ everything idle): none (Lua only) · low · medium · high.
 
 ## Suggested order
 
-1. **Tape playback + varispeed.** Biggest S-4 gap, cheap on CPU, and it
-   builds on the sample loading that's done.
+1. ~~**Tape playback + varispeed.**~~ Done.
 2. **Macros + punch-in effects.** Lua only, no Pi 3 cost, a large
    performance win.
 3. **ADSR modulator** and MIDI notes → record/overdub. Small Lua pieces that

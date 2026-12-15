@@ -293,7 +293,7 @@ Engine_Pappus : CroneEngine {
 		#[
 			\mrate, \msize, \mcontour, \mscan, \mscanmode, \mdelay, \mspray,
 			\mspraymode, \melen, \mephase, \mswarm, \mswarmmode, \mlock,
-			\mreverse, \nreverse,
+			\mreverse, \nreverse, \mplay, \mspeed, \nplay, \nspeed,
 			\msos, \mbuflen, \mwinstart, \mwinend, \mstrum, \mtilt, \msrc,
 			\nrate, \nsize, \ncontour, \nscan, \nscanmode, \ndelay, \nspray,
 			\nspraymode, \nelen, \nephase, \nswarm, \nswarmmode, \nlock,
@@ -308,7 +308,7 @@ Engine_Pappus : CroneEngine {
 		].do({ arg name;
 			var ints = #[\mcontour, \mscanmode, \mspraymode, \mswarmmode,
 				\mlock, \msrc, \ncontour, \nscanmode, \nspraymode, \nswarmmode,
-				\nlock, \nsrc, \pmodel, \pgraintype, \run, \shold,
+				\nlock, \nsrc, \mplay, \nplay, \pmodel, \pgraintype, \run, \shold,
 				\crushmode, \noisetype, \bypass];
 			this.addCommand(name, if(ints.includes(name)) { "i" } { "f" },
 				{ arg msg; this.prSet(name, msg[1]) });

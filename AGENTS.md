@@ -126,6 +126,15 @@ position to control rate: that smears dense 1× clouds (measured).
    "achene control" defaults to auto: the connected vport whose name has
    "achene" in it, rechecked from `midi.add`/`midi.remove` (wrapped in
    `achene.setup`, restored in cleanup).
+10. **TAPE.** PLAY (`m_play`/`n_play`): GRAINS or TAPE per swarm. `tapedef`
+   in the graph plays the buffer over the window at SPEED (`mspeed`), with
+   a 10 ms crossfaded loop point (two heads) and a duck where a head meets
+   the record head (centred on the record node's block, since that node
+   writes a whole block first). The voice node fades itself out on TAPE
+   and its cond pauses it; the tape node is the reverse. Lua works out SYNC
+   in `tape_speed` (run from `update_timing`). On TAPE the first GRAINSWARM
+   page's cells come from the page's `tape` list (`cell_at`), and achene's
+   GRAIN page becomes its TAPE page (`A.tick`).
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
@@ -196,18 +205,19 @@ The suite (from the repo root):
 
 | test | checks |
 |---|---|
-| `python3 test/graph_test.py [--quick] [--lite]` | new graph vs the old single def from git (`PAPPUS_OLD_REF`, default `main`). Deterministic paths must null (≈ −218 dB); paused = fully running. Also checks the delay against a copy with the old zero-delay tap read. |
+| `python3 test/graph_test.py [--quick] [--lite]` | new graph vs the old single def from git (`PAPPUS_OLD_REF`, default upstream's `f95080f`: `main` is the split graph now). Deterministic paths must null (≈ −218 dB); paused = fully running. Also checks the delay against a copy with the old zero-delay tap read. |
 | `python3 test/engine_live_test.py [--lite]` | the real engine class on a live scsynth beside the old one: command table identical (plus `budget`, `sampleload`, `mreverse`, `nreverse`), pause states, governor up and down, sample load (resampled length), meters, CPU. |
 | `python3 test/defload.py` | every node loads in scsynth with 64 wire buffers, FULL and LITE. |
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
+| `python3 test/tape_test.py` | TAPE: pitch at each speed, level against the dry input, no clicks at the loop point or the record head (a 3.003 s buffer leaves a seam there), and a chirp plays backwards at negative speed. |
 | `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
 | `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |
 | `test/achene_sim.sh` | the achene script in achene's simulator, round trip through pappus in the mock (`test/achene_bridge.lua`). Needs an achene checkout (`ACHENE=`, default `../achene`). |
 | `for t in test/*_test.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. Uses `test/mock_norns.lua`. |
 
 - The ~24 older NRT harnesses (`sos_test.py` etc.) target the pre-split single
-  def. They stop with a note unless `PAPPUS_SINGLE_DEF_REF=main` is set, and
+  def. They stop with a note unless `PAPPUS_SINGLE_DEF_REF=f95080f` is set, and
   most need numpy (not installed).
 - Frames: `test/render_frames.lua` writes JSON; `test/render_png.py` needs
   Pillow (use a venv).

@@ -147,7 +147,7 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 			melen = k.("elen", 1), mephase = k.("ephase", 0),
 			mswarm = k.("swarm", 0), mswarmmode = k.("swarmmode", 1),
 			mlock = k.("lock", 0), msos = k.("sos", 0),
-			mreverse = k.("reverse", 0);
+			mreverse = k.("reverse", 0), mplay = k.("play", 1);
 		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
 		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
 		var probs = ("probs" ++ sfx).asSymbol.kr(1 ! 8);
@@ -349,7 +349,93 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 		gsum = gsum * 1.66;
 
 		sxf = (Lag.kr(msos, lagt).max(mlock).clip(0, 1) / 0.6).clip(0, 1);
-		Out.ar(\bout.kr(0), gsum * (sxf * 0.5pi).sin * actk.value);
+		// PLAY: the cloud is silent in TAPE mode (the tape node plays the
+		// buffer instead), faded over 50 ms so the switch doesn't click. At
+		// GRAINS the gain is exactly 1, so nothing changes.
+		Out.ar(\bout.kr(0), gsum * (sxf * 0.5pi).sin * actk.value
+			* Lag.kr(mplay < 1.5, 0.05));
+	})
+};
+
+// GRAINSWARM, TAPE: the buffer played straight, as a loop, instead of as
+// grains (PLAY = TAPE). The loop is the active window (WIN.ST..WIN.EN), so
+// those two are its start and end trim. SPEED is varispeed: pitch follows,
+// negative plays backwards; the script works out SYNC's speed and sends it
+// here like any other.
+//
+// THE LOOP POINT is a crossfade, not a jump. The playhead q runs over
+// len = span - xf (xf: 10 ms). Forward, the main head reads lo + xf + q;
+// in its last xf frames a second head reads lo + (q - (len - xf)) - the
+// start of the loop - and fades in as the main head fades out, so when q
+// wraps the main head carries on from exactly where the second one is.
+// Backwards it is the mirror image: the main head reads lo + q, and as q
+// nears 0 the second head reads the top of the loop. Either way the second
+// head is the main head moved by one loop length (-len forward, +len
+// backwards). The loop lasts len / speed: the script allows for xf in SYNC.
+//
+// THE RECORD HEAD. Unlocked, the buffer is still being recorded, and the
+// record head is a seam (new audio on one side, the previous lap on the
+// other). A head that crosses it would step from one to the other: a
+// click. Each head is ducked to zero within 10 ms of the record head, scaled
+// by how fast the two meet - at exactly 1x they never do, and a head
+// reading just behind the record head then plays the input with a short
+// delay, without any dip. Frozen (LOCK, or SOS 0.95 and up), nothing ducks.
+//
+// It is silent unless SOS or LOCK is up, like the grains: same crossfade
+// against the dry input. Pausable: needed only at TAPE with SOS or LOCK up.
+var tapedef = { arg name, pfx;
+	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
+	SynthDef(name, {
+		var bufl = \bufl.kr(0), bufr = \bufr.kr(0);
+		var mbuflen = k.("buflen", 8), mwinstart = k.("winstart", 0),
+			mwinend = k.("winend", 1), mspeed = k.("speed", 1),
+			mplay = k.("play", 1), mlock = k.("lock", 0), msos = k.("sos", 0);
+		var t_sync = \t_sync.tr(0);
+		var wphase = In.ar(\bph.kr(0), 1);
+		var frames, wlen, winlo, lo, hi, span, xf, len, spd, fwd, q, off,
+			main, other, f, guard, wd, dz, duck, l, r, sxf;
+		frames = BufFrames.kr(bufl);
+		wlen = (Lag.kr(mbuflen, 0.1) * SampleRate.ir).clip(4800, frames);
+		winlo = Lag.kr(mwinstart, lagt).clip(0, 0.99);
+		lo = winlo * wlen;
+		hi = Lag.kr(mwinend, lagt).clip(0.01, 1).max(winlo + 0.01) * wlen;
+		span = hi - lo;
+		xf = (0.01 * SampleRate.ir).min(span * 0.25);
+		len = span - xf;
+		spd = Lag.kr(mspeed, 0.05).clip(-4, 4);
+		fwd = spd >= 0;
+		q = Phasor.ar(K2A.ar(t_sync), spd * BufRateScale.kr(bufl), 0, len);
+		// a change of direction moves the main head by xf; lagged, that is a
+		// brief pitch bend rather than a jump
+		off = Lag.kr(xf * fwd, 0.05);
+		main = lo + off + q;
+		other = main - (len * ((fwd * 2) - 1));
+		f = ((fwd * (q - (len - xf))) + ((1 - fwd) * (xf - q))) / xf;
+		f = f.clip(0, 1);
+
+		// The record node runs first and writes its whole block, so during
+		// a block the seam is anywhere from this sample's record position to
+		// one block (64 frames) past it: the duck centres on the middle of
+		// that and is fully closed across it (dz), then opens over wd. Both
+		// shrink to nothing as the speed nears 1x, where a head never
+		// crosses the seam and a head sitting next to it must not be muted.
+		guard = Lag.kr(msos, lagt).max(mlock) < 0.95;
+		wd = ((spd - 1).abs * 480).clip(0, 480);
+		dz = ((spd - 1).abs * 10).clip(0, 1) * 40;
+		duck = { arg pos;
+			var d = (pos - (wphase + 32)).wrap(wlen * -0.5, wlen * 0.5).abs;
+			1 - (guard * (1 - ((d - dz) / wd.max(0.001)).clip(0, 1)))
+		};
+		main = main.wrap(0, wlen);
+		other = other.wrap(0, wlen);
+		l = (BufRd.ar(1, bufl, main, 1, 4) * duck.(main) * (f * 0.5pi).cos)
+			+ (BufRd.ar(1, bufl, other, 1, 4) * duck.(other) * (f * 0.5pi).sin);
+		r = (BufRd.ar(1, bufr, main, 1, 4) * duck.(main) * (f * 0.5pi).cos)
+			+ (BufRd.ar(1, bufr, other, 1, 4) * duck.(other) * (f * 0.5pi).sin);
+
+		sxf = (Lag.kr(msos, lagt).max(mlock).clip(0, 1) / 0.6).clip(0, 1);
+		Out.ar(\bout.kr(0), [l, r] * (sxf * 0.5pi).sin * actk.value
+			* Lag.kr(mplay > 1.5, 0.05));
 	})
 };
 
@@ -368,11 +454,13 @@ defs: { arg e;
 	defs.add(tiltdef.(\pappus_tilt1, "m"));
 	defs.add(capdef.(\pappus_cap1, "m"));
 	defs.add(voicedef.(\pappus_voice1, "m", "", bufdur));
+	defs.add(tapedef.(\pappus_tape1, "m"));
 	if(lite.not) {
 		defs.add(capseldef.(\pappus_sel2, "n"));
 		defs.add(tiltdef.(\pappus_tilt2, "n"));
 		defs.add(capdef.(\pappus_cap2, "n"));
 		defs.add(voicedef.(\pappus_voice2, "n", "2", bufdur));
+		defs.add(tapedef.(\pappus_tape2, "n"));
 	};
 
 	// RESONATOR's GRAIN layer - noise or a loop, following the input's
@@ -788,10 +876,12 @@ order: [
 	[\tilt1,   \pappus_tilt1,    true,  [\bout, \ci1]],
 	[\cap1,    \pappus_cap1,     false, [\bcap, \ci1, \bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
 	[\voice1,  \pappus_voice1,   true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr, \pat, \patbuf]],
+	[\tape1,   \pappus_tape1,    true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
 	[\sel2,    \pappus_sel2,     false, [\bin, \in, \bout, \ci2]],
 	[\tilt2,   \pappus_tilt2,    true,  [\bout, \ci2]],
 	[\cap2,    \pappus_cap2,     false, [\bcap, \ci2, \bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
 	[\voice2,  \pappus_voice2,   true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r, \pat, \patbuf2]],
+	[\tape2,   \pappus_tape2,    true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
 	[\rnoise,  \pappus_rnoise,   true,  [\bout, \nz]],
 	[\rpre,    \pappus_rpre,     true,  [\bout, \pana, \bnz, \nz]],
 	[\modal_a, \pappus_modal_a,  true,  [\bin, \pana, \bout, \res]],
@@ -824,8 +914,12 @@ buses: (in: 2, ci1: 2, ci2: 2, cd: 2, g1: 2, g2: 2, ph1: 1, ph2: 1, nz: 1, pana:
 // A node is only ever paused when its contribution is already zero, so
 // these are exact, not heuristics.
 conds: (
-	voice1: { arg p; (p[\msos].max(p[\mlock]) > 0) and: { p[\gates].sum > 0.001 } },
-	voice2: { arg p; (p[\nsos].max(p[\nlock]) > 0) and: { p[\gates2].sum > 0.001 } },
+	voice1: { arg p; (p[\msos].max(p[\mlock]) > 0) and: { p[\gates].sum > 0.001 }
+		and: { p[\mplay] < 1.5 } },
+	voice2: { arg p; (p[\nsos].max(p[\nlock]) > 0) and: { p[\gates2].sum > 0.001 }
+		and: { p[\nplay] < 1.5 } },
+	tape1: { arg p; (p[\msos].max(p[\mlock]) > 0) and: { p[\mplay] > 1.5 } },
+	tape2: { arg p; (p[\nsos].max(p[\nlock]) > 0) and: { p[\nplay] > 1.5 } },
 	rnoise: { arg p; (p[\pwet] > 0) and: { p[\pgrain] > 0 } },
 	modal_a: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
 	modal_b: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
@@ -879,8 +973,8 @@ subs: (loss: \losslite),
 // Parameter defaults, for the engine's copy of the current values. Only
 // the ones the conds and holds read are needed.
 defaults: (
-	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12,
-	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12,
+	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1,
+	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1,
 	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
@@ -891,7 +985,7 @@ defaults: (
 
 // What LITE leaves out, and what it swaps: the engine and the tests both
 // read these, so the two cannot disagree about which instrument LITE is.
-liteskip: [\sel2, \tilt2, \cap2, \voice2, \modal_b, \string_b, \losslite],
+liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \modal_b, \string_b, \losslite],
 liteswap: (loss: \pappus_losslite)
 )
 )

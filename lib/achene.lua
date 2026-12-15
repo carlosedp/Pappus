@@ -66,23 +66,36 @@ A.COLOURS = C
 
 -- The pages. group: which of K1-K4 reaches it. swarm2: only on FULL. Labels
 -- are short because achene gives each slot a quarter of 128 pixels.
+-- A swarm's GRAIN page is its TAPE page while its PLAY is TAPE (`play`):
+-- A.tick swaps `slots` and `name` between the two sets below, the way the
+-- norns page swaps its cells. PLAY itself is on the BUFFER page, so it can
+-- be reached from either.
+local function swarm_page(n, p, rate_id, swarm2)
+  local grain = {
+    { p .. "_pitch", "PITCH" }, { p .. "_size", "SIZE" }, { rate_id, "RATE" },
+    { p .. "_spray", "SPRAY" }, { p .. "_scan", "SLIDE" }, { p .. "_contour", "SHAPE" },
+    { p .. "_reverse", "REV" }, { p .. "_swarm", "SWARM" } }
+  local tape = {
+    { p .. "_speed", "SPEED" }, { p .. "_tsync", "SYNC" },
+    { p .. "_win_start", "WIN.ST" }, { p .. "_win_end", "WIN.EN" },
+    { p .. "_sos", "SOS" }, { p .. "_buflen", "BUFFR" }, { p .. "_src", "SRC" },
+    { p .. "_play", "PLAY" } }
+  return { name = "SWARM " .. n .. " GRAIN", group = 1, swarm2 = swarm2,
+           slots = grain, grain = grain, tape = tape, play = p .. "_play",
+           grain_name = "SWARM " .. n .. " GRAIN", tape_name = "SWARM " .. n .. " TAPE" }
+end
+
 local ALL_PAGES = {
-  { name = "SWARM 1 GRAIN", group = 1, slots = {
-    { "m_pitch", "PITCH" }, { "m_size", "SIZE" }, { "m_rate", "RATE" },
-    { "m_spray", "SPRAY" }, { "m_scan", "SLIDE" }, { "m_contour", "SHAPE" },
-    { "m_reverse", "REV" }, { "m_swarm", "SWARM" } } },
+  swarm_page(1, "m", "m_rate", false),
   { name = "SWARM 1 BUFFER", group = 1, slots = {
     { "m_sos", "SOS" }, { "m_src", "SRC" }, { "m_buflen", "BUFFR" },
     { "m_win_start", "WIN.ST" }, { "m_win_end", "WIN.EN" },
-    { "m_voices", "VOICES" }, { "m_vspread", "SPREAD" }, { "m_tilt", "TILT" } } },
-  { name = "SWARM 2 GRAIN", group = 1, swarm2 = true, slots = {
-    { "n_pitch", "PITCH" }, { "n_size", "SIZE" }, { "n_rate_div", "RATE" },
-    { "n_spray", "SPRAY" }, { "n_scan", "SLIDE" }, { "n_contour", "SHAPE" },
-    { "n_reverse", "REV" }, { "n_swarm", "SWARM" } } },
+    { "m_voices", "VOICES" }, { "m_play", "PLAY" }, { "m_tilt", "TILT" } } },
+  swarm_page(2, "n", "n_rate_div", true),
   { name = "SWARM 2 BUFFER", group = 1, swarm2 = true, slots = {
     { "n_sos", "SOS" }, { "n_src", "SRC" }, { "n_buflen", "BUFFR" },
     { "n_win_start", "WIN.ST" }, { "n_win_end", "WIN.EN" },
-    { "n_voices", "VOICES" }, { "n_vspread", "SPREAD" }, { "n_tilt", "TILT" } } },
+    { "n_voices", "VOICES" }, { "n_play", "PLAY" }, { "n_tilt", "TILT" } } },
   { name = "RESONATOR", group = 2, slots = {
     { "p_freq", "FREQ" }, { "p_structure", "STRUCT" }, { "p_bright", "BRIGHT" },
     { "p_damp", "DAMP" }, { "p_pos", "POS" }, { "p_model", "MODEL" },
@@ -304,6 +317,17 @@ function A.tick()
   -- remove callback returns: look again on the next tick
   if S.rescan then S.rescan = false; A.connect() end
   if not (S.on and S.dev) then return end
+  -- the GRAIN page becomes the TAPE page and back with its swarm's PLAY
+  local pg = S.pages[S.page]
+  if pg and pg.play then
+    local tape = exists(pg.play) and params:get(pg.play) == 2
+    local want = tape and pg.tape or pg.grain
+    if pg.slots ~= want then
+      pg.slots = want
+      pg.name = tape and pg.tape_name or pg.grain_name
+      S.dirty = true
+    end
+  end
   if S.dirty then
     S.dirty = false
     send_page()
