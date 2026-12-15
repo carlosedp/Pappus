@@ -20,6 +20,9 @@
 --   * sharing the notes port: achene's channel is never notes, notes still play
 --   * cleanup lets go of a held punch-in, and says BYE
 --   * PLAY = TAPE turns the GRAIN page into the TAPE page, and back
+--   * MOD MATRIX: a PAGE then a MATRIX with the grid; E5-E8 drive the
+--     cursor, amount and destination; SHIFT + push removes; K15 held and a
+--     knob turned learns that knob; K15 lights while LEARN is armed
 --   * LITE: no swarm 2 pages, E3 is SWARM
 --   * the settings outlive the script (achene.txt), not in psets
 
@@ -106,7 +109,7 @@ check(#dev.sent == 0, "achene sent while off")
 
 -- --------------------------------------------- every page names real params
 for _, pg in ipairs(S.pages) do
-  check(#pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
+  check(pg.matrix or #pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
   for _, sl in ipairs(pg.slots) do
     local ok = pcall(params.lookup_param, params, sl[1])
     check(ok, pg.name .. ": no param " .. sl[1])
@@ -345,6 +348,76 @@ do
   local pm = find(messages(), 1)
   local t = pm and page_msg(pm)
   check(t and t.name == "SWARM 1 GRAIN", "PLAY = GRAINS: page is " .. tostring(t and t.name))
+end
+
+-- ------------------------------------------------------------ MOD MATRIX
+local function matrix_msg(m)
+  local r = reader(m.bytes)
+  local t = { learn = r.byte(), col = r.byte(), cursor = r.byte(),
+              total = r.byte(), top = r.byte(), rows = {} }
+  for i = 1, math.min(5, t.total - t.top + 1) do
+    local row = { name = r.str(), amt = {} }
+    for s = 1, 9 do row.amt[s] = r.byte() end
+    t.rows[i] = row
+  end
+  return t
+end
+do
+  local mp
+  for i, pg in ipairs(S.pages) do if pg.matrix then mp = i end end
+  check(mp ~= nil, "achene has no MOD MATRIX page")
+  check(S.pages[mp + 1] and S.pages[mp + 1].name == "SIGNAL", "MOD MATRIX is not before SIGNAL")
+  S.page = mp; S.dirty = true
+  A.tick()
+  local msgs = messages()
+  local pm, mm = find(msgs, 1), find(msgs, 7)
+  check(pm and page_msg(pm).name == "MOD MATRIX", "no PAGE for MOD MATRIX")
+  local t = mm and matrix_msg(mm)
+  check(t and t.total == 1 and t.rows[1].name == "+ ADD", "an empty MATRIX is not just + ADD")
+  -- E8: a destination for the new row; E6: LFO 1; E7: its amount
+  turn(6, -9)                              -- the names
+  turn(8, 1); turn(6, 1); turn(7, 10)
+  check(params:get("lfo1_d1") == MX.index_of("m_pitch"), "E6/E7/E8 did not route LFO 1 to G1 PITCH")
+  check(params:get("lfo1_a1") > 0, "E7 did not raise LFO 1's amount")
+  A.tick()
+  t = matrix_msg(find(messages(), 7) or { bytes = {} })
+  check(t.rows[1] and t.rows[1].name == "G1.PITCH", "MATRIX's first row is not G1.PITCH")
+  check(t.rows[1] and t.rows[1].amt[1] > 64 and t.rows[1].amt[2] == 0,
+        "MATRIX's amounts are wrong: " .. table.concat(t.rows[1] and t.rows[1].amt or {}, ","))
+  check(t.col == 1 and t.cursor == 1, "MATRIX's cursor is not at row 1, LFO 1")
+  -- nothing changed, nothing sent
+  A.tick()
+  check(find(messages(), 7) == nil, "an unchanged MATRIX was sent again")
+  -- SHIFT + push E7 removes the route
+  key(16, 1); push(7, 1); push(7, 0); key(16, 0)
+  check(params:get("lfo1_d1") == 1, "SHIFT + push E7 did not remove the route")
+  -- K15 held, a knob on RESONATOR turned: learnt for LFO 1, at 0.25
+  S.page = mp; turn(6, -9); turn(6, 2)     -- LFO 2
+  tap(2)                                   -- RESONATOR
+  local wet = params:get("p_wet")
+  key(15, 1)
+  check(MX.learn == 2, "K15 did not arm LEARN for LFO 2")
+  A.tick()
+  local k = {}
+  for v in S.sent_keys:gmatch("%d+") do k[#k + 1] = tonumber(v) end
+  check(k[15] == A.COLOURS.MAGENTA, "K15 is not lit magenta while LEARN is armed: " .. S.sent_keys)
+  turn(12, 3)                              -- WET
+  key(15, 0)
+  check(params:get("lfo2_d1") == MX.index_of("p_wet"), "K15 + WET did not learn F.WET")
+  check(params:get("lfo2_a1") == 0.25, "a learnt route did not start at 0.25")
+  check(params:get("p_wet") == wet, "the learnt knob also turned WET")
+  check(MX.learn == nil, "LEARN still armed after K15 let go")
+  -- K15 let go without a turn: LEARN off again
+  key(15, 1); key(15, 0)
+  check(MX.learn == nil, "K15 tapped left LEARN armed")
+  -- the header's word comes over as a popup
+  A.tick(); messages()
+  MX.say("L3 FULL")
+  A.tick()
+  local pp = find(messages(), 5)
+  check(pp and reader(pp.bytes).str() == "MOD MATRIX", "MX.say did not pop up on achene")
+  params:set("lfo2_d1", 1); params:set("lfo2_a1", 0)
+  S.page = 1; S.dirty = true
 end
 
 -- ---------------------------------------------------------------- settings

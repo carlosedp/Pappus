@@ -14,10 +14,13 @@
 -- K5 LOCK 1  K6 LOCK 2  K7 RES FREEZE  K8 DELAY HOLD
 -- K9 COLOUR BYPASS  K10 LFO BYPASS  K11 DICE the page  K12 UNDO
 -- K13 REVERSE while held  K14 FREEZE while held  K16 SHIFT (fine; push resets)
+-- K15 LEARN: hold, turn a knob: it becomes the MOD MATRIX source's target
+-- MOD MATRIX page: E5 row, E6 column, E7 amount, E8 destination;
+--   SHIFT + push E7 removes the route, E8 the row
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -26,6 +29,7 @@ cfg = {
 
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP, CMD_BYE = 1, 2, 3, 4, 5, 6
+local CMD_MATRIX = 7
 -- pappus sends STATUS every second: this long without a word, it's gone
 local QUIET = 3.5
 
@@ -45,6 +49,7 @@ local PALETTE = {
 -- what pappus told us; nil page until it has
 local S = {
   page = nil,             -- {index, count, name, slots = {{label, value, pos, kind}}}
+  matrix = nil,           -- MOD MATRIX's grid, when that is the page (see CMD_MATRIX)
   keys = {},
   cpu = nil, gov = 0, lite = false,
   popup = nil, popup_until = 0,
@@ -101,6 +106,67 @@ local function cell(i, sl, now)
   bar(x, y + 17, 29, sl.pos, sl.kind)
 end
 
+-- MOD MATRIX: the sources across (LFOs 1-8, E the envelope follower), the
+-- destinations down, a square at each crossing as big as the amount,
+-- filled when positive, an outline when negative, a dot where no route is
+local MX_NW, MX_CW, MX_RH, MX_Y0 = 47, 9, 9, 19
+local MX_LABEL = {"1", "2", "3", "4", "5", "6", "7", "8", "E"}
+
+local function draw_matrix(m, now)
+  local blink = now % 0.5 < 0.25
+  for s = 1, 9 do
+    local x = MX_NW + (s - 1) * MX_CW
+    if m.learn == s and blink then
+      screen_rect(x, 10, MX_CW - 1, 8, 1, true)
+      screen_text(x + 2, 10, MX_LABEL[s], 0)
+    elseif m.col == s then
+      screen_text(x + 2, 10, MX_LABEL[s])
+      screen_line(x + 1, 18, x + MX_CW - 3, 18, 1)
+    else
+      screen_text(x + 2, 10, MX_LABEL[s])
+    end
+  end
+  for i, row in ipairs(m.rows) do
+    local y = MX_Y0 + (i - 1) * MX_RH
+    local here = i == m.cursor
+    local name = fit(row.name, MX_NW - 3)
+    if here and m.col == 0 then
+      screen_rect(0, y, MX_NW - 2, MX_RH - 1, 1, true)
+      screen_text(1, y, name, 0)
+    else
+      screen_text(1, y, name)
+    end
+    local add = row.name == "+ ADD"
+    for s = 1, 9 do
+      local x = MX_NW + (s - 1) * MX_CW
+      local v = row.amt[s]
+      if not add then
+        if v == 0 then
+          screen_pixel(x + 3, y + 3, 1)
+        else
+          local a = (v - 64) / 63
+          -- 2..7 px: even a route at 0 is bigger than an empty dot
+          local n = 2 + math.floor(math.abs(a) * 5 + 0.5)
+          local o = (8 - n) // 2
+          if a >= 0 then
+            screen_rect(x + o, y + o, n, n, 1, true)
+          else
+            screen_rect(x + o, y + o, math.max(n, 3), math.max(n, 3), 1, false)
+          end
+        end
+      end
+      if here and m.col == s then screen_rect(x - 1, y - 1, MX_CW, MX_RH, 1, false) end
+    end
+  end
+  -- more rows than fit: a scroll mark
+  if m.total > 5 then
+    local h = 64 - MX_Y0
+    local th = math.max(3, h * 5 // m.total)
+    local ty = MX_Y0 + (h - th) * (m.top - 1) // math.max(1, m.total - 5)
+    screen_line(127, ty, 127, ty + th - 1, 1)
+  end
+end
+
 local function draw_popup()
   local p = S.popup
   screen_rect(10, 14, 108, 36, 0, true)
@@ -147,8 +213,12 @@ local function redraw()
   end
   screen_text(128 - screen_text_width(st), 0, st)
   screen_line(0, 9, 127, 9, 1)
-  for i = 1, 8 do
-    if pg.slots[i] and pg.slots[i].label ~= "" then cell(i, pg.slots[i], now) end
+  if S.matrix then
+    draw_matrix(S.matrix, now)
+  else
+    for i = 1, 8 do
+      if pg.slots[i] and pg.slots[i].label ~= "" then cell(i, pg.slots[i], now) end
+    end
   end
   if S.popup and now < S.popup_until then draw_popup() end
   screen_refresh()
@@ -159,7 +229,7 @@ local leds
 -- no page any more: back to the waiting screen, keys dark. The hello
 -- metro starts asking for a page again, since there is none.
 local function lose(why)
-  S.page, S.popup, S.lost, S.cpu = nil, nil, why, nil
+  S.page, S.popup, S.lost, S.cpu, S.matrix = nil, nil, why, nil, nil
   S.keys = {}
   leds()
   S.dirty = true
@@ -227,6 +297,8 @@ function event_sysex(b, port)
     for i = 1, 8 do pg.slots[i] = slot(r) end
     S.page = pg
     S.popup = nil
+    -- a MATRIX follows the MOD MATRIX page; any other page has slots
+    if pg.name ~= "MOD MATRIX" then S.matrix = nil end
   elseif cmd == CMD_VALUE then
     local i = r.byte()
     if S.page and i >= 1 and i <= 8 then
@@ -239,6 +311,15 @@ function event_sysex(b, port)
     leds()
   elseif cmd == CMD_STATUS then
     S.cpu, S.gov, S.lite = r.byte(), r.byte(), r.byte() == 1
+  elseif cmd == CMD_MATRIX then
+    local m = {learn = r.byte(), col = r.byte(), cursor = r.byte(),
+               total = r.byte(), top = r.byte(), rows = {}}
+    for i = 1, math.min(5, m.total - m.top + 1) do
+      local row = {name = r.str(), amt = {}}
+      for s = 1, 9 do row.amt[s] = r.byte() end
+      m.rows[i] = row
+    end
+    S.matrix = m
   elseif cmd == CMD_POPUP then
     S.popup = {label = r.str(), value = r.str(), pos = r.byte(), kind = r.byte()}
     S.popup_until = get_time() + 1.0
@@ -277,6 +358,8 @@ local function accel(n, d)
   a[1] = now
   local kind = 0
   if n >= 5 and S.page and S.page.slots[n - 4] then kind = S.page.slots[n - 4].kind end
+  -- on MOD MATRIX only E7 (the amount) is a level; the rest move a step
+  if S.matrix then kind = (n == 7 and S.matrix.col > 0) and 1 or 2 end
   if n == 1 or kind >= 2 or not cfg.accel or enc_steady or S.held[16] or S.pushed[n]
     or dt <= 0 then return d end
   if dt > 0.15 or v * d < 0 then a[2] = 0 return d end
@@ -294,7 +377,7 @@ function event_enc(n, d)
     send(CC_ENC + n, 64 + step)
     d = d - step
   end
-  if n >= 5 then
+  if n >= 5 and not S.matrix then
     S.touched, S.touched_until = n - 4, get_time() + 0.6
     S.dirty = true
   end

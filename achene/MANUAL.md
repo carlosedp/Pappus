@@ -14,6 +14,7 @@ each value as the norns shows it, and follows changes made on the norns.
 |            |                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------ |
 | Pages      | 10 pages of 8 parameters: the two swarms, RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD     |
+| Matrix     | every modulation route on one grid; hold K15 and turn a knob to modulate it               |
 | Always     | SOS 1, SOS 2 and OUT on E2–E4, whatever page is up                                         |
 | Switches   | LOCK 1 and 2, RES FREEZE, DELAY HOLD, COLOUR BYPASS, LFO BYPASS, lit when on               |
 | Punch-ins  | REVERSE every grain, or FREEZE everything, for as long as a key is held                    |
@@ -157,7 +158,7 @@ page in the group. The key of the group you're in is lit in its colour.
 | K1  | the swarms (2 or 4 pages) | green   |
 | K2  | RESONATOR              | cyan    |
 | K3  | DELAY, COLOUR          | blue    |
-| K4  | SPACE, SIGNAL, MOD     | magenta |
+| K4  | SPACE, MOD MATRIX, SIGNAL, MOD | magenta |
 
 The pages group pappus's parameters a little differently from the norns'
 own pages, so each fits on eight knobs. Where a name differs from the norns,
@@ -272,6 +273,32 @@ The taps' pitch spread (SPREAD's mode on the norns) is on [MOD](#mod).
 | E11  | OUT   | (LEVEL) the output level, also on E4                                          |
 | E12  | DICE  | how far a dice roll moves each parameter: see [Dice](#dice)                   |
 
+### MOD MATRIX
+
+![MOD MATRIX: LFO 1 on G1.PITCH, ENV negative on G1.SLIDE.M](images/matrix.png)
+
+The same grid as the norns' MOD MATRIX page, and the same cursor: the eight
+LFOs and the envelope follower (E) across the top, the destinations in use
+down the side, five rows at a time. Each crossing with a route has a square
+as big as its amount: filled when positive, an outline when negative. A dot
+is a crossing with no route.
+
+| knob | what it does                                                                        |
+| ---- | ----------------------------------------------------------------------------------- |
+| E5   | the row                                                                             |
+| E6   | the column: the names, then LFO 1–8 and E                                           |
+| E7   | on a crossing, the amount (a crossing with no route gets one); on a name, the destination |
+| E8   | the row's destination, wherever the cursor is; every route on the row moves with it. On **+ ADD**, a destination for a new row |
+
+**SHIFT + push E7** removes the route under the cursor, and **SHIFT + push
+E8** the whole row. Each source has two routes: a third says L3 FULL.
+
+**K15 is LEARN.** Hold it and turn any knob, on any page (E2–E4 too): that
+parameter becomes a destination of the source last picked on MOD MATRIX, at
+an amount of 0.25, and the knob's value doesn't move. A popup says what was
+learnt (L1 > F.WET). K15 is magenta while LEARN is armed; let it go without
+turning and nothing changes.
+
 ### SIGNAL
 
 How much of each swarm goes into each module (the DRY IN cells on the
@@ -303,7 +330,7 @@ skip the module.
 | E12  | P.SPRD | the delay taps' pitch spread: OFF, OCT, OCT+5TH or SCALE                           |
 
 Where the envelope and the LFOs go (their destinations and amounts) is set
-on the norns' MODNI pages.
+on [MOD MATRIX](#mod-matrix), or on the norns' MODNI pages.
 
 ## The keys
 
@@ -322,7 +349,7 @@ The keys under the screen go to a group of pages (see
 | K12 | UNDO          | put the last roll back                                        | white when it can  |
 | K13 | REVERSE ALL   | **while held**: every grain of both swarms plays backwards     | red while held     |
 | K14 | FREEZE ALL    | **while held**: both buffers locked and the delay held        | cyan while held    |
-| K15 | —             | nothing yet                                                   | off                |
+| K15 | LEARN         | **while held**: the next knob turned is modulated (see [MOD MATRIX](#mod-matrix)) | magenta while armed |
 | K16 | SHIFT         | **while held**: turns are fine, and a push resets             | white while held   |
 
 The switches (K5–K10) are the same ones as on the norns, so a switch you
@@ -398,7 +425,8 @@ It shares achene's slot and sends CCs on achene's channel. See
 [Sharing the MIDI port](#sharing-the-midi-port-with-a-keyboard).
 
 **A key doesn't light or does nothing.**
-K6 does nothing on LITE, and K15 does nothing at all.
+K6 does nothing on LITE. K15 does nothing until a knob is turned while it's
+held.
 
 **The values on screen look stale after reloading pappus.**
 pappus sends the page again as it starts. If it doesn't, turn E1 or press

@@ -149,8 +149,11 @@ position to control rate: that smears dense 1× clouds (measured).
    down. It is a view of the existing slot params (`lfoN_dK/aK`,
    `env_dK/aK`), not new state; the global `MX` holds the cursor and the
    logic, `draw_matrix` the picture. LEARN (`MX.learn`) is fed by
-   `MX.touch(id)` from the cell encoder path (and achene's). Tests:
-   `test/matrix_test.lua`.
+   `MX.touch(id)` from the cell encoder path, and from achene's knobs while
+   its K15 is held. achene gets the grid as SysEx 07 MATRIX (the five rows
+   shown, `MX.scroll`); `A.matrix` is MX, passed in `achene.setup`. Header
+   words (`MX.say`) reach achene as popups via `MX.said`. Tests:
+   `test/matrix_test.lua`, the matrix parts of `achene_test`/`achene_sim`.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),

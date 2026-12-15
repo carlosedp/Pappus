@@ -163,6 +163,45 @@ event_midi(0x41, 0x01, 0x02, "usb")
 tick(2)
 check("stray SysEx changes nothing", has("RESONATOR"), screen())
 
+-- MOD MATRIX: K4 twice from RESONATOR reaches it (SPACE, then MOD MATRIX)
+key(4)
+key(4)
+rt()
+check("K4 twice: MOD MATRIX", has("MOD MATRIX") and has("+ ADD"), screen())
+-- E8 picks a destination for a new row, E6 the first LFO, E7 the amount
+enc(6, -9)   -- the names column, wherever the cursor was
+enc(8, 1)
+enc(6, 1)
+enc(7, 50)
+enc(5, 1)    -- down to + ADD
+enc(8, 9)    -- a second row
+enc(6, 8)    -- ENV
+enc(7, -30)
+enc(5, -1)
+rt()
+check("a row named for its destination", has("G1.PITCH"), screen())
+check("no slots drawn on the grid page", not has("FREQ"), screen())
+snap("achene_matrix")
+-- K15 held and a knob turned on another page: that knob is learnt
+key(2)
+key(15, 1)
+enc(12, 1)   -- RESONATOR WET
+key(15, 0)
+key(4)
+key(4)
+rt()
+check("K15 + a turn learns it", has("F.WET"), screen())
+-- SHIFT + push E8 removes the row under the cursor
+key(16, 1)
+push(8, 1)
+push(8, 0)
+key(16, 0)
+enc(5, -5)
+rt()
+check("SHIFT + push E8 removes a row", has("G1.PITCH") and not has("F.WET"), screen())
+key(2)
+rt()
+
 -- pappus gone quiet (norns off, unplugged, busy): its STATUS heartbeat comes
 -- every second, so after 3.5 s without a word achene stops showing a page
 -- it can no longer trust, and says so

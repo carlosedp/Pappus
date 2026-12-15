@@ -2471,8 +2471,10 @@ function MX.route(s, di)
   return nil
 end
 
+-- a word in the header; achene shows it too (MX.said, read by lib/achene.lua)
 function MX.say(text, secs)
   dice_flash = { text = text, t = util.time() + (secs or 0.9) }
+  MX.said = dice_flash
 end
 
 -- give source s a route to di: its free slot (amount 0), or nil if full
@@ -4861,6 +4863,7 @@ function init()
   achene.setup({
     status = function() return cpu, gov_level end,
     dice = function(ids, amount) return dice_roll(ids, amount) end,
+    matrix = MX,
   })
 
   -- MIDI clock already works: norns' clock source handles it and every
@@ -6908,11 +6911,18 @@ function MX.info()
   return string.format("%s %+.2f", who, params:get(a))
 end
 
-function draw_matrix()
-  local di_cur, rows = MX.cursor()
+-- the rows, with MX.top moved so the cursor's row is among the ROWS shown
+-- (norns and achene show the same five)
+function MX.scroll()
+  local di, rows = MX.cursor()
   if MX.row < MX.top then MX.top = MX.row end
   if MX.row > MX.top + MX.ROWS - 1 then MX.top = MX.row - MX.ROWS + 1 end
   MX.top = util.clamp(MX.top, 1, math.max(1, #rows - MX.ROWS + 1))
+  return di, rows
+end
+
+function draw_matrix()
+  local di_cur, rows = MX.scroll()
   local blink = (util.time() % 0.5) < 0.25
 
   -- the source labels, and a column for each

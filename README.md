@@ -112,7 +112,9 @@ it. Squares pulse with their source.
   amount of 0.25. Long K3 again cancels it.
 
 The page edits the same routing params as the MODNI pages, so psets,
-snapshots and those pages all agree with it.
+snapshots and those pages all agree with it. achene has the same grid (E5
+row, E6 column, E7 amount, E8 destination), and holding its K15 while
+turning a knob learns that knob.
 
 ## dice
 

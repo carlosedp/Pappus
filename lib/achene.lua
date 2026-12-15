@@ -27,6 +27,12 @@
 --     05 POPUP   label, value, pos, kind: one of the global encoders moved,
 --                or what a key just did (LOCK 1 ON, DICE 30%, ...)
 --     06 BYE     (nothing): pappus is stopping
+--     07 MATRIX  the MOD MATRIX page's grid: learn source (0 none), column
+--                (0 the names, 1-9 the sources), cursor row (1-5, in the
+--                rows shown), rows in all, first row shown, then for each
+--                row shown (up to 5): name, and 9 amounts (0 no route,
+--                1-127 = -1..+1, 64 is a route at 0). After a PAGE whose
+--                name is "MOD MATRIX"; achene draws it instead of slots.
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
 --   choice (no bar), 3 a switch, 4 whole steps (a level, as VOICES). achene
 --   accelerates fast turns of kinds 0 and 1 only: a choice or a count
@@ -50,16 +56,23 @@
 --   K9  COLOUR BYPASS K10 LFO BYPASS    K11 DICE page     K12 UNDO dice
 --   K13 REVERSE while held (punch-in)   K14 FREEZE while held: both buffers
 --                                       locked and the delay held
---   K15 (free)        K16 SHIFT: turns are fine, a push resets to default
+--   K15 LEARN: hold it and turn a knob, and that parameter becomes the
+--       MOD MATRIX source's destination (the source last picked there)
+--   K16 SHIFT: turns are fine, a push resets to default
+--
+-- On MOD MATRIX, E5 moves between rows, E6 between columns, E7 sets the
+-- amount (on a name: the destination), E8 the row's destination. SHIFT and
+-- a push on E7 removes the route, on E8 the row.
 --
 -- Global, not local: the script's main chunk is at Lua's 200-local ceiling.
 
 local A = {}
 
 local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
-local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6 }
+local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6,
+              MATRIX = 7 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
-local SHIFT = 16
+local SHIFT, LEARN = 16, 15
 
 -- key colours, as indexes into achene's palette (achene/pappus.lua)
 local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
@@ -114,6 +127,9 @@ local ALL_PAGES = {
     { "r_verb", "VERB" }, { "r_decay", "TIME" }, { "r_shimmer", "SHINE" },
     { "r_shimmer_mode", "S.INT" }, { "mx_comp", "COMP" },
     { "mx_limit", "LIMIT" }, { "mx_out", "OUT" }, { "dice_amount", "DICE" } } },
+  -- no slots: the grid comes in its own message (send_matrix), and the
+  -- encoders drive A.matrix (the script's MX) directly
+  { name = "MOD MATRIX", group = 4, matrix = true, slots = {} },
   { name = "SIGNAL", group = 4, slots = {
     { "p_in1", "RES 1" }, { "p_in2", "RES 2" }, { "s_in1", "DLY 1" },
     { "s_in2", "DLY 2" }, { "k_in1", "COL 1" }, { "k_in2", "COL 2" },
@@ -143,6 +159,7 @@ local GROUP_COLOUR = { C.GREEN, C.CYAN, C.BLUE, C.MAGENTA }
 -- what the script tells us, set by A.setup
 A.status_fn = nil   -- returns cpu %, governor level
 A.dice_fn = nil     -- dice(ids, amount) -> undo list; nil: no dice
+A.matrix = nil      -- the script's MX (pappus.lua): the MOD MATRIX page
 
 local S = {
   on = false, port = 0, ch = 16, dev = nil,
@@ -288,6 +305,7 @@ local function key_colours()
   k[12] = S.undo and C.WHITE or C.OFF
   k[13] = S.punch.reverse and C.RED or C.DIM
   k[14] = S.punch.freeze and C.CYAN or C.DIM
+  if A.matrix then k[LEARN] = A.matrix.learn and C.MAGENTA or C.DIM end
   k[SHIFT] = S.held[SHIFT] and C.WHITE or C.DIM
   return k
 end
@@ -313,6 +331,29 @@ local function send_status(force)
   end
 end
 
+-- The MOD MATRIX grid, the five rows norns shows too. Sent whole when it
+-- changes: it is small (under 100 bytes), and a route moving changes rows.
+local function send_matrix(force)
+  local M = A.matrix
+  if not M then return end
+  local _, rows = M.scroll()
+  local last = math.min(#rows, M.top + M.ROWS - 1)
+  local t = { M.learn or 0, M.col, M.row - M.top + 1, math.min(#rows, 127), M.top }
+  for r = M.top, last do
+    local di = rows[r]
+    push_str(t, di == 0 and "+ ADD" or M.dest_name(di))
+    for s = 1, M.NSRC do
+      local a = di > 0 and M.route(s, di)
+      t[#t + 1] = a and util.clamp(math.floor(params:get(a) * 63 + 0.5) + 64, 1, 127) or 0
+    end
+  end
+  local key = table.concat(t, ",")
+  if force or key ~= S.sent_matrix then
+    S.sent_matrix = key
+    sysex(CMD.MATRIX, t)
+  end
+end
+
 -- 25 times a second: what changed since the last look goes out
 function A.tick()
   -- an unplug is only visible once norns has updated its ports, after the
@@ -330,14 +371,26 @@ function A.tick()
       S.dirty = true
     end
   end
+  -- what MX said in the norns header (FULL, LEARN, a route learnt), as a
+  -- popup here too
+  local M = A.matrix
+  if M and M.said and M.said ~= S.said then
+    S.said = M.said
+    say("MOD MATRIX", M.said.text)
+  end
   if S.dirty then
     S.dirty = false
     send_page()
+    if pg.matrix then send_matrix(true) end
     send_keys(true)
     send_status(true)
     return
   end
-  for i = 1, 8 do send_value(i) end
+  if pg.matrix then
+    send_matrix(false)
+  else
+    for i = 1, 8 do send_value(i) end
+  end
   -- the keys follow a press here at once, a change on the norns within 0.2 s
   S.n = S.n + 1
   if S.keys_dirty or S.n % 5 == 0 then
@@ -419,9 +472,34 @@ local function punch(name, z, sets)
   end
 end
 
+-- MOD MATRIX on achene's encoders: E5 row, E6 column, E7 the value (as
+-- E3 on norns), E8 the destination wherever the cursor is
+local function matrix_enc(n, d)
+  local M = A.matrix
+  if n == 5 then M.enc(1, d)
+  elseif n == 6 then M.enc(2, d)
+  elseif n == 7 then M.enc(3, d)
+  elseif n == 8 then
+    local c = M.col
+    M.col = 0
+    M.enc(3, d)
+    M.col = c
+  end
+end
+
 local function key(n, z)
   S.held[n] = (z == 1) or nil
   S.keys_dirty = true
+  -- LEARN while held: armed for the source last picked on MOD MATRIX, and
+  -- let go of on release if no knob was turned
+  if n == LEARN and A.matrix then
+    local M = A.matrix
+    if z == 1 then
+      if not M.learn then M.arm() end
+    elseif M.learn then
+      M.arm()
+    end
+  end
   if n == 13 then
     punch("reverse", z, { { "m_reverse", 1 }, { "n_reverse", 1 } })
     say_switch("REVERSE ALL", z == 1)
@@ -447,11 +525,24 @@ end
 
 local function enc(n, d)
   local fine = S.held[SHIFT] or S.pushed[n]
+  local M = A.matrix
   if n == 1 then
     goto_page(S.page + (d > 0 and 1 or -1))
+  elseif M and M.learn and S.held[LEARN] then
+    -- K15 held: the knob's parameter is learnt, not turned
+    local id
+    if n <= 4 then
+      id = S.globals[n] and S.globals[n][1]
+    elseif not S.pages[S.page].matrix then
+      local sl = S.pages[S.page].slots[n - 4]
+      id = sl and sl[1]
+    end
+    if id then M.touch(id) end
   elseif n <= 4 then
     local g = S.globals[n]
     if g then turn(g[1], d, fine); popup(n) end
+  elseif M and S.pages[S.page].matrix then
+    matrix_enc(n, d)
   else
     local sl = S.pages[S.page].slots[n - 4]
     if sl then turn(sl[1], d, fine) end
@@ -460,6 +551,19 @@ end
 
 local function enc_push(n, z)
   S.pushed[n] = (z == 1) or nil
+  -- on MOD MATRIX, SHIFT and a push resets as elsewhere: the route (E7) or
+  -- the whole row (E8) goes
+  if z == 1 and S.held[SHIFT] and A.matrix and S.pages[S.page].matrix then
+    local M = A.matrix
+    if n == 7 then M.remove()
+    elseif n == 8 then
+      local c = M.col
+      M.col = 0
+      M.remove()
+      M.col = c
+    end
+    return
+  end
   if z == 1 and S.held[SHIFT] and n >= 5 then
     local sl = S.pages[S.page].slots[n - 4]
     local p = sl and param(sl[1])
@@ -604,6 +708,7 @@ end
 function A.setup(opts)
   A.status_fn = opts.status
   A.dice_fn = opts.dice
+  A.matrix = opts.matrix
   build_pages()
   A.ready = true
   -- plugging and unplugging: norns calls midi.add after it has given the new
