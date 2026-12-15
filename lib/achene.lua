@@ -22,9 +22,11 @@
 --     01 PAGE    index, count, name, then 8 slots of: label, value, pos, kind
 --     02 VALUE   slot (1-8), value, pos, kind
 --     03 KEYS    16 colours, one per key (see COLOURS below)
---     04 STATUS  cpu %, governor level, LITE (0/1)
+--     04 STATUS  cpu %, governor level, LITE (0/1); every second, changed or
+--                not, so achene can tell when pappus has gone quiet
 --     05 POPUP   label, value, pos, kind: one of the global encoders moved,
 --                or what a key just did (LOCK 1 ON, DICE 30%, ...)
+--     06 BYE     (nothing): pappus is stopping
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
 --   choice (no bar), 3 a switch, 4 whole steps (a level, as VOICES). achene
 --   accelerates fast turns of kinds 0 and 1 only: a choice or a count
@@ -55,7 +57,7 @@
 local A = {}
 
 local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
-local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5 }
+local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local SHIFT = 16
 
@@ -622,7 +624,8 @@ function A.setup(opts)
   if metro and metro.init then
     S.metro = metro.init(function() A.tick() end, 1 / 25)
     if S.metro then S.metro:start() end
-    S.slow = metro.init(function() if S.on and S.dev then send_status(false) end end, 1)
+    -- forced: the STATUS is also the heartbeat achene listens for
+    S.slow = metro.init(function() if S.on and S.dev then send_status(true) end end, 1)
     if S.slow then S.slow:start() end
   end
 end
@@ -634,6 +637,9 @@ function A.cleanup()
     for _, kv in ipairs(b) do params:set(kv[1], kv[2]) end
   end
   S.punch = {}
+  -- achene says "pappus stopped" at once, instead of after the heartbeat
+  -- has been missing for a few seconds
+  if S.on and S.dev then sysex(CMD.BYE, {}) end
   if S.dev and S.port ~= params:get("mi_dev") then S.dev.event = nil end
   if midi and S.prev_add ~= nil then
     midi.add, midi.remove = S.prev_add, S.prev_remove

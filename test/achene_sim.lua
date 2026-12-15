@@ -51,7 +51,7 @@ end
 -- before pappus answers
 tick(2)
 show()
-check("waits for the norns", has("waiting for the norns"), screen())
+check("waits for pappus", has("waiting for pappus"), screen())
 snap("achene_waiting")
 local m = midi()
 check("says hello at start", m:find("BF 100 127", 1, true) ~= nil, m)
@@ -162,3 +162,24 @@ event_midi(0xF0, 0x7D, 0x50, "usb")
 event_midi(0x41, 0x01, 0x02, "usb")
 tick(2)
 check("stray SysEx changes nothing", has("RESONATOR"), screen())
+
+-- pappus gone quiet (norns off, unplugged, busy): its STATUS heartbeat comes
+-- every second, so after 3.5 s without a word achene stops showing a page
+-- it can no longer trust, and says so
+rt()
+check("a page while pappus talks", has("RESONATOR"), screen())
+tick(200)   -- 4 s of nothing
+check("says pappus isn't answering", has("not answering"), screen())
+snap("achene_quiet")
+-- ...keeps asking (hello every 2 s), and comes back by itself once pappus
+-- answers
+tick(100)
+m = midi()
+check("asks again while it's quiet", m:find("BF 100 127", 1, true) ~= nil, m)
+rt()
+check("back when pappus answers", has("RESONATOR"), screen())
+
+-- pappus stopping says BYE: achene knows at once
+rt("BYE")
+check("says pappus stopped", has("pappus stopped"), screen())
+snap("achene_bye")

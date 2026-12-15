@@ -113,7 +113,8 @@ parameters a page on its eight lower encoders, their names and values on its
 screen as the norns shows them.
 
 1. Copy `achene/pappus.lua` to achene (greenhouse: drag it onto the
-   console) and run it. It says "waiting for the norns".
+   console) and run it. It says "waiting for pappus", and "pappus stopped"
+   or "not answering" later if pappus closes or the norns goes away.
 2. Connect achene to the norns by USB. pappus finds it on its own:
    PARAMS > ACHENE > **achene control** starts on **auto**, which takes
    whichever MIDI port achene is in while it's plugged in. **on** with

@@ -18,7 +18,7 @@
 --   * DICE rolls only this page and UNDO restores it exactly
 --   * SHIFT + push puts a parameter back to its default
 --   * sharing the notes port: achene's channel is never notes, notes still play
---   * cleanup lets go of a held punch-in
+--   * cleanup lets go of a held punch-in, and says BYE
 --   * PLAY = TAPE turns the GRAIN page into the TAPE page, and back
 --   * LITE: no swarm 2 pages, E3 is SWARM
 --   * the settings outlive the script (achene.txt), not in psets
@@ -358,8 +358,14 @@ end
 -- ----------------------------------------------------------------- cleanup
 params:set("m_reverse", 0.4)
 key(13, 1)
+mock.midi_port(5).sent = {}
 cleanup()
 check(math.abs(params:get("m_reverse") - 0.4) < 1e-9, "cleanup left REVERSE punched in")
+do
+  local sent = mock.midi_port(5).sent
+  local last = sent[#sent]
+  check(last and last[5] == 6, "cleanup did not say BYE to achene")
+end
 
 -- -------------------------------------------------------------------- LITE
 local n2 = 0

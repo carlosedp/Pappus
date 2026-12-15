@@ -4,7 +4,7 @@
 -- hands each to pappus on achene's port, ticks achene's sender, and prints
 -- every SysEx pappus sent as hex bytes, one message per line. A line
 -- "SET id value" sets a param on the norns side instead, as a knob there
--- would.
+-- would. A line "BYE" stops the script (cleanup(), as norns does).
 --
 --   printf 'BF 100 127\n' | lua test/achene_bridge.lua
 
@@ -33,7 +33,9 @@ end
 
 for line in io.lines() do
   local id, v = line:match("^SET (%S+) (%S+)")
-  if id then
+  if line == "BYE" then
+    cleanup()   -- the script stopping, as norns does it
+  elseif id then
     params:set(id, tonumber(v))
   else
     local st, a, b = line:match("^(%x%x) (%d+) (%d+)")

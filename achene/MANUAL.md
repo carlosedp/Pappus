@@ -48,7 +48,7 @@ and this script on achene.
    powers up, highlight it in the launcher and turn **E2** clockwise, or type
    `first("pappus.lua")` in the greenhouse console.
 2. **Connect achene to the norns** with a USB cable. The norns powers
-   achene. achene's screen says **waiting for the norns** until pappus
+   achene. achene's screen says **waiting for pappus** until pappus
    answers.
 3. **On the norns,** start pappus. That's all: **achene control** starts on
    **auto**, so pappus finds achene on whichever MIDI slot the norns gave it,
@@ -376,7 +376,14 @@ while it runs (for example `cfg.accel = false`):
 
 ## Troubleshooting
 
-**achene stays on "waiting for the norns".**
+**achene says "pappus stopped" or "pappus not answering".**
+"Stopped": the pappus script was closed on the norns (or another script
+loaded). "Not answering": achene hasn't heard from pappus for a few
+seconds, because the norns is off, unplugged or busy (loading a big
+sample, say). Its keys go dark. It keeps asking, and the page comes back
+on its own as soon as pappus answers again.
+
+**achene stays on "waiting for pappus".**
 Check that pappus is running and that **achene control** is auto or on.
 On auto, check that SYSTEM > DEVICES > MIDI lists achene in one of its slots.
 On on, check that **achene device** is that slot.

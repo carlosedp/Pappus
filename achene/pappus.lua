@@ -17,7 +17,7 @@
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "1.1.0"
+local VERSION = "1.2.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -25,7 +25,9 @@ cfg = {
 }
 
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
-local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP = 1, 2, 3, 4, 5
+local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP, CMD_BYE = 1, 2, 3, 4, 5, 6
+-- pappus sends STATUS every second: this long without a word, it's gone
+local QUIET = 3.5
 
 -- pappus's colour numbers (lib/achene.lua's COLOURS), as LED colours
 local PALETTE = {
@@ -49,6 +51,8 @@ local S = {
   touched = nil, touched_until = 0,
   held = {}, pushed = {},
   dirty = true,
+  heard = 0,              -- get_time() of the last message from pappus
+  lost = nil,             -- why there's no page: nil (never had one), "bye", "quiet"
 }
 
 -- ------------------------------------------------------------- the screen
@@ -117,10 +121,20 @@ local function redraw()
     screen_text(0, 0, "pappus")
     screen_text(128 - screen_text_width("v" .. VERSION), 0, "v" .. VERSION)
     screen_line(0, 9, 127, 9, 1)
-    screen_text(0, 16, "waiting for the norns")
-    screen_text(0, 32, "PARAMS > ACHENE:")
-    screen_text(0, 40, "control on, device = achene")
-    screen_text(0, 48, "channel " .. cfg.ch)
+    if S.lost == "bye" then
+      screen_text(0, 16, "pappus stopped")
+      screen_text(0, 32, "load it on the norns:")
+      screen_text(0, 40, "this comes back by itself")
+    elseif S.lost == "quiet" then
+      screen_text(0, 16, "pappus not answering")
+      screen_text(0, 32, "norns off, unplugged,")
+      screen_text(0, 40, "or busy: still listening")
+    else
+      screen_text(0, 16, "waiting for pappus")
+      screen_text(0, 32, "start pappus on the norns")
+      screen_text(0, 40, "PARAMS > ACHENE: control")
+      screen_text(0, 48, "auto, channel " .. cfg.ch)
+    end
     screen_refresh()
     return
   end
@@ -140,8 +154,20 @@ local function redraw()
   screen_refresh()
 end
 
+local leds
+
+-- no page any more: back to the waiting screen, keys dark. The hello
+-- metro starts asking for a page again, since there is none.
+local function lose(why)
+  S.page, S.popup, S.lost, S.cpu = nil, nil, why, nil
+  S.keys = {}
+  leds()
+  S.dirty = true
+end
+
 local frame = metro.init(function()
   local now = get_time()
+  if S.page and now - S.heard > QUIET then lose("quiet") end
   -- a popup or a highlight running out needs a frame too
   if (S.popup and now >= S.popup_until) then S.popup = nil S.dirty = true end
   if (S.touched and now >= S.touched_until) then S.touched = nil S.dirty = true end
@@ -154,7 +180,7 @@ if frame then frame:start() end
 
 -- ------------------------------------------------------------- the keys
 
-local function leds()
+function leds()
   for k = 1, 16 do
     local c = PALETTE[S.keys[k] or 1] or PALETTE[1]
     if S.held[k] and (S.keys[k] or 1) <= 1 then c = PALETTE[2] end
@@ -192,7 +218,11 @@ function event_sysex(b, port)
   if b:byte(#b) == 0xF7 then b = b:sub(1, -2) end
   local cmd = b:byte(5)
   local r = reader(b, 6)
-  if cmd == CMD_PAGE then
+  S.heard = get_time()
+  if cmd == CMD_BYE then
+    lose("bye")
+    return
+  elseif cmd == CMD_PAGE then
     local pg = {index = r.byte(), count = r.byte(), name = r.str(), slots = {}}
     for i = 1, 8 do pg.slots[i] = slot(r) end
     S.page = pg
