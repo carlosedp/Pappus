@@ -159,7 +159,7 @@ cat > Containerfile <<'EOF'
 FROM docker.io/library/ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    supercollider-language supercollider-server sc3-plugins-server python3 jackd2 \
+    supercollider-language supercollider-server sc3-plugins-server python3 jackd2 sox \
  && rm -rf /var/lib/apt/lists/*
 ENV QT_QPA_PLATFORM=offscreen
 EOF
@@ -173,7 +173,7 @@ JACK for real-time tests:
 ```
 #!/bin/sh
 exec podman run --rm -i -e QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox \
-  -e QTWEBENGINE_DISABLE_SANDBOX=1 -e PAPPUS_LITE="$PAPPUS_LITE" \
+  -e QTWEBENGINE_DISABLE_SANDBOX=1 -e PAPPUS_LITE="$PAPPUS_LITE" -e PAPPUS_NO_SOX \
   -e SC_JACK_DEFAULT_INPUTS= -e SC_JACK_DEFAULT_OUTPUTS= \
   -v "$REPO:$REPO" -v /tmp:/tmp -w "$PWD" pappus-sc-jack \
   sh -c 'jackd -r -d dummy -r 48000 -p 128 >/dev/null 2>&1 & sleep 1; exec sclang "$@"' sclang "$@"
@@ -218,21 +218,29 @@ reporting.
 - **Governor over-budget rule:** mean of the last 3 readings, or one reading
   of 95+ (`prGovOver`). It replaced acting on a single reading, which
   ratcheted levels up on knob-change spikes. Measured in `HARDWARE-RESULTS.md`.
-- **Sample loading stalls sclang 12.5 s** for a 60 s 44.1 kHz file on a Pi 3
-  (2.5 s for 10 s); matron is unaffected. Move the resampling off sclang.
+- **Sample loading resamples with sox** in its own process (was 12.5 s of
+  blocked sclang for a 60 s 44.1 kHz file on a Pi 3; now 0.3 s). The engine
+  ducks the output around the buffer swap; the script no longer fades.
+  `PAPPUS_NO_SOX=1` forces the sclang fallback: run `engine_live_test` both
+  ways after touching `prSampleLoad`.
 - **Testing over SSH:** `test/norns_bench.py HOST [phases]` drives pappus on
   the device and measures it. Keep one SSH session open while you work; the last
   logout deletes JACK's shared memory on this norns (details in
   `HARDWARE-RESULTS.md`). The matron REPL is ws 5555 (newline), sclang is
   5556 (code ends with ESC, `\x1b`); output comes back on the socket.
+  **Deploy by git, not by piping files over SSH:** from this desktop, large
+  SSH transfers hang (a 320 KB `cat >` stalled and left `pappus.lua` empty
+  on the device), while short commands work. Push to `fork`, then on the
+  device `git pull`, run through matron (`io.popen` in the REPL), and
+  restart with `_norns.reset()` from the REPL (SYSTEM > RESTART). That needs
+  no SSH session at all, so it can't trip the JACK problem either.
 - **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
   pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.
 - Ideas not done: snapshot *blending* (forum request; upstream removed its
   parameter morph); motion recording (S-4); plain non-granular playback for
   loaded samples; pausing SHINE's PitchShift separately; screen-cost
-  profiling (op counts per page); moving sample resampling to an offline
-  scsynth process.
+  profiling (op counts per page).
 - Offer the branch upstream once it has been hardware-tested.
 
 ## Conventions

@@ -48,8 +48,8 @@ Each GRAINSWARM records from the input, or plays a sound file.
   Pick a WAV, AIFF or FLAC from `dust/audio`. The swarm is locked so the
   file is not recorded over, and BUFFR becomes the file's length (2–60 s).
   A file at another sample rate is resampled to the engine's rate when it
-  loads. That takes a moment for long files, during which the knobs answer
-  late, but the sound keeps going. Unlock it or turn SOS down to start
+  loads (by `sox`, which a norns has, so the knobs stay live; a 60 s file
+  takes a moment to arrive, and the old sound plays until it does). Unlock it or turn SOS down to start
   recording over it again. A pset remembers which file it was; a snapshot
   carries its own audio instead.
 

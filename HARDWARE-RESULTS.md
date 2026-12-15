@@ -85,7 +85,7 @@ installed and active during these runs. Section numbers refer to
 
 Sections 6 (the two deliberate sound changes), 8 (REVERSE, by ear), 9 (DICE:
 K1 hold time), 10 (UI) and 11 (regression). Section 7's freeze time is
-measured (above); the rest of section 7 isn't.
+measured and fixed (above); the rest of section 7 isn't.
 
 ## Remote run on the device (Claude over SSH, 2026-12-14)
 
@@ -192,6 +192,18 @@ for about 1 point of CPU: steps 5-8 save almost nothing on this patch,
 whose remaining load is in modules the ladder doesn't touch. The default
 stays at 80. A governed Pi 3 at full load has a few xruns a minute.
 
+**Sample loading off sclang.** Resampling now runs in sox (its own
+process); the engine ducks the swap. Same files as before, slowest reply
+while loading:
+
+| file | sclang before | sclang with sox | matron with sox |
+| --- | --- | --- | --- |
+| 10.4 s, 44.1 kHz stereo | 2.5 s | 0.1 s | 0.2 s |
+| 79 s, 44.1 kHz stereo (60 s used) | 12.5 s | 0.3 s | 0.5 s |
+
+The loaded buffer has audio at 1, 30 and 59.5 s, stays tagged 48 kHz,
+BUFFR is 60, and sox's temp files are removed.
+
 `test/norns_bench.py` is the harness for all of these (phases: table,
 restore, ratchet, crackle, budget70, sample).
 
@@ -207,3 +219,4 @@ session (desktop-tested, to be confirmed on the device):
   Confirmed on the device (above).
 - The governor no longer flaps on cut steps (above).
 - The governor no longer ratchets up on one-reading spikes (above).
+- Sample loading no longer stalls sclang (above).
