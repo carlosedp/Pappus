@@ -105,7 +105,9 @@ it. Squares pulse with their source.
   source's free slot; each source has two, and the header says `L3 FULL`
   when both are used.
 - **E3 on a name** changes the destination, and every route on that row
-  moves with it. On **+ ADD** it picks a destination for a new row.
+  moves with it. On **+ ADD** it picks a destination for a new row, which
+  goes to the bottom. Destinations that already have a row are skipped.
+  Moving E1 onto + ADD puts the cursor on its name, ready for E3.
 - **Long K2** removes the route under the cursor, or on a name the whole row.
 - **Long K3 on a source** arms LEARN (`L3 LEARN` in the header). The next
   control you turn, on any page, becomes that source's destination, at an

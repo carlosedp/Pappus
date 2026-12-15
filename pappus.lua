@@ -2426,7 +2426,10 @@ local ENV_ID = { { d = "env_d1", a = "env_a1" }, { d = "env_d2", a = "env_a2" } 
 --
 -- One global table: the main chunk is at Lua's local limit.
 -- ---------------------------------------------------------------------------
-MX = { row = 1, col = 1, top = 1, src = 1, pending = nil, learn = nil }
+-- order: the rows' destinations in the order they were added, so a new row
+-- goes to the bottom (above + ADD) rather than wherever its destination
+-- sorts. keep: rows added here that have no route yet (shown, not saved).
+MX = { row = 1, col = 1, top = 1, src = 1, learn = nil, order = {}, keep = {} }
 MX.NSRC = 9
 MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E" }
 MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV" }
@@ -2446,9 +2449,8 @@ function MX.index_of(id)
   return nil
 end
 
--- the rows: destinations in use (in MOD_DESTS order, which is page order),
--- the one being added, then + ADD (0)
-function MX.rows()
+-- the destinations that are rows: routed by some slot, or added here
+function MX.used()
   local used = {}
   for s = 1, MX.NSRC do
     for _, sl in ipairs(MX.slots(s)) do
@@ -2456,11 +2458,48 @@ function MX.rows()
       if di > 1 then used[di] = true end
     end
   end
-  if MX.pending then used[MX.pending] = true end
-  local out = {}
-  for di = 2, #MOD_DESTS do if used[di] then out[#out + 1] = di end end
+  for di in pairs(MX.keep) do used[di] = true end
+  return used
+end
+
+-- the rows: in the order they were added (MX.order), then any routed
+-- elsewhere (MODNI, a pset) in MOD_DESTS order, appended to the order so
+-- they keep their place; then + ADD (0)
+function MX.rows()
+  local used = MX.used()
+  local out, seen = {}, {}
+  for _, di in ipairs(MX.order) do
+    if used[di] and not seen[di] then out[#out + 1] = di; seen[di] = true end
+  end
+  for di = 2, #MOD_DESTS do
+    if used[di] and not seen[di] then
+      out[#out + 1] = di; seen[di] = true
+      MX.order[#MX.order + 1] = di
+    end
+  end
+  -- forget what is no longer a row, so a removed one comes back at the end
+  if #MX.order > #out then
+    local o = {}
+    for i = 1, #out do o[i] = out[i] end
+    MX.order = o
+  end
   out[#out + 1] = 0
   return out
+end
+
+-- d steps through MOD_DESTS from di, over destinations that are already
+-- rows (so browsing never lands on, or takes over, another row)
+function MX.next_free(di, d)
+  local used = MX.used()
+  local step = d > 0 and 1 or -1
+  local at = di
+  for _ = 1, math.abs(d) do
+    local j = at + step
+    while j >= 2 and j <= #MOD_DESTS and used[j] and j ~= di do j = j + step end
+    if j < 2 or j > #MOD_DESTS then break end
+    at = j
+  end
+  return at
 end
 
 -- source s's slot pointing at di: the amount param, or nil
@@ -2506,7 +2545,9 @@ end
 function MX.enc(n, d)
   if n == 1 then
     MX.row = MX.row + d
-    MX.cursor()
+    local di = MX.cursor()
+    -- + ADD has nothing to cross: straight to its name, ready for E3
+    if di == 0 then MX.col = 0 end
     return
   end
   if n == 2 then
@@ -2516,18 +2557,25 @@ function MX.enc(n, d)
   end
   local di = MX.cursor()
   if MX.col == 0 then
-    -- the destination: walk MOD_DESTS (page order), skipping OFF
+    -- the destination: walk MOD_DESTS (page order), skipping OFF and the
+    -- other rows
     local from = (di and di > 1) and di or 1
-    local to = util.clamp(from + d, 2, #MOD_DESTS)
-    if to == from then return end
+    local to = MX.next_free(from, d)
+    if to == from or to < 2 then return end
     if di and di > 1 then
+      -- the row moves: its routes, its place
       for s = 1, MX.NSRC do
         for _, sl in ipairs(MX.slots(s)) do
           if params:get(sl[1]) == di then params:set(sl[1], to) end
         end
       end
+      if MX.keep[di] then MX.keep[di] = nil; MX.keep[to] = true end
+      for i, o in ipairs(MX.order) do if o == di then MX.order[i] = to end end
+    else
+      -- + ADD: a new row at the bottom
+      MX.keep[to] = true
+      MX.order[#MX.order + 1] = to
     end
-    MX.pending = to
     MX.follow(to)
     return
   end
@@ -2535,7 +2583,7 @@ function MX.enc(n, d)
   local a = MX.route(MX.col, di) or MX.connect(MX.col, di)
   if a then
     bump(a, d, false)
-    if MX.pending == di then MX.pending = nil end
+    MX.keep[di] = nil   -- a route holds the row now
   end
 end
 
@@ -2553,7 +2601,7 @@ function MX.remove()
       end
     end
   end
-  if MX.pending == di then MX.pending = nil end
+  if MX.col == 0 then MX.keep[di] = nil end
   MX.cursor()
 end
 
@@ -2582,7 +2630,7 @@ function MX.touch(id)
   if not a then return end
   if params:get(a) == 0 then params:set(a, 0.25) end
   MX.src, MX.col = s, s
-  MX.pending = nil
+  MX.keep[di] = nil
   MX.follow(di)
   MX.say(((s == MX.NSRC) and "ENV" or ("L" .. s)) .. " > " .. MX.dest_name(di), 1.5)
 end

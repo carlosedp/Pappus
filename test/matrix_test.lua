@@ -5,6 +5,10 @@
 --     source's free slot and sets its amount; a third route on one source
 --     says FULL and changes nothing
 --   * every edit is a plain routing param (lfoN_dK / lfoN_aK / env_*)
+--   * new rows go to the bottom, in the order added; browsing skips the
+--     destinations that are rows already (it never lands on or takes over
+--     one); several rows can wait for a route; E1 onto + ADD goes to its
+--     name column
 --   * E3 on a name moves the whole row; long K2 removes a route, or on a
 --     name the whole row
 --   * long K3 arms LEARN; turning a cell on another page routes it there
@@ -47,8 +51,7 @@ check(pitch ~= nil, "G1 PITCH is not a destination")
 enc(2, -20)                      -- the name column
 check(MX.col == 0, "E2 did not reach the name column")
 enc(3, pitch - 1)                -- from OFF up to PITCH
-check(MX.pending == pitch, "E3 on + ADD did not pick PITCH (" .. tostring(MX.pending) .. ")")
-check(MX.cursor() == pitch, "the cursor did not stay on the new row")
+check(MX.cursor() == pitch, "E3 on + ADD did not pick PITCH (" .. tostring(MX.cursor()) .. ")")
 -- a pending row is not a route yet
 check(params:get("lfo1_d1") == 1, "picking a row already routed something")
 
@@ -57,22 +60,29 @@ enc(2, 1)                        -- LFO 1
 enc(3, 5)
 check(params:get("lfo1_d1") == pitch, "E3 on LFO 1 did not take its first slot")
 check(params:get("lfo1_a1") > 0, "E3 on LFO 1 did not raise the amount")
-check(MX.pending == nil, "the row is still pending after a route")
+check(MX.keep[pitch] == nil, "the row is still waiting after a route")
 local a = params:get("lfo1_a1")
 enc(3, -10)
 check(params:get("lfo1_a1") < a, "E3 down did not lower the amount")
 -- a second destination on LFO 1 takes slot 2, a third says FULL
-local function add_row(di)
-  enc(2, -20)
-  MX.row = #MX.rows()            -- + ADD
-  enc(3, di - 1)
+-- a new row: E1 down to + ADD (which goes to the names), E3 one step;
+-- returns where it landed, with the cursor on LFO 1
+local function add_row()
+  enc(1, 50)
+  check(MX.col == 0, "E1 onto + ADD did not go to the name column")
+  enc(3, 1)
+  local di = MX.cursor()
+  local rows = MX.rows()
+  check(rows[#rows - 1] == di, "a new row did not go to the bottom")
   enc(2, 1)
+  return di
 end
 local others = {}
-for i = pitch + 1, MX.ndest() do others[#others + 1] = i end
-add_row(others[1]); enc(3, 3)
+others[1] = add_row()
+check(others[1] ~= pitch, "browsing landed on the PITCH row")
+enc(3, 3)
 check(params:get("lfo1_d2") == others[1], "LFO 1's second route did not take slot 2")
-add_row(others[2])
+others[2] = add_row()
 local before = { params:get("lfo1_d1"), params:get("lfo1_d2") }
 dice_flash = nil
 enc(3, 3)
@@ -91,11 +101,11 @@ check(params:get("env_a1") > 0, "ENV's amount did not move")
 -- no one uses, and the route follows
 MX.follow(pitch)
 enc(2, -20)
-local free = 2
-local used = {}
-for _, d in ipairs(MX.rows()) do used[d] = true end
-while used[free] do free = free + 1 end
-enc(3, free - pitch)
+local order = MX.rows()
+enc(3, 1)
+local free = MX.cursor()
+check(free ~= others[1] and free ~= others[2], "moving a row landed on another row")
+check(MX.rows()[1] == free and #MX.rows() == #order, "a moved row lost its place")
 check(params:get("lfo1_d1") == free, "E3 on a name did not move its route ("
       .. tostring(params:get("lfo1_d1")) .. ")")
 check(MX.cursor() == free, "the cursor did not follow the moved row")
@@ -118,6 +128,26 @@ enc(2, -20)
 long(2)
 check(params:get("lfo1_d2") == 1 and params:get("lfo2_d1") == 1,
       "long K2 on a name did not remove the whole row")
+
+-- --------------------------------------------- browsing past other rows
+-- two new rows waiting at once, and browsing one through the other's
+-- destination leaves that row alone
+do
+  local a1 = add_row()
+  local a2 = add_row()
+  local rows = MX.rows()
+  check(rows[#rows - 2] == a1 and rows[#rows - 1] == a2,
+        "two rows waiting for a route: one was lost")
+  enc(2, -20)
+  enc(3, -1)                     -- a2 back over a1
+  check(MX.cursor() ~= a1, "browsing landed on another row")
+  local still = false
+  for _, r in ipairs(MX.rows()) do if r == a1 then still = true end end
+  check(still, "browsing over a row removed it")
+  -- clean up: both, from their names
+  long(2)
+  MX.follow(a1); long(2)
+end
 
 -- -------------------------------------------------------------- LEARN
 enc(2, -20); enc(2, 3)           -- LFO 3
