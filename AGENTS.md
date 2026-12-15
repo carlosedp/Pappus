@@ -39,6 +39,7 @@ S-4-style features.
 | `lib/pappus_graph.scd` | **all the DSP**: one SynthDef per module, node order, bus wiring, pause conditions, governor ladder, LITE skip list. Loaded by the engine at alloc *and* by the tests, so tests run the graph that ships. It's `.scd`, not `.sc`, on purpose: norns compiles every `.sc` under dust into the class library. |
 | `lib/achene.lua` | the achene controller's pages, protocol and MIDI (global `achene`, loaded with `include`). |
 | `achene/pappus.lua` | the script that runs **on achene** (iii Lua, not norns). norns lists it in its script menu as pappus/achene/pappus; picked there, it only fails with a script error (no achene API). |
+| `achene/MANUAL.md` | the user manual for it (in the style of achene's own manuals); screens in `achene/images/` come from `SIM_SNAPS=dir test/achene_sim.sh` + achene's `tools/sim/png.py`. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
 | `TESTING-ON-NORNS.md` | hardware checklist for the owner. Keep it as is. |
 

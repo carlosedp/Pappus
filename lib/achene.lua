@@ -497,14 +497,50 @@ function A.connect()
   S.dirty = true
 end
 
+-- The three settings belong to the norns and the controller plugged into
+-- it, not to a sound: pappus loads no pset at start, so they are kept in
+-- their own file (achene.txt in the script's data folder, "on dev ch") and
+-- left out of psets, as engine_mode and cpu_budget are.
+local function settings_path()
+  return norns and norns.state and norns.state.data and
+         (norns.state.data .. "achene.txt") or nil
+end
+
+local function load_settings()
+  local path = settings_path()
+  local f = path and io.open(path, "r")
+  if not f then return 1, 2, 16 end
+  local on, dev, ch = (f:read("l") or ""):match("^(%d+) (%d+) (%d+)")
+  f:close()
+  on, dev, ch = tonumber(on), tonumber(dev), tonumber(ch)
+  if not (on and dev and ch) then return 1, 2, 16 end
+  return util.clamp(on, 1, 2), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16)
+end
+
+local function save_settings()
+  local path = settings_path()
+  if not path then return end
+  local s = string.format("%d %d %d\n", params:get("achene"),
+                          params:get("achene_dev"), params:get("achene_ch"))
+  if s == S.saved then return end
+  local f = io.open(path, "w")
+  if f then f:write(s); f:close(); S.saved = s end
+end
+
 function A.add_params()
+  local on, dev, ch = load_settings()
+  S.saved = string.format("%d %d %d\n", on, dev, ch)
   params:add_separator("achene_sep", "ACHENE")
-  params:add_option("achene", "achene control", { "off", "on" }, 1)
-  params:set_action("achene", function() A.connect() end)
-  params:add_number("achene_dev", "achene device", 1, 16, 2)
-  params:set_action("achene_dev", function() A.connect() end)
-  params:add_number("achene_ch", "achene channel", 1, 16, 16)
-  params:set_action("achene_ch", function() A.connect() end)
+  params:add_option("achene", "achene control", { "off", "on" }, on)
+  params:add_number("achene_dev", "achene device", 1, 16, dev)
+  params:add_number("achene_ch", "achene channel", 1, 16, ch)
+  for _, id in ipairs({ "achene", "achene_dev", "achene_ch" }) do
+    params:set_action(id, function()
+      A.connect()
+      if A.ready then save_settings() end
+    end)
+    if params.set_save then params:set_save(id, false) end
+  end
 end
 
 function A.setup(opts)

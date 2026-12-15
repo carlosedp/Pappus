@@ -11,6 +11,8 @@
 package.path = "test/?.lua;" .. package.path
 local mock = require("mock_norns")
 mock.install("lib/Engine_Pappus.sc")
+local SETTINGS = norns.state.data .. "achene.txt"
+os.remove(SETTINGS)
 dofile("pappus.lua")
 init()
 
@@ -39,3 +41,4 @@ for line in io.lines() do
   end
   flush()
 end
+os.remove(SETTINGS)

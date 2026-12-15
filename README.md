@@ -85,7 +85,10 @@ screen as the norns shows them.
    console) and run it. It says "waiting for the norns".
 2. Connect achene to the norns by USB. In PARAMS > ACHENE, set **achene
    control** on, **achene device** to achene's port (SYSTEM > DEVICES >
-   MIDI), and **achene channel** 16.
+   MIDI), and **achene channel** 16. pappus remembers these three from then
+   on.
+
+The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 
 | control | does |
 |---|---|

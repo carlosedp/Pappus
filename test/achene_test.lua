@@ -17,10 +17,14 @@
 --   * sharing the notes port: achene's channel is never notes, notes still play
 --   * cleanup lets go of a held punch-in
 --   * LITE: no swarm 2 pages, E3 is SWARM
+--   * the settings outlive the script (achene.txt), not in psets
 
 package.path = "test/?.lua;" .. package.path
 local mock = require("mock_norns")
 mock.install("lib/Engine_Pappus.sc")
+local SETTINGS = norns.state.data .. "achene.txt"
+os.execute("mkdir -p " .. norns.state.data)   -- norns makes it
+os.remove(SETTINGS)   -- a fresh norns: achene off
 dofile("pappus.lua")
 init()
 
@@ -289,6 +293,14 @@ A.tick()
 check(#dev.sent == 0, "achene sent while switched off")
 params:set("achene", 2)
 
+-- ---------------------------------------------------------------- settings
+params:set("achene_dev", 5)
+do
+  local f = io.open(SETTINGS, "r")
+  local line = f and f:read("l")
+  if f then f:close() end
+  check(line == "2 5 16", "achene.txt says " .. tostring(line) .. ", not 2 5 16")
+end
 -- ----------------------------------------------------------------- cleanup
 params:set("m_reverse", 0.4)
 key(13, 1)
@@ -304,6 +316,16 @@ if LITE then
 else
   check(n2 == 2, "FULL is missing swarm 2 pages")
 end
+
+-- a second load of the script picks them up
+cleanup()
+mock.install("lib/Engine_Pappus.sc")
+dofile("pappus.lua")
+init()
+check(params:get("achene") == 2 and params:get("achene_dev") == 5,
+      "the settings were not restored on load")
+cleanup()
+os.remove(SETTINGS)
 
 if #fails > 0 then
   for _, f in ipairs(fails) do print("  FAIL " .. f) end
