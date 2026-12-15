@@ -6,5 +6,5 @@
 here=$(cd "$(dirname "$0")/.." && pwd)
 achene=${ACHENE:-$here/../achene}
 cd "$achene" || { echo "no achene checkout at $achene (set ACHENE)"; exit 1; }
-exec lua tools/sim/run.lua "$here/lib/achene/pappus.lua" \
+exec lua tools/sim/run.lua "$here/achene/pappus.lua" \
   firmware/third_party/iii/lua/lib.lua "$here/test/achene_sim.lua" "$@"

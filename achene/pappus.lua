@@ -17,10 +17,11 @@
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "1.0.0"
+local VERSION = "1.1.0"
 
 cfg = {
-  ch = 16,   -- the channel pappus listens on (PARAMS > ACHENE > channel)
+  ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
+  accel = true, -- a fast turn moves a value further (up to 8 a detent)
 }
 
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
@@ -46,7 +47,7 @@ local S = {
   cpu = nil, gov = 0, lite = false,
   popup = nil, popup_until = 0,
   touched = nil, touched_until = 0,
-  held = {},
+  held = {}, pushed = {},
   dirty = true,
 }
 
@@ -64,9 +65,10 @@ local function fit(s, w)
 end
 
 -- kind 0 a level, 1 bipolar (from the middle), 2 a choice (no bar), 3 a
--- switch (a box, filled when on)
+-- switch (a box, filled when on), 4 whole steps (a level)
 local function bar(x, y, w, pos, kind)
   if kind == 2 then return end
+  if kind == 4 then kind = 0 end
   if kind == 3 then
     screen_rect(x, y, 7, 4, 1, pos > 63)
     return
@@ -103,7 +105,8 @@ local function draw_popup()
   screen_font(1, 2)
   screen_text(14, 27, fit(p.value, 100))
   screen_font(1, 1)
-  bar(14, 44, 100, p.pos, p.kind == 3 and 0 or p.kind)
+  -- a switch says ON or OFF in big letters: no bar under it
+  if p.kind ~= 3 then bar(14, 44, 100, p.pos, p.kind) end
 end
 
 local function redraw()
@@ -229,7 +232,33 @@ local hello = metro.init(function()
 end, 2)
 if hello then hello:start() end
 
+-- encoder acceleration, as achene's opxy script does it: the speed in
+-- detents a second, smoothed over the last turns; up to 12 a step a
+-- detent, then one more for every 6, up to 8. A pause (0.15 s) or a turn
+-- back starts slow again. Not for E1 (pages), choices, switches or counts
+-- (kinds 2-4), nor while turning fine (SHIFT held or the knob pushed).
+-- enc_steady is set by achene's PC simulator so its quick test turns stay
+-- a step a detent.
+local acc = {}   -- per encoder: the last turn's time, the speed
+local function accel(n, d)
+  local now, a = get_time(), acc[n]
+  if not a then a = {now, 0} acc[n] = a end
+  local dt, v = now - a[1], a[2]
+  a[1] = now
+  local kind = 0
+  if n >= 5 and S.page and S.page.slots[n - 4] then kind = S.page.slots[n - 4].kind end
+  if n == 1 or kind >= 2 or not cfg.accel or enc_steady or S.held[16] or S.pushed[n]
+    or dt <= 0 then return d end
+  if dt > 0.15 or v * d < 0 then a[2] = 0 return d end
+  v = 0.6 * v + 0.4 * d / dt
+  a[2] = v
+  local m = clamp(1 + (math.abs(v) - 12) / 6, 1, 8)
+  local by = math.floor(math.abs(d) * m + 0.5)
+  return d > 0 and by or -by
+end
+
 function event_enc(n, d)
+  d = accel(n, d)
   while d ~= 0 do   -- a fast spin can be more than one CC holds
     local step = math.max(-63, math.min(d, 63))
     send(CC_ENC + n, 64 + step)
@@ -242,6 +271,7 @@ function event_enc(n, d)
 end
 
 function event_enc_key(n, z)
+  S.pushed[n] = z == 1 or nil
   send(CC_PUSH + n, z == 1 and 127 or 0)
 end
 

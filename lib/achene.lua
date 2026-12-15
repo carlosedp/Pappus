@@ -2,7 +2,7 @@
 --
 -- achene (vfmod.com/achene) is a MIDI controller run by Lua scripts: twelve
 -- push encoders, sixteen lit keys and a 128 x 64 screen. Its script for pappus
--- (lib/achene/pappus.lua in this repository) is a THIN SURFACE: it sends what is
+-- (achene/pappus.lua in this repository) is a THIN SURFACE: it sends what is
 -- touched and draws what it is told. Everything about pappus - the pages, the
 -- parameters on them, their names and how their values read - lives here, so
 -- the two can't drift apart when pappus changes, and the screen shows the
@@ -23,9 +23,12 @@
 --     02 VALUE   slot (1-8), value, pos, kind
 --     03 KEYS    16 colours, one per key (see COLOURS below)
 --     04 STATUS  cpu %, governor level, LITE (0/1)
---     05 POPUP   label, value, pos, kind: one of the global encoders moved
+--     05 POPUP   label, value, pos, kind: one of the global encoders moved,
+--                or what a key just did (LOCK 1 ON, DICE 30%, ...)
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
---   choice (no bar), 3 a switch.
+--   choice (no bar), 3 a switch, 4 whole steps (a level, as VOICES). achene
+--   accelerates fast turns of kinds 0 and 1 only: a choice or a count
+--   should go one detent at a time.
 --
 -- WHY CCs ONE WAY AND SYSEX THE OTHER. Encoders are relative, so pappus
 -- applies a turn with params:delta, at the parameter's own resolution - no
@@ -56,7 +59,7 @@ local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local SHIFT = 16
 
--- key colours, as indexes into achene's palette (lib/achene/pappus.lua)
+-- key colours, as indexes into achene's palette (achene/pappus.lua)
 local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
             BLUE = 6, CYAN = 7, MAGENTA = 8 }
 A.COLOURS = C
@@ -113,10 +116,12 @@ local GLOBALS_LITE = { [2] = { "m_sos", "SOS" }, [3] = { "m_swarm", "SWARM" },
                        [4] = { "mx_out", "OUT" } }
 
 -- K5-K10: switches, each an off/on option param, and its lit colour
+-- (the third field names it in the popup a press brings up)
 local TOGGLES = {
-  [5] = { "m_lock", C.AMBER }, [6] = { "n_lock", C.AMBER, swarm2 = true },
-  [7] = { "p_freeze", C.CYAN }, [8] = { "s_hold", C.BLUE },
-  [9] = { "bypass", C.RED }, [10] = { "mod_bypass", C.MAGENTA },
+  [5] = { "m_lock", C.AMBER, "LOCK 1" },
+  [6] = { "n_lock", C.AMBER, "LOCK 2", swarm2 = true },
+  [7] = { "p_freeze", C.CYAN, "RES FREEZE" }, [8] = { "s_hold", C.BLUE, "DELAY HOLD" },
+  [9] = { "bypass", C.RED, "COLOUR BYPASS" }, [10] = { "mod_bypass", C.MAGENTA, "LFO BYPASS" },
 }
 local GROUP_COLOUR = { C.GREEN, C.CYAN, C.BLUE, C.MAGENTA }
 
@@ -162,7 +167,7 @@ local function describe(id)
     kind = (r.minval < 0 and r.maxval > 0) and 1 or 0
   elseif p.min and p.max then                   -- number
     pos = p.max > p.min and (params:get(id) - p.min) / (p.max - p.min) or 0
-    kind = 0
+    kind = 4
   end
   return text, math.floor(util.clamp(pos, 0, 1) * 127 + 0.5), kind
 end
@@ -233,6 +238,19 @@ local function popup(n)
   push_str(t, g[2])
   body_value(t, g[1])
   sysex(CMD.POPUP, t)
+end
+
+-- a popup that says what a key did: a switch ON/OFF, or a word (kind 2)
+local function say(label, text, kind, pos)
+  local t = {}
+  push_str(t, label)
+  push_str(t, text)
+  t[#t + 1] = pos or 0
+  t[#t + 1] = kind or 2
+  sysex(CMD.POPUP, t)
+end
+local function say_switch(label, is_on)
+  say(label, is_on and "ON" or "OFF", 3, is_on and 127 or 0)
 end
 
 local function on(id)
@@ -342,13 +360,16 @@ end
 
 local function dice()
   if not A.dice_fn then return end
-  S.undo = A.dice_fn(page_ids(), params:get("dice_amount"))
+  local amount = params:get("dice_amount")
+  S.undo = A.dice_fn(page_ids(), amount)
+  say(S.pages[S.page].name, "DICE " .. math.floor(amount * 100 + 0.5) .. "%")
 end
 
 local function undo()
-  if not S.undo then return end
+  if not S.undo then say("UNDO", "nothing") return end
   for i = #S.undo, 1, -1 do params:set(S.undo[i][1], S.undo[i][2]) end
   S.undo = nil
+  say("UNDO", "DICE")
 end
 
 -- punch-ins: set while held, put back on release
@@ -374,8 +395,10 @@ local function key(n, z)
   S.keys_dirty = true
   if n == 13 then
     punch("reverse", z, { { "m_reverse", 1 }, { "n_reverse", 1 } })
+    say_switch("REVERSE ALL", z == 1)
   elseif n == 14 then
     punch("freeze", z, { { "m_lock", 2 }, { "n_lock", 2 }, { "s_hold", 2 } })
+    say_switch("FREEZE ALL", z == 1)
   end
   if z ~= 1 then return end
   if n <= 4 then
@@ -384,6 +407,7 @@ local function key(n, z)
     local id = TOGGLES[n][1]
     if exists(id) and not (TOGGLES[n].swarm2 and LITE) then
       params:set(id, on(id) and 1 or 2)
+      say_switch(TOGGLES[n][3], on(id))
     end
   elseif n == 11 then
     dice()

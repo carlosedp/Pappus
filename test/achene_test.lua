@@ -9,7 +9,8 @@
 --   * fine turns (encoder held, or SHIFT) move a control less
 --   * E1 pages, K1-K4 jump to a module and step through it
 --   * E2-E4 move the globals and send a POPUP
---   * the switches toggle and light their keys
+--   * the switches toggle and light their keys, and say so in a popup
+--   * counts (VOICES) are kind 4, so achene doesn't accelerate them
 --   * REVERSE and FREEZE punch-ins put everything back on release
 --   * DICE rolls only this page and UNDO restores it exactly
 --   * SHIFT + push puts a parameter back to its default
@@ -189,15 +190,39 @@ A.tick(); messages()
 local lock0 = params:get("m_lock")
 tap(5)
 check(params:get("m_lock") ~= lock0, "K5 did not toggle LOCK 1")
+do
+  local pm5 = find(messages(), 5)
+  local r = pm5 and reader(pm5.bytes)
+  local label, text = r and r.str(), r and r.str()
+  check(label == "LOCK 1" and text == "ON",
+        "K5 popup said " .. tostring(label) .. " " .. tostring(text))
+end
 A.tick()
 local km = find(messages(), 3)
 check(km and km.bytes[5] == A.COLOURS.AMBER, "K5 not lit when LOCK 1 is on")
 tap(5)
 check(params:get("m_lock") == lock0, "K5 did not toggle back")
 
+-- counts are kind 4 (whole steps), never accelerated on achene
+turn(1, 1)   -- SWARM 1 BUFFER: VOICES is slot 6
+A.tick()
+do
+  local pm2 = find(messages(), 1)
+  local pg2 = pm2 and page_msg(pm2)
+  check(pg2 and pg2.slots[6].label == "VOICES" and pg2.slots[6].kind == 4,
+        "VOICES is not kind 4")
+end
+turn(1, -1)
+
 -- --------------------------------------------------------------- punch-ins
 params:set("m_reverse", 0.2)
+messages()
 key(13, 1)
+do
+  local pm5 = find(messages(), 5)
+  local r = pm5 and reader(pm5.bytes)
+  check(r and r.str() == "REVERSE ALL" and r.str() == "ON", "K13 popup missing")
+end
 check(params:get("m_reverse") == 1, "K13 held did not reverse everything")
 key(13, 0)
 check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "K13 release did not put REVERSE back")

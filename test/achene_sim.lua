@@ -1,9 +1,9 @@
--- The achene script (lib/achene/pappus.lua) against pappus itself, round
+-- The achene script (achene/pappus.lua) against pappus itself, round
 -- trip: achene's simulator runs the script, what it sends goes through
 -- pappus in the norns mock (test/achene_bridge.lua), and what pappus sends
 -- back is handed to the script. Needs an achene checkout; from it:
 --
---   lua tools/sim/run.lua PAPPUS/lib/achene/pappus.lua \
+--   lua tools/sim/run.lua PAPPUS/achene/pappus.lua \
 --       firmware/third_party/iii/lua/lib.lua PAPPUS/test/achene_sim.lua [-v]
 --
 -- (test/achene_sim.sh does that.) Each step replays the whole session into a
@@ -93,9 +93,11 @@ enc(1, 1)
 rt()
 check("E1: SWARM 1 BUFFER", has("SWARM 1 BUFFER") and has("BUFFR"), screen())
 
--- K5: LOCK 1 lights amber
+-- K5: LOCK 1 lights amber, and a popup says so
 key(5)
 rt()
+check("K5 pops up LOCK 1 ON", has("LOCK 1") and has("ON"), screen())
+snap("achene_lock")
 check("K5 lights LOCK 1 amber", leds[5][1] > 200 and leds[5][3] == 0,
   table.concat(leds[5], ","))
 key(5)
@@ -121,6 +123,38 @@ check("and the popup goes", not has("SOS"), screen())
 rt("SET p_wet 0.5")
 local wet = cell_text(96, 44)
 check("a norns-side change reaches the screen", wet == "0.50", tostring(wet))
+
+-- acceleration: fast turns go further, slow ones and fine ones don't.
+-- WET (E12, a level) on the RESONATOR page.
+enc_steady = false
+tick(20)
+midi()
+for _ = 1, 3 do enc(12, 1) tick(10) end
+m = midi()
+check("accel: slow turns, a step a detent", m == "BF 12 65 | BF 12 65 | BF 12 65", m)
+for _ = 1, 6 do enc(12, 1) tick(1) end
+m = midi()
+check("accel: fast turns send more than a detent", m:find("BF 12 6[6-9]") or m:find("BF 12 7%d"), m)
+tick(20)
+push(12, 1)
+for _ = 1, 6 do enc(12, 1) tick(1) end
+push(12, 0)
+m = midi()
+check("accel: not while turning fine (pushed)", m == "BF 32 127" .. string.rep(" | BF 12 65", 6) .. " | BF 32 0", m)
+tick(20)
+key(16, 1)
+for _ = 1, 6 do enc(12, 1) tick(1) end
+key(16, 0)
+m = midi()
+check("accel: not with SHIFT", not (m:find("BF 12 6[6-9]") or m:find("BF 12 7%d")), m)
+tick(20)
+for _ = 1, 6 do enc(10, 1) tick(1) end   -- E10: MODEL, a choice
+m = midi()
+check("accel: never on a choice", m == string.rep("BF 10 65", 6, " | "), m)
+for _ = 1, 6 do enc(1, 1) tick(1) end
+m = midi()
+check("accel: never on E1 (pages)", m == string.rep("BF 1 65", 6, " | "), m)
+enc_steady = true
 
 -- other SysEx and USB's 3-byte pieces of ours are ignored
 event_sysex("\xF0\x7D\x01\x02\xF7", "usb")

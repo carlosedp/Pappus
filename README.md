@@ -81,7 +81,7 @@ script, it plays pappus hands on, the way the S-4's panel does: eight
 parameters a page on its eight lower encoders, their names and values on its
 screen as the norns shows them.
 
-1. Copy `lib/achene/pappus.lua` to achene (greenhouse: drag it onto the
+1. Copy `achene/pappus.lua` to achene (greenhouse: drag it onto the
    console) and run it. It says "waiting for the norns".
 2. Connect achene to the norns by USB. In PARAMS > ACHENE, set **achene
    control** on, **achene device** to achene's port (SYSTEM > DEVICES >
@@ -91,7 +91,7 @@ screen as the norns shows them.
 |---|---|
 | E1 | page: SWARM 1 GRAIN, SWARM 1 BUFFER, (SWARM 2 ×2 on FULL), RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD |
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
-| E5–E12 | the page's eight parameters; hold an encoder down while turning it for fine steps |
+| E5–E12 | the page's eight parameters; hold an encoder down while turning it for fine steps. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | jump to SWARM, RESONATOR, DELAY / COLOUR, SPACE / SIGNAL / MOD; again: the next page of the group |
 | K5, K6 | LOCK swarm 1, swarm 2 |
 | K7, K8 | resonator FREEZE, delay HOLD |
@@ -100,6 +100,9 @@ screen as the norns shows them.
 | K13 | REVERSE every grain while held |
 | K14 | FREEZE while held: both buffers locked and the delay held |
 | K16 | SHIFT: turns are fine; SHIFT + push puts a parameter back to its default |
+
+Each key that switches something says what it did in a popup on achene's
+screen (LOCK 1 ON, FREEZE ALL OFF, DICE 30%, ...).
 
 The pages live in pappus (`lib/achene.lua`), not on achene: achene sends its
 knobs and keys as CCs, pappus sends back what to draw as SysEx. The protocol
