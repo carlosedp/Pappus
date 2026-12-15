@@ -5580,27 +5580,12 @@ function draw_waveform()
   -- the badge covers the first SWB_W columns, so the trace starts after it
   local ilo = math.max(wlo * WAVE_N, SWB_W + 1)
   local ihi = whi * WAVE_N
-  if lock_on then
-    -- K3's own lock, not SOS pinned at max (that is `locked` below) - this
-    -- is the one case where the buffer is frozen for a reason K3 actually
-    -- releases, so it is the only case that gets to say so.
-    -- norns' screen has no text_center - centering by hand with
-    -- text_extents. A missing function here throws on every redraw while
-    -- locked, which kills the redraw callback for good: the screen freezes
-    -- on "LOCKED" and never comes back even after K3 unlocks it.
-    local midx = SWB_W + 2 + ((WAVE_N - SWB_W - 2) / 2)
-    local l1 = "LOCKED"
-    screen.level(15)
-    screen.move(midx - (screen.text_extents(l1) / 2), cy - 2)
-    screen.text(l1)
-    local l2 = "HOLD K3 TO UNLOCK"
-    screen.level(4)
-    screen.move(midx - (screen.text_extents(l2) / 2), cy + 7)
-    screen.text(l2)
-  else
-    -- SOS pinned at max freezes the buffer too, independently of K3 - a
-    -- performance move, not the toggle - so the trace still draws, just at
-    -- the same raised brightness `locked` already drove below.
+  -- The trace draws locked or not. K3's LOCK used to REPLACE it with
+  -- "LOCKED / HOLD K3 TO UNLOCK", which hid the one thing a lock is for: a
+  -- loaded sample (locked by sample_load) showed as an empty band. The lock
+  -- is now a tag in the band's corner (below); a frozen buffer, by K3 or by
+  -- SOS pinned at max, draws at the raised brightness `locked` drives.
+  do
     local inlev, outlev = (locked and 9 or 6), (locked and 3 or 2)
     local lev = nil
     -- ONE COLUMN PER SLOT, OR ONE PER TWO.
@@ -5741,11 +5726,28 @@ function draw_waveform()
   -- source on but SOS at zero and the buffer unlocked, what you hear is the
   -- dry input passing through: the grains are faded all the way out. Both
   -- hints are dim, one line, and gone the moment the state is left.
+  -- K3's lock, said in the bottom corner on a black plate so it reads over
+  -- the trace. Only the toggle: SOS pinned at max is not something K3
+  -- releases, so it doesn't get told to.
+  if lock_on then
+    local t = "LOCKED K3"
+    local tw = screen.text_extents(t)
+    screen.level(0)
+    screen.rect(126 - tw - 2, WAVE_TOP + WAVE_H - 8, tw + 3, 8)
+    screen.fill()
+    screen.level(15)
+    screen.move(126, WAVE_TOP + WAVE_H - 2)
+    screen.text_right(t)
+  end
+
+  -- (Not while locked: a locked buffer plays whatever it holds - a loaded
+  -- sample, with the source off - so neither hint is true then.)
   local hint
-  if si == 1 then
+  if lock_on then
+    hint = nil
+  elseif si == 1 then
     hint = (sel[page] == 0) and "E2 = SOURCE" or "E1 TO WAVE, E2 = SRC"
-  elseif params:get(swid(w, "sos")) <= 0
-      and params:get(swid(w, "lock")) ~= 2 then
+  elseif params:get(swid(w, "sos")) <= 0 then
     hint = "RAISE SOS FOR GRAINS"
   end
   if hint then
