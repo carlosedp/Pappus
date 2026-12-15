@@ -127,7 +127,7 @@ A.dice_fn = nil     -- dice(ids, amount) -> undo list; nil: no dice
 local S = {
   on = false, port = 0, ch = 16, dev = nil,
   pages = {}, page = 1, globals = GLOBALS_FULL,
-  sent = {}, sent_keys = "", sent_status = "", dirty = true,
+  sent = {}, raw = {}, n = 0, keys_dirty = false, sent_keys = "", sent_status = "", dirty = true,
   held = {}, pushed = {}, undo = nil, punch = {},
 }
 A.state = S   -- for tests
@@ -205,12 +205,19 @@ local function send_page()
     local sl = pg.slots[i]
     push_str(t, sl and sl[2] or "")
     S.sent[i] = body_value(t, sl and sl[1])
+    S.raw[i] = sl and exists(sl[1]) and params:get(sl[1]) or nil
   end
   sysex(CMD.PAGE, t)
 end
 
 local function send_value(i)
   local sl = S.pages[S.page].slots[i]
+  -- the raw value first: formatting all eight 25 times a second was most of
+  -- an idle tick (0.5 ms on a Pi 3)
+  if not (sl and exists(sl[1])) then return end
+  local v = params:get(sl[1])
+  if v == S.raw[i] then return end
+  S.raw[i] = v
   local t = { i }
   local key = body_value(t, sl and sl[1])
   if key ~= S.sent[i] then
@@ -284,7 +291,12 @@ function A.tick()
     return
   end
   for i = 1, 8 do send_value(i) end
-  send_keys(false)
+  -- the keys follow a press here at once, a change on the norns within 0.2 s
+  S.n = S.n + 1
+  if S.keys_dirty or S.n % 5 == 0 then
+    S.keys_dirty = false
+    send_keys(false)
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -359,6 +371,7 @@ end
 
 local function key(n, z)
   S.held[n] = (z == 1) or nil
+  S.keys_dirty = true
   if n == 13 then
     punch("reverse", z, { { "m_reverse", 1 }, { "n_reverse", 1 } })
   elseif n == 14 then
