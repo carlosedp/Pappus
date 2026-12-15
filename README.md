@@ -1,6 +1,6 @@
 # pappus
 
-*scatter to the wind*
+_scatter to the wind_
 
 Two euclidean granular swarmers + resonant filterbank + multitap delay +
 colour + scene morphing, with modular routing and modulation.
@@ -111,16 +111,16 @@ The engine is a chain of small nodes, one per module, not one big SynthDef
 (`lib/pappus_graph.scd`). A node whose output cannot be heard is **paused**,
 and a paused node costs no CPU:
 
-| node | paused while |
-|---|---|
-| GRAINSWARM voices | SOS and LOCK are both at 0, or no voice is gated |
-| RESONATOR MODAL / STRING | WET is 0, or the other model is selected |
-| RESONATOR grain layer | GRAIN or WET is 0 |
-| DELAY taps / diffusion | WET is 0 / DIFFUSE is 0 |
-| LOSS, NOISE, REVERB | their amount is 0 |
-| COLOUR's DRIVE / CRUSH | that knob is 0 |
-| GRAINSWARM TILT | TILT is 0 |
-| RESONATOR input filters and limiter | WET is 0 |
+| node                                | paused while                                     |
+| ----------------------------------- | ------------------------------------------------ |
+| GRAINSWARM voices                   | SOS and LOCK are both at 0, or no voice is gated |
+| RESONATOR MODAL / STRING            | WET is 0, or the other model is selected         |
+| RESONATOR grain layer               | GRAIN or WET is 0                                |
+| DELAY taps / diffusion              | WET is 0 / DIFFUSE is 0                          |
+| LOSS, NOISE, REVERB                 | their amount is 0                                |
+| COLOUR's DRIVE / CRUSH              | that knob is 0                                   |
+| GRAINSWARM TILT                     | TILT is 0                                        |
+| RESONATOR input filters and limiter | WET is 0                                         |
 
 The capture buffers and the delay line keep recording while paused, so what
 comes back is current. Pausing happens only when the module is already
@@ -131,15 +131,15 @@ and LITE.
 
 ### what LITE gives up
 
-| | FULL | LITE |
-|---|---|---|
-| granulators | 2 | **1** — GRAINSWARM 2's two pages are gone, and its box on SIGNAL with them |
-| RESONATOR MODAL | 48 resonators, six partials a voice | **24**, the first three of each voice |
-| RESONATOR STRING | two combs a voice | **one** — STRUCTURE's dispersion is MODAL-only |
-| LOSS | a real short-time Fourier transform | **two cascaded lowpasses** — the bandwidth half of it, not the holes |
-| REVERB diffusion | four allpasses a side | **two** |
-| capture buffers | 4 × 60 s | **2 × 60 s** — 23 MB back |
-| screen / grid / mod fps, screen detail | 25 / 25 / 60 / FULL | **15 / 15 / 30 / LITE** by default |
+|                                        | FULL                                | LITE                                                                       |
+| -------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| granulators                            | 2                                   | **1** — GRAINSWARM 2's two pages are gone, and its box on SIGNAL with them |
+| RESONATOR MODAL                        | 48 resonators, six partials a voice | **24**, the first three of each voice                                      |
+| RESONATOR STRING                       | two combs a voice                   | **one** — STRUCTURE's dispersion is MODAL-only                             |
+| LOSS                                   | a real short-time Fourier transform | **two cascaded lowpasses** — the bandwidth half of it, not the holes       |
+| REVERB diffusion                       | four allpasses a side               | **two**                                                                    |
+| capture buffers                        | 4 × 60 s                            | **2 × 60 s** — 23 MB back                                                  |
+| screen / grid / mod fps, screen detail | 25 / 25 / 60 / FULL                 | **15 / 15 / 30 / LITE** by default                                         |
 
 That is 1706 UGens against 2780, and the ones that went are the expensive
 ones — thirty-two GrainBufs, twenty-four modulated resonators, the transform
@@ -173,7 +173,7 @@ not always.
   frame. The display already skips a refresh entirely when nothing on the grid
   moved; this caps how often it may send one when things are moving.
 - **screen detail** — FULL (default) or LITE. A different economy from screen
-  fps: fps is how *often* a page is drawn, this is how much of it there is to
+  fps: fps is how _often_ a page is drawn, this is how much of it there is to
   draw, and dropping to 15 while keeping full detail leaves every frame as
   expensive as it was. LITE takes the antialiasing off COLOUR's sheet and
   PAPPUS's filaments, samples the sheet at twenty points across instead of
@@ -235,7 +235,7 @@ every engine command to all of them (a node ignores controls it does not
 have), and pauses and resumes nodes as settings change.
 
 Each def still has to fit scsynth's fixed pool of **64 audio interconnect
-buffers**: a def that needs more is *rejected at load*, and on norns that is
+buffers**: a def that needs more is _rejected at load_, and on norns that is
 silent — no error in Lua, and no audio. Small defs leave plenty of room, but
 check against a real scsynth before shipping an engine change:
 
