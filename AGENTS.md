@@ -208,15 +208,20 @@ reporting.
   Still unknown: how long sample loading freezes sclang on a Pi 3, and how
   long K1 must be held before dice counts. Settled: `avgCPU` is live on
   norns, and the governor works.
-- **Crackles:** not fps or REVERSE. A governed Pi 3 at about 73% has 0-2
-  xruns per 30 s regardless. Try a default budget of 70 and measure.
-- **Governor ratchet:** one-reading spikes over budget (e.g. on a parameter
-  change) add a step, and at about 72% there's no room to restore it, so the
-  level creeps up to 8. Consider requiring two over-budget ticks, or a
-  lower budget.
+- **Crackles:** not fps or REVERSE. A governed Pi 3 at full load has a few
+  xruns a minute (3-5 at budget 80). Budget 70 halves them but goes to voice
+  stealing for about 1 point of CPU, so the default stays 80.
+- **Ladder gap:** on the full patch, steps 5-8 (overlap caps, voice
+  stealing) save almost nothing on a Pi 3; the remaining load is in modules
+  the ladder doesn't touch. A cheaper step for the reverb/SHINE or the
+  resonator's tier A could give the governor real room.
+- **Governor over-budget rule:** mean of the last 3 readings, or one reading
+  of 95+ (`prGovOver`). It replaced acting on a single reading, which
+  ratcheted levels up on knob-change spikes. Measured in `HARDWARE-RESULTS.md`.
 - **Sample loading stalls sclang 12.5 s** for a 60 s 44.1 kHz file on a Pi 3
   (2.5 s for 10 s); matron is unaffected. Move the resampling off sclang.
-- **Testing over SSH:** keep one SSH session open while you work; the last
+- **Testing over SSH:** `test/norns_bench.py HOST [phases]` drives pappus on
+  the device and measures it. Keep one SSH session open while you work; the last
   logout deletes JACK's shared memory on this norns (details in
   `HARDWARE-RESULTS.md`). The matron REPL is ws 5555 (newline), sclang is
   5556 (code ends with ESC, `\x1b`); output comes back on the socket.

@@ -18,7 +18,7 @@ Engine_Pappus : CroneEngine {
 	// off; the ladder level in force; each step's measured saving, and the
 	// load it was measured at
 	var <budget = 80, <level = 0, gsave, gat, gpend, gbefore, glast = 0,
-		gcalm = 0, gtask, <gcpu = 0;
+		gcalm = 0, ghist, gtask, <gcpu = 0;
 	// LITE. True on a machine that cannot carry the whole graph - see
 	// prLiteMode for how that is decided. Read at alloc: LITE builds the
 	// graph without GRAINSWARM 2 and the second tier of each resonator
@@ -535,15 +535,17 @@ Engine_Pappus : CroneEngine {
 	prGovTick {
 		var cpu = context.server.avgCPU ? 0, now = Main.elapsedTime;
 		var maxl = graph[\ladder].size;
+		var over;
 		gcpu = cpu;
 		if(budget <= 0 or: { budget >= 100 }) { ^this };
+		over = this.prGovOver(cpu);
 		if(now - glast < 1.2) { ^this };    // let the last change settle
 		if(gpend.notNil) {
 			gsave[gpend] = (gbefore - cpu).max(1);
 			gat[gpend] = cpu.max(1);
 			gpend = nil;
 		};
-		if(cpu > budget and: { level < maxl }) {
+		if(over and: { level < maxl }) {
 			var l = level;
 			gbefore = cpu;
 			// apply the next step that would actually take something away
@@ -571,6 +573,26 @@ Engine_Pappus : CroneEngine {
 				};
 			};
 		};
+	}
+
+	// Is the load over budget for real? A single reading over it is not
+	// enough: changing a parameter starts and stops nodes, and avgCPU
+	// jumps for one status update. Acting on that put a step in that the
+	// patch didn't need, and at a steady load just under budget there was
+	// never room to give it back - on a Pi 3, a steady patch nudged every
+	// 5 s crept from level 4 to 8 in a minute. Requiring it to STAY over
+	// budget was no good either: in a real overload avgCPU swings (74, 92,
+	// 98, 74 on the Pi 3) and every dip restarted the wait, so the climb
+	// out of an overload took twice as long, with twice the xruns.
+	//
+	// So: the mean of the last three readings (1.5 s of ticks), which a
+	// lone spike can't carry over budget and a swinging overload can't
+	// pull under - or any one reading of 95 or more, where audio is about
+	// to break, at once. Called every tick, the settle time included, so
+	// the history is current when a decision is due.
+	prGovOver { arg cpu;
+		ghist = ((ghist ? []) ++ [cpu]).keep(-3);
+		^(cpu >= 95) or: { ghist.size >= 3 and: { ghist.mean > budget } }
 	}
 
 	// What giving step i back would cost NOW. The saving was measured once,

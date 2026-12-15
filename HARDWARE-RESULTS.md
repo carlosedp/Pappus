@@ -158,6 +158,43 @@ leaves crone and matron unable to connect to JACK. While working over SSH,
 keep one session open for the duration (or `loginctl enable-linger we`,
 with the owner's agreement).
 
+## Second remote run (2026-12-15)
+
+**Governor ratchet, fixed.** A steady patch, nudged every 5 s, crept from
+level 4 to 8 in a minute: single avgCPU readings over budget after a
+parameter change each added a step, and at about 72% there's no room to
+give one back. Requiring the load to stay over budget for 1.5 s stopped the
+creep but slowed the climb out of a real overload, because avgCPU swings
+(74, 92, 98, 74) and every dip restarted the wait. The governor now acts on
+the mean of the last three readings, or at once on any reading of 95+:
+
+| over-budget rule | ratchet (60 s of nudges) | climb from budget OFF |
+| --- | --- | --- |
+| one reading (before) | level 4 to 8 | level 4 in ~6 s, 31 xruns |
+| over for 1.5 s | stays at 4 | level 3 in ~15 s, 68 xruns |
+| mean of 3 (kept) | stays at 4 | level 4 in ~5 s, 15 xruns |
+
+(The ratchet test nudges REVERSE and reverb time. Toggling screen fps is not
+cost-neutral: fps 25 really does raise scsynth's avgCPU on a Pi 3, because
+matron competes for the cores.)
+
+**Budget 70 isn't a better default.** Patch d, about 64 s each, alternated:
+
+| budget | avgCPU | level | xruns |
+| --- | --- | --- | --- |
+| 80 | 72.9 | 4 | 5 |
+| 70 | 71.4 | 8 | 1 |
+| 80 | 72.7 | 5 | 3 |
+| 70 | 71.7 | 8 | 1 |
+
+At 70 the governor goes to voice stealing, so the top grid rows go quiet,
+for about 1 point of CPU: steps 5-8 save almost nothing on this patch,
+whose remaining load is in modules the ladder doesn't touch. The default
+stays at 80. A governed Pi 3 at full load has a few xruns a minute.
+
+`test/norns_bench.py` is the harness for all of these (phases: table,
+restore, ratchet, crackle, budget70, sample).
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this
@@ -169,3 +206,4 @@ session (desktop-tested, to be confirmed on the device):
   measured (never up), so steps come back sooner after a big moment.
   Confirmed on the device (above).
 - The governor no longer flaps on cut steps (above).
+- The governor no longer ratchets up on one-reading spikes (above).

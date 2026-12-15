@@ -162,6 +162,16 @@ s.waitForBoot {
 	e.slotAt(\gsave).put(5, nil);
 	~say.("GOVSAVE", "unmeasured", e.prGovSaving(5, 59).round(0.01));
 
+	// OVER BUDGET MEANS THE RECENT MEAN IS OVER IT. Budget 80 (set above),
+	// mean of three readings: a lone spike (89 among 72s) is not over, a
+	// swinging overload (74, 92) is, a dip pulls a borderline mean back
+	// under, and 95 or more is over at once. No governor tick can run in
+	// between: this block doesn't yield.
+	e.slotPut(\ghist, nil);
+	~say.("GOVOVER", [72, 72, 89, 74, 92, 70, 96].collect({ arg c;
+		e.prGovOver(c).if(1, 0) }).join(""));
+	e.slotPut(\ghist, nil);
+
 	// SAMPLE LOADING: a stereo file from audio/ lands in both halves of
 	// GRAINSWARM 1's capture, and the rest of the buffer is cleared.
 	e.cmd(\sampleload, 1, "%(audio)s/rain.wav"); 4.wait;
@@ -301,6 +311,12 @@ def main():
             (not lite and cu.group(3) != "true"):
         fails.append("a cut step in force no longer counts as useful: %s"
                      % (cu.group(0) if cu else "no CUTUSEFUL line"))
+
+    go = re.search(r"^GOVOVER (\d+)$", res, re.M)
+    if not go or go.group(1) != "0000101":
+        fails.append("over-budget rule: %s, wanted 0000101 (a lone spike "
+                     "no, a swinging overload yes, 95 at once)"
+                     % (go.group(1) if go else "no GOVOVER line"))
 
     gs = dict(re.findall(r"^GOVSAVE (\S+) ([0-9.]+)$", res, re.M))
     want_gs = {"at": 18.0, "lighter": 14.16, "heavier": 18.0, "noload": 18.0,
