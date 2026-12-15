@@ -300,6 +300,9 @@ end
 
 -- 25 times a second: what changed since the last look goes out
 function A.tick()
+  -- an unplug is only visible once norns has updated its ports, after the
+  -- remove callback returns: look again on the next tick
+  if S.rescan then S.rescan = false; A.connect() end
   if not (S.on and S.dev) then return end
   if S.dirty then
     S.dirty = false
@@ -479,11 +482,40 @@ end
 -- events: if it is also the notes port (mi_dev), the script's own handler
 -- offers each message here first (see midi_connect); otherwise achene gets
 -- the port to itself.
+-- AUTO: the port achene is plugged into. norns names a port after the USB
+-- device it holds (achene calls itself "achene"), and a port keeps that name
+-- after the device is unplugged, so a port only counts while it's connected.
+-- nil when no achene is plugged in, or when all 16 ports were taken before it.
+local function find_port()
+  if not (midi and midi.vports) then return nil end
+  for i = 1, 16 do
+    local v = midi.vports[i]
+    if v and v.connected and type(v.name) == "string" and
+       v.name:lower():find("achene", 1, true) then
+      return i
+    end
+  end
+  return nil
+end
+A.find_port = find_port
+
 function A.connect()
   if not A.ready then return end
   local was = S.port
-  S.on = params:get("achene") == 2
+  local mode = params:get("achene")
   S.port = params:get("achene_dev")
+  if mode == 3 then
+    -- AUTO: on while an achene is plugged in, on whatever port it got. The
+    -- device param follows it (silently: it is shown, not chosen, here).
+    local found = find_port()
+    S.on = found ~= nil
+    if found and found ~= S.port then
+      S.port = found
+      params:set("achene_dev", found, true)
+    end
+  else
+    S.on = mode == 2
+  end
   S.ch = params:get("achene_ch")
   S.dev = midi.connect(S.port)
   local notes = params:get("mi_dev")
@@ -509,12 +541,12 @@ end
 local function load_settings()
   local path = settings_path()
   local f = path and io.open(path, "r")
-  if not f then return 1, 2, 16 end
+  if not f then return 3, 2, 16 end
   local on, dev, ch = (f:read("l") or ""):match("^(%d+) (%d+) (%d+)")
   f:close()
   on, dev, ch = tonumber(on), tonumber(dev), tonumber(ch)
-  if not (on and dev and ch) then return 1, 2, 16 end
-  return util.clamp(on, 1, 2), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16)
+  if not (on and dev and ch) then return 3, 2, 16 end
+  return util.clamp(on, 1, 3), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16)
 end
 
 local function save_settings()
@@ -531,7 +563,7 @@ function A.add_params()
   local on, dev, ch = load_settings()
   S.saved = string.format("%d %d %d\n", on, dev, ch)
   params:add_separator("achene_sep", "ACHENE")
-  params:add_option("achene", "achene control", { "off", "on" }, on)
+  params:add_option("achene", "achene control", { "off", "on", "auto" }, on)
   params:add_number("achene_dev", "achene device", 1, 16, dev)
   params:add_number("achene_ch", "achene channel", 1, 16, ch)
   for _, id in ipairs({ "achene", "achene_dev", "achene_ch" }) do
@@ -548,6 +580,20 @@ function A.setup(opts)
   A.dice_fn = opts.dice
   build_pages()
   A.ready = true
+  -- plugging and unplugging: norns calls midi.add after it has given the new
+  -- device a port, and midi.remove before it takes the port away. It resets
+  -- both to no-ops when the script goes; pappus sets neither itself.
+  if midi then
+    S.prev_add, S.prev_remove = midi.add, midi.remove
+    midi.add = function(d)
+      if S.prev_add then S.prev_add(d) end
+      A.connect()
+    end
+    midi.remove = function(d)
+      if S.prev_remove then S.prev_remove(d) end
+      S.rescan = true
+    end
+  end
   A.connect()
   if metro and metro.init then
     S.metro = metro.init(function() A.tick() end, 1 / 25)
@@ -565,6 +611,10 @@ function A.cleanup()
   end
   S.punch = {}
   if S.dev and S.port ~= params:get("mi_dev") then S.dev.event = nil end
+  if midi and S.prev_add ~= nil then
+    midi.add, midi.remove = S.prev_add, S.prev_remove
+    S.prev_add, S.prev_remove = nil, nil
+  end
   A.ready = false
 end
 

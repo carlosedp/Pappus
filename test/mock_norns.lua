@@ -432,14 +432,22 @@ function M.install(engine_sc_path)
   local function port(n)
     n = n or 1
     if not devs[n] then
-      local d = { name = "mock " .. n, port = n, event = nil, sent = {} }
+      local d = { name = "mock " .. n, port = n, event = nil, sent = {},
+                  connected = false }
       d.send = function(self, data) self.sent[#self.sent + 1] = data end
       devs[n] = d
     end
     return devs[n]
   end
+  -- midi.vports[n] is the same table as midi.connect(n), as on norns. A test
+  -- plugs a device in by naming the port, setting connected and calling
+  -- midi.add(dev) if the script set it (norns does that after the port is
+  -- assigned); unplugging is midi.remove(dev), then connected = false.
   _G.midi = {
     connect = function(n) return port(n) end,
+    vports = setmetatable({}, { __index = function(_, n)
+      if type(n) == "number" and n >= 1 and n <= 16 then return port(n) end
+    end }),
     to_msg = function(d)
       local t = d[1] & 0xf0
       local msg = { ch = (d[1] & 0x0f) + 1 }

@@ -50,19 +50,28 @@ and this script on achene.
 2. **Connect achene to the norns** with a USB cable. The norns powers
    achene. achene's screen says **waiting for the norns** until pappus
    answers.
-3. **On the norns,** start pappus and open **PARAMS > EDIT > ACHENE**:
-
-   | setting        | set it to                                                                     |
-   | -------------- | ----------------------------------------------------------------------------- |
-   | achene control | **on** (it starts off)                                                        |
-   | achene device  | achene's slot in **SYSTEM > DEVICES > MIDI** (the default, 2, may be taken)   |
-   | achene channel | **16**, unless you changed `cfg.ch` in the script                             |
+3. **On the norns,** start pappus. That's all: **achene control** starts on
+   **auto**, so pappus finds achene on whichever MIDI slot the norns gave it,
+   and lets go of it when you unplug it. Plug it in before or after starting
+   pappus, either works.
 
 achene asks for the page every two seconds until pappus answers, so the order
 you start things in doesn't matter. Once pappus answers, achene shows the
-first page. pappus remembers these three settings from then on (they aren't
-part of a pset, since they're about your setup, not a sound), so next time
-it answers on its own.
+first page.
+
+The settings are in **PARAMS > EDIT > ACHENE**:
+
+| setting        | what                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------- |
+| achene control | **auto** (the default): on while an achene is plugged in. **on**: always, on **achene device**. **off** |
+| achene device  | the MIDI slot (**SYSTEM > DEVICES > MIDI**). On auto it follows achene by itself        |
+| achene channel | **16**, unless you changed `cfg.ch` in the script                                     |
+
+auto recognises achene by the name the norns shows for it in SYSTEM > DEVICES
+> MIDI, which has "achene" in it. Use **on** and set **achene device** by
+hand if it doesn't find it: for example when all 16 slots were taken before
+achene was plugged in. pappus remembers these three settings (they aren't
+part of a pset, since they're about your setup, not a sound).
 
 The norns also lists the script as **pappus/achene/pappus** in its script
 menu. That copy is for achene: picked on the norns, it only gives a script
@@ -349,8 +358,9 @@ while it runs (for example `cfg.accel = false`):
 ## Troubleshooting
 
 **achene stays on "waiting for the norns".**
-Check that pappus is running and that **achene control** is on. Check that
-**achene device** is the slot achene is in under SYSTEM > DEVICES > MIDI.
+Check that pappus is running and that **achene control** is auto or on.
+On auto, check that SYSTEM > DEVICES > MIDI lists achene in one of its slots.
+On on, check that **achene device** is that slot.
 Check that **achene channel** matches `cfg.ch`.
 
 **The screen shows a page, but turning does nothing.**

@@ -123,6 +123,9 @@ position to control rate: that smears dense 1× clouds (measured).
    Protocol at the top of `lib/achene.lua`. It can share the notes port
    (`midi_connect` offers each message to `achene.handle` first). Its
    metros are created last in `init`: tests index `mock.metros[1..2]`.
+   "achene control" defaults to auto: the connected vport whose name has
+   "achene" in it, rechecked from `midi.add`/`midi.remove` (wrapped in
+   `achene.setup`, restored in cleanup).
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),

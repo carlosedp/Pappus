@@ -2,7 +2,10 @@
 -- drive it: control changes in on its port, SysEx read back off the mock port.
 --
 -- Asserts:
---   * off by default: its port has no handler and nothing is sent
+--   * AUTO by default, and off while no achene is plugged in: its port has
+--     no handler and nothing is sent
+--   * AUTO turns on when a device called achene is plugged into any port,
+--     follows it there, and turns off when it's unplugged
 --   * every parameter on every page exists in the script
 --   * hello gets a PAGE, KEYS and STATUS; the SysEx is framed and 7-bit
 --   * a turn moves the parameter by its own steps and a VALUE follows
@@ -24,7 +27,7 @@ local mock = require("mock_norns")
 mock.install("lib/Engine_Pappus.sc")
 local SETTINGS = norns.state.data .. "achene.txt"
 os.execute("mkdir -p " .. norns.state.data)   -- norns makes it
-os.remove(SETTINGS)   -- a fresh norns: achene off
+os.remove(SETTINGS)   -- a fresh norns: achene on AUTO
 dofile("pappus.lua")
 init()
 
@@ -94,7 +97,8 @@ local function value_msg(m)
 end
 
 -- ------------------------------------------------------------ off by default
-check(params:get("achene") == 1, "achene is on by default")
+check(params:get("achene") == 3, "achene is not on AUTO by default")
+check(not S.on, "AUTO turned achene on with no achene plugged in")
 check(dev.event == nil, "achene took its port while off")
 A.tick()
 check(#dev.sent == 0, "achene sent while off")
@@ -109,7 +113,37 @@ for _, pg in ipairs(S.pages) do
   end
 end
 
+-- -------------------------------------------------------------------- AUTO
+-- norns gives a new device the first free port and names the port after it
+do
+  local plug = mock.midi_port(7)
+  plug.name, plug.connected = "achene", true
+  check(midi.add ~= nil, "achene does not watch for devices being plugged in")
+  if midi.add then midi.add(plug) end
+  check(S.on and S.port == 7, "AUTO did not find achene on port 7")
+  check(params:get("achene_dev") == 7, "the device param does not show port 7")
+  check(plug.event ~= nil, "AUTO did not take achene's port")
+  A.tick()
+  check(#plug.sent > 0, "AUTO sent no page when achene was plugged in")
+  -- a second device that only shares part of a name is not mistaken for it
+  local other = mock.midi_port(8)
+  other.name, other.connected = "some keyboard", true
+  if midi.add then midi.add(other) end
+  check(S.port == 7, "plugging a keyboard moved achene off its port")
+  -- unplugged: norns calls midi.remove, then takes the port away
+  if midi.remove then midi.remove(plug) end
+  plug.connected = false
+  plug.sent = {}
+  A.tick()
+  check(not S.on, "AUTO stayed on after achene was unplugged")
+  check(plug.event == nil, "AUTO kept the port after achene was unplugged")
+  check(#plug.sent == 0, "AUTO sent to an unplugged achene")
+  plug.name, other.connected = "none", false
+  check(params:get("achene") == 3, "AUTO changed itself")
+end
+
 -- ------------------------------------------------------------------- hello
+params:set("achene_dev", 2)
 params:set("achene", 2)
 check(dev.event ~= nil, "achene did not take its port when switched on")
 cc(100, 127)

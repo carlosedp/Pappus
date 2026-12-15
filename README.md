@@ -83,10 +83,11 @@ screen as the norns shows them.
 
 1. Copy `achene/pappus.lua` to achene (greenhouse: drag it onto the
    console) and run it. It says "waiting for the norns".
-2. Connect achene to the norns by USB. In PARAMS > ACHENE, set **achene
-   control** on, **achene device** to achene's port (SYSTEM > DEVICES >
-   MIDI), and **achene channel** 16. pappus remembers these three from then
-   on.
+2. Connect achene to the norns by USB. pappus finds it on its own:
+   PARAMS > ACHENE > **achene control** starts on **auto**, which takes
+   whichever MIDI port achene is in while it's plugged in. **on** with
+   **achene device** sets the port by hand; **achene channel** is 16.
+   pappus remembers these three.
 
 The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 
