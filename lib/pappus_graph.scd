@@ -161,18 +161,24 @@ var capdef = { arg name, pfx;
 // by the governor's vmax) - its gain is already zero then, which is the
 // pausing rule - so a swarm costs the clock plus the rows that play.
 //
-// vk channels (vki.x below):
+// vk channels (vki.x below). EVERY CONTROL-RATE UGEN COSTS ABOUT 0.01
+// POINT OF A PI 3's avgCPU just by being there, 375 times a second (32
+// copies of a chain of 100 cost 71 points, measured): a row is mostly that
+// overhead, so whatever all rows can share is worked out once, here in the
+// clock, and sent precomputed - the rows only do what differs between
+// them.
 var vki = (dur: 0, ktrig: 1, prnd: 2, warpa: 3, warpb: 4, scank: 5, headk: 6,
-	guard: 7, envsel: 8, dupgain: 9, swiva: 10, swivb: 11, dsp: 12, namp: 13,
-	rup: 14, rdn: 15, swarm: 16, unison: 17, strumsp: 18, winlo: 19,
-	winspan: 20, wlen: 21, loopfrac: 22, frames: 23, gscale: 24, spray: 25,
-	vallow: 26);    // 26..33, one a row
-var vkn = 34;
+	guard: 7, envsel: 8, dupgain: 9, swa: 10, swb: 11, namp: 12, rup: 13,
+	rdn: 14, sw7: 15, dupon: 16, strumsp: 17, durs: 18, jit: 19, apk: 20,
+	bpk: 21, wl256: 22, wld: 23, wlen: 24, invf: 25, posmul: 26, posadd: 27,
+	gs2: 28, sprayl: 29, sprayq: 30,
+	vallow: 31);    // 31..38, one a row
+var vkn = 39;
 
 var clockdef = { arg name, pfx, sfx, bufdur;
 	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
 	SynthDef(name, {
-		var bufl = \bufl.kr(0);
+		var bufl = \bufl.ir(0);
 		var mrate = k.("rate", 8), msize = k.("size", 0.12),
 			mcontour = k.("contour", 8), mbuflen = k.("buflen", 8),
 			mwinstart = k.("winstart", 0), mwinend = k.("winend", 1),
@@ -196,12 +202,12 @@ var clockdef = { arg name, pfx, sfx, bufdur;
 		var gcap = Lag.kr(\gcap.kr(1000), 0.3);
 		var vmax = \vmax.kr(8);
 		var vcount = 0, vallow;
-		var wphase = In.ar(\bph.kr(0), 1);
+		var wphase = In.ar(\bph.ir(0), 1);
 		var frames, wlen, loopfrac, wpos, winlo, winhi, winspan, winspansec,
 			dur, gph, trig, ktrig, estep, scanstretch, delaypos, scanpos,
 			envsel, nvoices, swarm, dupgain, swiva, swivb, unison, strumsp,
 			prnd, warpa, warpb, gover, sxf, scank, headk, guard, dsp, namp,
-			rup, rdn, gscale;
+			rup, rdn, gscale, durs, sprayl;
 
 		frames = BufFrames.kr(bufl);
 		wlen = (Lag.kr(mbuflen, 0.1) * SampleRate.ir).clip(4800, frames);
@@ -296,61 +302,61 @@ var clockdef = { arg name, pfx, sfx, bufdur;
 		gscale = (1 / nvoices.sqrt) * (2 / gover).sqrt * 1.66
 			* (sxf * 0.5pi).sin * actk.value * Lag.kr(mplay < 1.5, 0.05);
 
-		Out.ar(\bvc.kr(0), [trig, estep, scanpos]);
-		Out.kr(\bvk.kr(0), [dur, ktrig, prnd, warpa, warpb, scank, headk,
-			guard, envsel, dupgain, swiva, swivb, dsp, namp, rup, rdn, swarm,
-			unison, strumsp, winlo, winspan, wlen, loopfrac, frames, gscale,
-			Lag.kr(mspray, lagt)] ++ vallow);
+		durs = dur * SampleRate.ir;
+		sprayl = Lag.kr(mspray, lagt);
+		Out.ar(\bvc.ir(0), [trig, estep, scanpos]);
+		Out.kr(\bvk.ir(0), [dur, ktrig, prnd, warpa, warpb, scank, headk,
+			guard, envsel, dupgain,
+			swiva - dsp, swivb + dsp, namp, rup, rdn, swarm * 0.7,
+			dupgain > 0.001, strumsp, durs,
+			(dur * 0.04).min(0.008) / bufdur,     // a grain's jitter, at most
+			winspan * wlen, winlo * wlen,         // window, in samples
+			wlen - 256, wlen - durs - 256, wlen, 1 / frames,
+			winspan * loopfrac, winlo * loopfrac, // window, as a buffer fraction
+			// the output gain with SWARM's unison boost and the duplicates'
+			// normalisation in it
+			gscale * (1 + (unison * swarm * 0.8)) / (1 + (2 * dupgain)).sqrt,
+			sprayl, sprayl * 0.25] ++ vallow);
 	})
 };
 
-// One voice (row i) of a swarm: its grains, from the clock's buses.
+// One voice (row i) of a swarm: its grains, from the clock's buses. Only
+// what differs between rows is computed here (see the vk channels above).
+// Buses and buffers are fixed for the engine's life, so they're .ir.
 var slotdef = { arg name, pfx, sfx, bufdur, i;
 	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
 	SynthDef(name, {
-		var bufl = \bufl.kr(0), bufr = \bufr.kr(0), gpat = \pat.kr(0);
+		var bufl = \bufl.ir(0), bufr = \bufr.ir(0), gpat = \pat.ir(0);
 		var mspraymode = k.("spraymode", 1), melen = k.("elen", 1),
 			mephase = k.("ephase", 0), mreverse = k.("reverse", 0);
 		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
 		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
 		var probs = ("probs" ++ sfx).asSymbol.kr(1 ! 8);
-		var vc = In.ar(\bvc.kr(0), 3), vk = In.kr(\bvk.kr(0), vkn);
+		var vc = In.ar(\bvc.ir(0), 3), vk = In.kr(\bvk.ir(0), vkn);
 		var trig = vc[0], estep = vc[1], scanpos = vc[2];
-		var dur = vk[vki.dur], ktrig = vk[vki.ktrig], prnd = vk[vki.prnd],
-			warpa = vk[vki.warpa], warpb = vk[vki.warpb], scank = vk[vki.scank],
-			headk = vk[vki.headk], guard = vk[vki.guard], envsel = vk[vki.envsel],
-			dupgain = vk[vki.dupgain], swiva = vk[vki.swiva], swivb = vk[vki.swivb],
-			dsp = vk[vki.dsp], namp = vk[vki.namp], rup = vk[vki.rup],
-			rdn = vk[vki.rdn], swarm = vk[vki.swarm], unison = vk[vki.unison],
-			strumsp = vk[vki.strumsp], winlo = vk[vki.winlo],
-			winspan = vk[vki.winspan], wlen = vk[vki.wlen],
-			loopfrac = vk[vki.loopfrac], frames = vk[vki.frames],
-			gscale = vk[vki.gscale], sprayl = vk[vki.spray],
-			vallow = vk[vki.vallow + i];
-		var durs = dur * SampleRate.ir;
-		var vtrig, dtrig, rnd, rnd2, off, pan, pos, base, g, coin, egate;
-		var main, mainl, mainr, da, db, dupa, v, vg, gjit, sg, rate, rev, sgn;
-		coin = ((prnd + frnd[i]).wrap(0, 1)) < probs[i];
+		var x = { arg key; vk[vki[key]] };
+		var dur = x.(\dur), ktrig = x.(\ktrig), durs = x.(\durs),
+			wlen = x.(\wlen), headk = x.(\headk), vallow = vk[vki[\vallow] + i];
+		var sm = mspraymode - 1;
+		var vtrig, dtrig, rnd, rnd2, off, pan, o, pos, g, coin, egate;
+		var main, da, db, dupa, vg, sg, rate, rs, rev;
+
+		// AUDIO-RATE WORK IS THE OTHER PART OF WHAT A ROW COSTS. So every
+		// control-rate factor is multiplied together at control rate first,
+		// and the audio is touched once: the trigger by one gain, the
+		// position by one multiply-add, the output by one gain each for the
+		// grains and their duplicates.
+		coin = ((x.(\prnd) + frnd[i]).wrap(0, 1)) < probs[i];
 		egate = Index.ar(gpat, (estep + (mephase * i)).floor % melen.max(1));
-		// AUDIO-RATE WORK IS WHAT A ROW COSTS (measured on a Pi 3: about 1.6
-		// points of avgCPU a row, played or not, for a handful of audio-rate
-		// operations). So every control-rate factor is multiplied together
-		// at control rate first, and the audio signal is touched once: the
-		// trigger by one gain, the position by one multiply-add, the output
-		// by one gain each for the grains and their duplicates.
 		vtrig = TDelay.ar(trig * egate * ((gates[i] > 0.001) * vallow * coin),
-			strumsp * i);
-		dtrig = vtrig * (dupgain > 0.001);
+			x.(\strumsp) * i);
+		dtrig = vtrig * x.(\dupon);
 		rnd = TRand.kr(-1, 1, ktrig);
 		rnd2 = TRand.kr(-1, 1, ktrig);
-		off = Select.kr(mspraymode - 1, [rnd, rnd, warpa, warpa]) * sprayl * 0.25;
-		pan = Select.kr(mspraymode - 1, [rnd2, 0, warpb, 0]) * sprayl;
-		gjit = TRand.kr(-1, 1, ktrig) * ((dur * 0.04).min(0.008) / bufdur);
-		// the window position; the seam guard's shift (sg) is added below,
-		// with the window's start, in one multiply-add
-		pos = (scanpos + (off + gjit)).wrap(0, 1);
-		base = pitches[i];
-		rate = 2 ** (base / 12);
+		off = Select.kr(sm, [rnd, rnd, x.(\warpa), x.(\warpa)]) * x.(\sprayq);
+		pan = Select.kr(sm, [rnd2, 0, x.(\warpb), 0]) * x.(\sprayl);
+		o = off + (TRand.kr(-1, 1, ktrig) * x.(\jit));
+		rate = pitches[i].midiratio;
 
 		// THE SEAM GUARD. While the buffer is recording, the record head
 		// is a seam: new audio on one side, the previous lap on the
@@ -365,14 +371,12 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		// the end of the loop into whatever lies beyond it in the 60 s
 		// buffer. When nothing would cross, nothing moves.
 		//
-		// Control rate: the position it corrects is at most one block
-		// stale, and the margin (256 samples) is four blocks.
 		// REVERSE: each grain's coin, drawn like the other per-grain
 		// values. A reversed grain covers the same stretch of buffer a
 		// forward one would - [pos, pos + span] - read from the top down,
 		// so turning REVERSE up turns the cloud around without moving it.
 		rev = TRand.kr(0, 1, ktrig) < mreverse;
-		sgn = 1 - (2 * rev);
+		rs = rate * (1 - (2 * rev));
 
 		// (For a reversed grain the guard's limits differ. Read top down,
 		// it moves away from the record head, so it only needs to start
@@ -381,45 +385,41 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		// must be read before it arrives: no further back than the loop
 		// less one grain's duration.)
 		sg = { var rhi, span, pk, d, dmin, dmax, pnew;
-			rhi = rate * rup;
+			rhi = rate * x.(\rup);
 			span = durs * rhi;
-			pk = (winlo + ((scank + off + gjit).wrap(0, 1) * winspan)) * wlen;
+			pk = ((x.(\scank) + o).wrap(0, 1) * x.(\apk)) + x.(\bpk);
 			d = (headk - pk).wrap(0, wlen);
-			dmin = Select.kr(rev, [(durs * (rhi - 1).max(0)) + 256, span + 256]);
+			dmin = Select.kr(rev, [(span - durs).max(0) + 256, span + 256]);
 			dmax = Select.kr(rev, [
-				wlen - (durs * (1 - (rate * rdn)).max(0)) - 256,
-				wlen - durs - 256
+				x.(\wl256) - (durs * (1 - (rate * x.(\rdn))).max(0)),
+				x.(\wld)
 			]).max(dmin);
 			pnew = (headk - d.clip(dmin, dmax)).wrap(0, wlen);
 			// guard off (frozen): only the loop-end clamp applies
-			pnew = (pk + ((pnew - pk) * guard))
-				.min((wlen - span - 256).max(0));
+			pnew = (((pnew - pk) * x.(\guard)) + pk)
+				.min((x.(\wl256) - span).max(0));
 			// a reversed grain starts at the top of its region
-			(pnew - pk + (rev * span)) / frames
+			((pnew - pk) + (rev * span)) * x.(\invf)
 		}.value;
-		pos = pos * (winspan * loopfrac) + ((winlo * loopfrac) + sg);
+		pos = ((scanpos + o).wrap(0, 1) * x.(\posmul)) + (x.(\posadd) + sg);
 		g = Lag.kr(gates[i] * vallow, 0.02);
 
-		mainl = GrainBuf.ar(1, vtrig, dur, bufl, rate * sgn, pos, 2, 0, envsel, 16);
-		mainr = GrainBuf.ar(1, vtrig, dur, bufr, rate * sgn, pos, 2, 0, envsel, 16);
-		main = Balance2.ar(mainl, mainr, pan);
+		main = Balance2.ar(
+			GrainBuf.ar(1, vtrig, dur, bufl, rs, pos, 2, 0, x.(\envsel), 16),
+			GrainBuf.ar(1, vtrig, dur, bufr, rs, pos, 2, 0, x.(\envsel), 16),
+			pan);
 
-		da = swiva - dsp + (LFNoise2.kr(0.07 + (i * 0.011)) * namp);
-		db = swivb + dsp + (LFNoise2.kr(0.09 + (i * 0.013)) * namp);
+		da = (LFNoise2.kr(0.07 + (i * 0.011)) * x.(\namp)) + x.(\swa);
+		db = (LFNoise2.kr(0.09 + (i * 0.013)) * x.(\namp)) + x.(\swb);
+		dupa = GrainBuf.ar(2, dtrig, dur, bufl, rs * da.midiratio, pos, 2,
+			(pan - x.(\sw7)).clip2(1), x.(\envsel), 8)
+			+ GrainBuf.ar(2, dtrig, dur, bufr, rs * db.midiratio, pos, 2,
+				(pan + x.(\sw7)).clip2(1), x.(\envsel), 8);
 
-		dupa = GrainBuf.ar(2, dtrig, dur, bufl,
-			(2 ** ((base + da) / 12)) * sgn, pos, 2,
-			(pan - (swarm * 0.7)).clip2(1), envsel, 8)
-			+ GrainBuf.ar(2, dtrig, dur, bufr,
-				(2 ** ((base + db) / 12)) * sgn, pos, 2,
-				(pan + (swarm * 0.7)).clip2(1), envsel, 8);
-
-		// the grains, plus the duplicates, normalised, at the row's gain:
-		// all of it one control-rate factor (vg), applied once
-		vg = g * gscale * actk.value * (1 + (unison * swarm * 0.8))
-			/ (1 + (2 * dupgain)).sqrt;
-		v = (dupa * (dupgain * vg)) + (main * vg);
-		Out.ar(\bout.kr(0), v);
+		// the grains, plus the duplicates, at the row's gain: one
+		// control-rate factor (vg), applied once
+		vg = g * x.(\gs2) * actk.value;
+		Out.ar(\bout.ir(0), (dupa * (x.(\dupgain) * vg)) + (main * vg));
 	})
 };
 
