@@ -329,10 +329,16 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 			vallow = vk[vki.vallow + i];
 		var durs = dur * SampleRate.ir;
 		var vtrig, dtrig, rnd, rnd2, off, pan, pos, base, g, coin, egate;
-		var main, mainl, mainr, da, db, dupa, v, gjit, sg, rate, rev, sgn;
+		var main, mainl, mainr, da, db, dupa, v, vg, gjit, sg, rate, rev, sgn;
 		coin = ((prnd + frnd[i]).wrap(0, 1)) < probs[i];
 		egate = Index.ar(gpat, (estep + (mephase * i)).floor % melen.max(1));
-		vtrig = TDelay.ar(trig * (gates[i] > 0.001) * vallow * coin * egate,
+		// AUDIO-RATE WORK IS WHAT A ROW COSTS (measured on a Pi 3: about 1.6
+		// points of avgCPU a row, played or not, for a handful of audio-rate
+		// operations). So every control-rate factor is multiplied together
+		// at control rate first, and the audio signal is touched once: the
+		// trigger by one gain, the position by one multiply-add, the output
+		// by one gain each for the grains and their duplicates.
+		vtrig = TDelay.ar(trig * egate * ((gates[i] > 0.001) * vallow * coin),
 			strumsp * i);
 		dtrig = vtrig * (dupgain > 0.001);
 		rnd = TRand.kr(-1, 1, ktrig);
@@ -340,8 +346,9 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		off = Select.kr(mspraymode - 1, [rnd, rnd, warpa, warpa]) * sprayl * 0.25;
 		pan = Select.kr(mspraymode - 1, [rnd2, 0, warpb, 0]) * sprayl;
 		gjit = TRand.kr(-1, 1, ktrig) * ((dur * 0.04).min(0.008) / bufdur);
-		pos = ((winlo + ((scanpos + off + gjit).wrap(0, 1) * winspan))
-			* loopfrac);
+		// the window position; the seam guard's shift (sg) is added below,
+		// with the window's start, in one multiply-add
+		pos = (scanpos + (off + gjit)).wrap(0, 1);
 		base = pitches[i];
 		rate = 2 ** (base / 12);
 
@@ -390,7 +397,7 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 			// a reversed grain starts at the top of its region
 			(pnew - pk + (rev * span)) / frames
 		}.value;
-		pos = pos + sg;
+		pos = pos * (winspan * loopfrac) + ((winlo * loopfrac) + sg);
 		g = Lag.kr(gates[i] * vallow, 0.02);
 
 		mainl = GrainBuf.ar(1, vtrig, dur, bufl, rate * sgn, pos, 2, 0, envsel, 16);
@@ -407,9 +414,12 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 				(2 ** ((base + db) / 12)) * sgn, pos, 2,
 				(pan + (swarm * 0.7)).clip2(1), envsel, 8);
 
-		v = (main + (dupa * dupgain)) / (1 + (2 * dupgain)).sqrt
-			* (1 + (unison * swarm * 0.8)) * g;
-		Out.ar(\bout.kr(0), v * gscale * actk.value);
+		// the grains, plus the duplicates, normalised, at the row's gain:
+		// all of it one control-rate factor (vg), applied once
+		vg = g * gscale * actk.value * (1 + (unison * swarm * 0.8))
+			/ (1 + (2 * dupgain)).sqrt;
+		v = (dupa * (dupgain * vg)) + (main * vg);
+		Out.ar(\bout.kr(0), v);
 	})
 };
 
