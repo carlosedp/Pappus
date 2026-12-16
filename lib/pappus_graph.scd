@@ -140,42 +140,68 @@ var capdef = { arg name, pfx;
 // GRAINSWARM, voice half: the eight-voice cloud. This is the expensive one,
 // and it is silent unless SOS (or LOCK) is up and a voice is gated - the
 // grains are crossfaded in by the same SOS curve that fades the dry out.
-var voicedef = { arg name, pfx, sfx, bufdur;
+// GRAINSWARM, GRAINS: a CLOCK node and eight VOICE nodes per swarm.
+//
+// One node used to hold all eight voices (rows) of a swarm, and a voice's
+// per-grain machinery - its random draws, the seam guard, four GrainBufs -
+// ran whether its row was gated or not. Measured on a Pi 3, that fixed
+// part was nearly all of a swarm's cost: 11.5 points of avgCPU with one
+// voice gated, 12 with all eight (HARDWARE-RESULTS.md). So the governor's
+// grain steps (overlap cap, voice stealing), which only stop GRAINS, saved
+// next to nothing.
+//
+// Now the clock (\pappus_voice1, key voice1: the name the engine and the
+// governor already knew) computes what all eight voices share - the grain
+// trigger, the euclid step, the scan position, the window, SWARM's shape,
+// the seam guard's inputs, the output gain - and writes it to two buses:
+// audio (vc: trigger, euclid step, scan position, sample-exact as before)
+// and control (vk, the channels below). Each row is its own node after it,
+// reading those buses in the same block, so it sees exactly what the one
+// node computed. A row's node is paused while its row is ungated (or stolen
+// by the governor's vmax) - its gain is already zero then, which is the
+// pausing rule - so a swarm costs the clock plus the rows that play.
+//
+// vk channels (vki.x below):
+var vki = (dur: 0, ktrig: 1, prnd: 2, warpa: 3, warpb: 4, scank: 5, headk: 6,
+	guard: 7, envsel: 8, dupgain: 9, swiva: 10, swivb: 11, dsp: 12, namp: 13,
+	rup: 14, rdn: 15, swarm: 16, unison: 17, strumsp: 18, winlo: 19,
+	winspan: 20, wlen: 21, loopfrac: 22, frames: 23, gscale: 24, spray: 25,
+	vallow: 26);    // 26..33, one a row
+var vkn = 34;
+
+var clockdef = { arg name, pfx, sfx, bufdur;
 	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
 	SynthDef(name, {
-		var bufl = \bufl.kr(0), bufr = \bufr.kr(0), gpat = \pat.kr(0);
+		var bufl = \bufl.kr(0);
 		var mrate = k.("rate", 8), msize = k.("size", 0.12),
 			mcontour = k.("contour", 8), mbuflen = k.("buflen", 8),
 			mwinstart = k.("winstart", 0), mwinend = k.("winend", 1),
 			mstrum = k.("strum", 0), mscan = k.("scan", 0.666),
 			mscanmode = k.("scanmode", 1), mdelay = k.("delay", 0.25),
-			mspray = k.("spray", 0), mspraymode = k.("spraymode", 1),
-			melen = k.("elen", 1), mephase = k.("ephase", 0),
+			mspray = k.("spray", 0),
+			melen = k.("elen", 1),
 			mswarm = k.("swarm", 0), mswarmmode = k.("swarmmode", 1),
 			mlock = k.("lock", 0), msos = k.("sos", 0),
-			mreverse = k.("reverse", 0), mplay = k.("play", 1),
-			msrc = k.("src", 1);
-		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
+			mplay = k.("play", 1), msrc = k.("src", 1);
 		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
-		var probs = ("probs" ++ sfx).asSymbol.kr(1 ! 8);
 		var envnums = \envnums.kr(0 ! 17);
 		var run = \run.kr(1), t_sync = \t_sync.tr(0);
-		// The governor's two handles on a cloud (see Engine_Pappus
-		// prGovern). dupcut fades SWARM's duplicate grains out; gcap caps
-		// how many grains a voice may have sounding at once, by shortening
-		// them. At their defaults neither does anything.
+		// The governor's handles on a cloud (see Engine_Pappus prGovern).
+		// dupcut fades SWARM's duplicate grains out; gcap caps how many
+		// grains a voice may have sounding at once, by shortening them;
+		// vmax steals voices (the top rows give way, and their nodes pause
+		// - the engine's conds count the rows the same way). At their
+		// defaults none of them does anything.
 		var dupcut = Lag.kr(\dupcut.kr(1), 0.15);
 		var gcap = Lag.kr(\gcap.kr(1000), 0.3);
-		// ...and the last resort, voice stealing: at most vmax of the gated
-		// voices play, the lowest rows first, so the top rows give way.
 		var vmax = \vmax.kr(8);
 		var vcount = 0, vallow;
 		var wphase = In.ar(\bph.kr(0), 1);
 		var frames, wlen, loopfrac, wpos, winlo, winhi, winspan, winspansec,
 			dur, gph, trig, ktrig, estep, scanstretch, delaypos, scanpos,
 			envsel, nvoices, swarm, dupgain, swiva, swivb, unison, strumsp,
-			prnd, warpa, warpb, gsum, gover, sxf, scank, headk, guard, dsp, namp,
-			durs, rup, rdn;
+			prnd, warpa, warpb, gover, sxf, scank, headk, guard, dsp, namp,
+			rup, rdn, gscale;
 
 		frames = BufFrames.kr(bufl);
 		wlen = (Lag.kr(mbuflen, 0.1) * SampleRate.ir).clip(4800, frames);
@@ -206,8 +232,7 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 		// rate. GrainBuf samples its inputs once, at the trigger, so the
 		// only difference is that a grain's draws are made at the trigger
 		// before it rather than its own: still one fresh, independent draw
-		// per grain. Those draws, and the Selects and arithmetic on them,
-		// were most of what a voice cost: eight voices, two swarms.
+		// per grain.
 		//
 		// ktrig: a control-rate trigger in the block after each grain
 		// trigger. Trig1 holds for exactly one block, so it is always still
@@ -215,11 +240,9 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 		ktrig = A2K.kr(Trig1.ar(trig, ControlDur.ir));
 
 		// SCAN, measured from the record head: the head plus an offset that
-		// runs at (scan speed - 1). Until the node is first paused this is
-		// exactly the old free-running Phasor (both start at zero). Measured
-		// this way, a pause and resume keeps where the grains sit relative
-		// to the live audio, instead of resuming at an arbitrary distance
-		// from it.
+		// runs at (scan speed - 1). Measured this way, a pause and resume
+		// keeps where the grains sit relative to the live audio, instead of
+		// resuming at an arbitrary distance from it.
 		scanstretch = (wpos + Phasor.ar(0,
 			((Lag.kr(mscan, lagt) * 3) - 2) / (wlen.max(1)), 0, 1)).wrap(0, 1);
 		delaypos = (wpos - (Lag.kr(mdelay, lagt)
@@ -228,11 +251,10 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 			scanstretch, K2A.ar(Lag.kr(mscan, lagt)), delaypos, delaypos
 		]);
 
-		// THE SEAM GUARD (per voice, below) works at control rate from these.
+		// THE SEAM GUARD (in each voice) works at control rate from these.
 		scank = A2K.kr(scanpos);
 		headk = A2K.kr(wphase);
 		guard = Lag.kr(msos, lagt).max(mlock) < 0.95;
-		durs = dur * SampleRate.ir;
 
 		envsel = Select.kr(mcontour.clip(0, 16), envnums);
 		vallow = gates.collect({ arg gt;
@@ -261,109 +283,158 @@ var voicedef = { arg name, pfx, sfx, bufdur;
 		warpa = LFNoise2.kr(0.3 + (mspray * 3));
 		warpb = LFNoise2.kr(0.2 + (mspray * 2));
 
-		gsum = DC.ar([0, 0]);
-		8.do { arg i;
-			var vtrig, dtrig, rnd, rnd2, off, pan, pos, base, g, coin, egate;
-			var main, mainl, mainr, da, db, dupa, v, gjit, sg, rate, rev, sgn;
-			coin = ((prnd + frnd[i]).wrap(0, 1)) < probs[i];
-			egate = Index.ar(gpat, (estep + (mephase * i)).floor % melen.max(1));
-			vtrig = TDelay.ar(trig * (gates[i] > 0.001) * vallow[i] * coin * egate,
-				strumsp * i);
-			dtrig = vtrig * (dupgain > 0.001);
-			rnd = TRand.kr(-1, 1, ktrig);
-			rnd2 = TRand.kr(-1, 1, ktrig);
-			off = Select.kr(mspraymode - 1, [rnd, rnd, warpa, warpa])
-				* Lag.kr(mspray, lagt) * 0.25;
-			pan = Select.kr(mspraymode - 1, [rnd2, 0, warpb, 0])
-				* Lag.kr(mspray, lagt);
-			gjit = TRand.kr(-1, 1, ktrig) * ((dur * 0.04).min(0.008) / bufdur);
-			pos = ((winlo + ((scanpos + off + gjit).wrap(0, 1) * winspan))
-				* loopfrac);
-			base = pitches[i];
-			rate = 2 ** (base / 12);
-
-			// THE SEAM GUARD. While the buffer is recording, the record head
-			// is a seam: new audio on one side, the previous lap on the
-			// other. A grain that plays across it steps from one to the other,
-			// and that step is a click - the clicks reported with long grains.
-			// Above unison a grain outruns the head and catches it; below, the
-			// head comes round the loop and overwrites what the grain has yet
-			// to read. So before each grain, its start is moved just far
-			// enough that neither can happen at its pitch (including SWARM's
-			// detuned duplicates) and length - older audio for a fast grain,
-			// newer for a slow one. It also stops a grain from running past
-			// the end of the loop into whatever lies beyond it in the 60 s
-			// buffer. When nothing would cross, nothing moves.
-			//
-			// Control rate: the position it corrects is at most one block
-			// stale, and the margin (256 samples) is four blocks.
-			// REVERSE: each grain's coin, drawn like the other per-grain
-			// values. A reversed grain covers the same stretch of buffer a
-			// forward one would - [pos, pos + span] - read from the top down,
-			// so turning REVERSE up turns the cloud around without moving it.
-			rev = TRand.kr(0, 1, ktrig) < mreverse;
-			sgn = 1 - (2 * rev);
-
-			// (For a reversed grain the guard's limits differ. Read top down,
-			// it moves away from the record head, so it only needs to start
-			// wholly behind it - span plus margin. The head, though, comes
-			// round the loop towards the bottom of the region, so the region
-			// must be read before it arrives: no further back than the loop
-			// less one grain's duration.)
-			sg = { var rhi, span, pk, d, dmin, dmax, pnew;
-				rhi = rate * rup;
-				span = durs * rhi;
-				pk = (winlo + ((scank + off + gjit).wrap(0, 1) * winspan)) * wlen;
-				d = (headk - pk).wrap(0, wlen);
-				dmin = Select.kr(rev, [(durs * (rhi - 1).max(0)) + 256, span + 256]);
-				dmax = Select.kr(rev, [
-					wlen - (durs * (1 - (rate * rdn)).max(0)) - 256,
-					wlen - durs - 256
-				]).max(dmin);
-				pnew = (headk - d.clip(dmin, dmax)).wrap(0, wlen);
-				// guard off (frozen): only the loop-end clamp applies
-				pnew = (pk + ((pnew - pk) * guard))
-					.min((wlen - span - 256).max(0));
-				// a reversed grain starts at the top of its region
-				(pnew - pk + (rev * span)) / frames
-			}.value;
-			pos = pos + sg;
-			g = Lag.kr(gates[i] * vallow[i], 0.02);
-
-			mainl = GrainBuf.ar(1, vtrig, dur, bufl, rate * sgn, pos, 2, 0, envsel, 16);
-			mainr = GrainBuf.ar(1, vtrig, dur, bufr, rate * sgn, pos, 2, 0, envsel, 16);
-			main = Balance2.ar(mainl, mainr, pan);
-
-			da = swiva - dsp + (LFNoise2.kr(0.07 + (i * 0.011)) * namp);
-			db = swivb + dsp + (LFNoise2.kr(0.09 + (i * 0.013)) * namp);
-
-			dupa = GrainBuf.ar(2, dtrig, dur, bufl,
-				(2 ** ((base + da) / 12)) * sgn, pos, 2,
-				(pan - (swarm * 0.7)).clip2(1), envsel, 8)
-				+ GrainBuf.ar(2, dtrig, dur, bufr,
-					(2 ** ((base + db) / 12)) * sgn, pos, 2,
-					(pan + (swarm * 0.7)).clip2(1), envsel, 8);
-
-			v = (main + (dupa * dupgain)) / (1 + (2 * dupgain)).sqrt
-				* (1 + (unison * swarm * 0.8)) * g;
-			gsum = gsum + v;
-		};
-		gsum = gsum / nvoices.sqrt;
-		// a capped overlap is normalised as the overlap it now is, so the
-		// cap thins the cloud without making it quieter
+		// THE OUTPUT GAIN, the same for every voice, so each voice applies
+		// it to its own grains and their sum is what one node made.
+		// Normalised by the voices that play, and a capped overlap as the
+		// overlap it now is, so the cap thins the cloud without making it
+		// quieter. SOURCE FILE plays the buffer at full, as LOCK does.
+		// PLAY: the cloud is silent in TAPE mode (the tape node plays the
+		// buffer instead), faded over 50 ms so the switch doesn't click.
 		gover = (Lag.kr(msize, lagt) * Lag.kr(mrate, lagt)).min(gcap).clip(2, 40);
-		gsum = gsum * (2 / gover).sqrt;
-		gsum = gsum * 1.66;
-
-		// SOURCE FILE plays the buffer at full, as LOCK does
 		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(msrc > 4.5, lagt))
 			.clip(0, 1) / 0.6).clip(0, 1);
-		// PLAY: the cloud is silent in TAPE mode (the tape node plays the
-		// buffer instead), faded over 50 ms so the switch doesn't click. At
-		// GRAINS the gain is exactly 1, so nothing changes.
-		Out.ar(\bout.kr(0), gsum * (sxf * 0.5pi).sin * actk.value
-			* Lag.kr(mplay < 1.5, 0.05));
+		gscale = (1 / nvoices.sqrt) * (2 / gover).sqrt * 1.66
+			* (sxf * 0.5pi).sin * actk.value * Lag.kr(mplay < 1.5, 0.05);
+
+		Out.ar(\bvc.kr(0), [trig, estep, scanpos]);
+		Out.kr(\bvk.kr(0), [dur, ktrig, prnd, warpa, warpb, scank, headk,
+			guard, envsel, dupgain, swiva, swivb, dsp, namp, rup, rdn, swarm,
+			unison, strumsp, winlo, winspan, wlen, loopfrac, frames, gscale,
+			Lag.kr(mspray, lagt)] ++ vallow);
 	})
+};
+
+// One voice (row i) of a swarm: its grains, from the clock's buses.
+var slotdef = { arg name, pfx, sfx, bufdur, i;
+	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
+	SynthDef(name, {
+		var bufl = \bufl.kr(0), bufr = \bufr.kr(0), gpat = \pat.kr(0);
+		var mspraymode = k.("spraymode", 1), melen = k.("elen", 1),
+			mephase = k.("ephase", 0), mreverse = k.("reverse", 0);
+		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
+		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
+		var probs = ("probs" ++ sfx).asSymbol.kr(1 ! 8);
+		var vc = In.ar(\bvc.kr(0), 3), vk = In.kr(\bvk.kr(0), vkn);
+		var trig = vc[0], estep = vc[1], scanpos = vc[2];
+		var dur = vk[vki.dur], ktrig = vk[vki.ktrig], prnd = vk[vki.prnd],
+			warpa = vk[vki.warpa], warpb = vk[vki.warpb], scank = vk[vki.scank],
+			headk = vk[vki.headk], guard = vk[vki.guard], envsel = vk[vki.envsel],
+			dupgain = vk[vki.dupgain], swiva = vk[vki.swiva], swivb = vk[vki.swivb],
+			dsp = vk[vki.dsp], namp = vk[vki.namp], rup = vk[vki.rup],
+			rdn = vk[vki.rdn], swarm = vk[vki.swarm], unison = vk[vki.unison],
+			strumsp = vk[vki.strumsp], winlo = vk[vki.winlo],
+			winspan = vk[vki.winspan], wlen = vk[vki.wlen],
+			loopfrac = vk[vki.loopfrac], frames = vk[vki.frames],
+			gscale = vk[vki.gscale], sprayl = vk[vki.spray],
+			vallow = vk[vki.vallow + i];
+		var durs = dur * SampleRate.ir;
+		var vtrig, dtrig, rnd, rnd2, off, pan, pos, base, g, coin, egate;
+		var main, mainl, mainr, da, db, dupa, v, gjit, sg, rate, rev, sgn;
+		coin = ((prnd + frnd[i]).wrap(0, 1)) < probs[i];
+		egate = Index.ar(gpat, (estep + (mephase * i)).floor % melen.max(1));
+		vtrig = TDelay.ar(trig * (gates[i] > 0.001) * vallow * coin * egate,
+			strumsp * i);
+		dtrig = vtrig * (dupgain > 0.001);
+		rnd = TRand.kr(-1, 1, ktrig);
+		rnd2 = TRand.kr(-1, 1, ktrig);
+		off = Select.kr(mspraymode - 1, [rnd, rnd, warpa, warpa]) * sprayl * 0.25;
+		pan = Select.kr(mspraymode - 1, [rnd2, 0, warpb, 0]) * sprayl;
+		gjit = TRand.kr(-1, 1, ktrig) * ((dur * 0.04).min(0.008) / bufdur);
+		pos = ((winlo + ((scanpos + off + gjit).wrap(0, 1) * winspan))
+			* loopfrac);
+		base = pitches[i];
+		rate = 2 ** (base / 12);
+
+		// THE SEAM GUARD. While the buffer is recording, the record head
+		// is a seam: new audio on one side, the previous lap on the
+		// other. A grain that plays across it steps from one to the other,
+		// and that step is a click - the clicks reported with long grains.
+		// Above unison a grain outruns the head and catches it; below, the
+		// head comes round the loop and overwrites what the grain has yet
+		// to read. So before each grain, its start is moved just far
+		// enough that neither can happen at its pitch (including SWARM's
+		// detuned duplicates) and length - older audio for a fast grain,
+		// newer for a slow one. It also stops a grain from running past
+		// the end of the loop into whatever lies beyond it in the 60 s
+		// buffer. When nothing would cross, nothing moves.
+		//
+		// Control rate: the position it corrects is at most one block
+		// stale, and the margin (256 samples) is four blocks.
+		// REVERSE: each grain's coin, drawn like the other per-grain
+		// values. A reversed grain covers the same stretch of buffer a
+		// forward one would - [pos, pos + span] - read from the top down,
+		// so turning REVERSE up turns the cloud around without moving it.
+		rev = TRand.kr(0, 1, ktrig) < mreverse;
+		sgn = 1 - (2 * rev);
+
+		// (For a reversed grain the guard's limits differ. Read top down,
+		// it moves away from the record head, so it only needs to start
+		// wholly behind it - span plus margin. The head, though, comes
+		// round the loop towards the bottom of the region, so the region
+		// must be read before it arrives: no further back than the loop
+		// less one grain's duration.)
+		sg = { var rhi, span, pk, d, dmin, dmax, pnew;
+			rhi = rate * rup;
+			span = durs * rhi;
+			pk = (winlo + ((scank + off + gjit).wrap(0, 1) * winspan)) * wlen;
+			d = (headk - pk).wrap(0, wlen);
+			dmin = Select.kr(rev, [(durs * (rhi - 1).max(0)) + 256, span + 256]);
+			dmax = Select.kr(rev, [
+				wlen - (durs * (1 - (rate * rdn)).max(0)) - 256,
+				wlen - durs - 256
+			]).max(dmin);
+			pnew = (headk - d.clip(dmin, dmax)).wrap(0, wlen);
+			// guard off (frozen): only the loop-end clamp applies
+			pnew = (pk + ((pnew - pk) * guard))
+				.min((wlen - span - 256).max(0));
+			// a reversed grain starts at the top of its region
+			(pnew - pk + (rev * span)) / frames
+		}.value;
+		pos = pos + sg;
+		g = Lag.kr(gates[i] * vallow, 0.02);
+
+		mainl = GrainBuf.ar(1, vtrig, dur, bufl, rate * sgn, pos, 2, 0, envsel, 16);
+		mainr = GrainBuf.ar(1, vtrig, dur, bufr, rate * sgn, pos, 2, 0, envsel, 16);
+		main = Balance2.ar(mainl, mainr, pan);
+
+		da = swiva - dsp + (LFNoise2.kr(0.07 + (i * 0.011)) * namp);
+		db = swivb + dsp + (LFNoise2.kr(0.09 + (i * 0.013)) * namp);
+
+		dupa = GrainBuf.ar(2, dtrig, dur, bufl,
+			(2 ** ((base + da) / 12)) * sgn, pos, 2,
+			(pan - (swarm * 0.7)).clip2(1), envsel, 8)
+			+ GrainBuf.ar(2, dtrig, dur, bufr,
+				(2 ** ((base + db) / 12)) * sgn, pos, 2,
+				(pan + (swarm * 0.7)).clip2(1), envsel, 8);
+
+		v = (main + (dupa * dupgain)) / (1 + (2 * dupgain)).sqrt
+			* (1 + (unison * swarm * 0.8)) * g;
+		Out.ar(\bout.kr(0), v * gscale * actk.value);
+	})
+};
+
+// the ladder's usefulness tests: the denser swarm's grain overlap, and
+// the most rows gated on either swarm
+var overlap = { arg p; (p[\msize] * p[\mrate]).max(p[\nsize] * p[\nrate]) };
+var rows = { arg p;
+	p[\gates].count({ arg g; g > 0.001 }).max(p[\gates2].count({ arg g; g > 0.001 }))
+};
+
+// the rows of swarm n's grain voices, in the order list (after its clock)
+var slotrows = { arg n, ph, g, buf, bufr, pat;
+	8.collect({ arg i;
+		[("v" ++ n ++ "s" ++ i).asSymbol, ("pappus_v" ++ n ++ "s" ++ i).asSymbol, true,
+			[\bvc, ("vc" ++ n).asSymbol, \bvk, ("vk" ++ n).asSymbol, \bout, g,
+				\bufl, buf, \bufr, bufr, \pat, pat]]
+	})
+};
+
+// is row i of a swarm needed: gated, and among the vmax rows allowed to
+// play (counted the way the clock's vallow counts them)
+var slotok = { arg gates, i, vmax;
+	var n = 0, ok = false;
+	gates.do({ arg gt, j; if(gt > 0.001) { n = n + 1 }; if(j == i) { ok = (gt > 0.001) and: { n <= vmax } } });
+	ok
 };
 
 // GRAINSWARM, TAPE: the buffer played straight, as a loop, instead of as
@@ -465,13 +536,15 @@ defs: { arg e;
 	defs.add(capseldef.(\pappus_sel1, "m"));
 	defs.add(tiltdef.(\pappus_tilt1, "m"));
 	defs.add(capdef.(\pappus_cap1, "m"));
-	defs.add(voicedef.(\pappus_voice1, "m", "", bufdur));
+	defs.add(clockdef.(\pappus_voice1, "m", "", bufdur));
+	8.do({ arg i; defs.add(slotdef.(("pappus_v1s" ++ i).asSymbol, "m", "", bufdur, i)) });
 	defs.add(tapedef.(\pappus_tape1, "m"));
 	if(lite.not) {
 		defs.add(capseldef.(\pappus_sel2, "n"));
 		defs.add(tiltdef.(\pappus_tilt2, "n"));
 		defs.add(capdef.(\pappus_cap2, "n"));
-		defs.add(voicedef.(\pappus_voice2, "n", "2", bufdur));
+		defs.add(clockdef.(\pappus_voice2, "n", "2", bufdur));
+		8.do({ arg i; defs.add(slotdef.(("pappus_v2s" ++ i).asSymbol, "n", "2", bufdur, i)) });
 		defs.add(tapedef.(\pappus_tape2, "n"));
 	};
 
@@ -825,8 +898,14 @@ defs: { arg e;
 		Out.ar(\bout.kr(0), outsig);
 	}));
 
-	// REVERB, in place, with SHINE's pitch-shifted regeneration on its own
-	// LocalIn/LocalOut - the loop lives entirely inside this node.
+	// REVERB, in place. SHINE (the pitch-shifted regeneration) is its own
+	// node, \pappus_shine, right after this one: it reads the tank's output
+	// from the rw bus and writes the shifted signal to rfb, which this node
+	// reads back with InFeedback - one block late, exactly the delay the old
+	// LocalIn/LocalOut loop had. Paused (SHINE at 0), it writes nothing, and
+	// InFeedback reads silence for a bus nobody wrote: the same as SHINE 0.
+	// The PitchShift was about a third of the reverb, running whether SHINE
+	// was up or not.
 	defs.add(SynthDef(\pappus_reverb, {
 		var outsig = In.ar(\bout.kr(0), 2);
 		var ramt = Lag.kr(\rverb.kr(0), lagt).clip(0, 1) * actk.value;
@@ -834,10 +913,9 @@ defs: { arg e;
 		var rsize = 1 + (rtl * 2);
 		var rdecay = 0.3 + (rtl.pow(1.6) * 11.7) + (rtl.pow(20) * 9988);
 		var rdamp = 11000 - (rtl * 8000);
-		var rratio = 2 ** (Lag.kr(\rshimmersemi.kr(12), lagt) / 12);
-		var shimmerfb = LocalIn.ar(1);
+		var shimmerfb = InFeedback.ar(\bfb.kr(0), 1);
 		var rin = ((outsig[0] + outsig[1]) * 0.5) + shimmerfb;
-		var rtankc, rwet, rshifted, shimmerout;
+		var rtankc, rwet;
 		rtankc = [[0.0297, 0.0411, 0.0532], [0.0371, 0.0437, 0.0613]]
 			.collect({ arg lens;
 				var s = DC.ar(0);
@@ -856,12 +934,18 @@ defs: { arg e;
 			});
 			x;
 		});
-		rshifted = PitchShift.ar((rwet[0] + rwet[1]) * 0.5, 0.15, rratio, 0, 0.008);
-		shimmerout = (rshifted * Lag.kr(\rshimmer.kr(0), lagt).clip(0, 1) * 0.9)
-			.clip2(1.3);
-		LocalOut.ar(shimmerout);
+		Out.ar(\brw.kr(0), (rwet[0] + rwet[1]) * 0.5);
 		ReplaceOut.ar(\bout.kr(0),
 			(outsig * (ramt * 0.5pi).cos) + (rwet * (ramt * 0.5pi).sin));
+	}));
+
+	// SHINE: the reverb tank's output pitched up and fed back into it (see
+	// the reverb above). Only runs while SHINE and the reverb are both up.
+	defs.add(SynthDef(\pappus_shine, {
+		var rratio = 2 ** (Lag.kr(\rshimmersemi.kr(12), lagt) / 12);
+		var rshifted = PitchShift.ar(In.ar(\bin.kr(0), 1), 0.15, rratio, 0, 0.008);
+		Out.ar(\bout.kr(0), (rshifted * Lag.kr(\rshimmer.kr(0), lagt).clip(0, 1) * 0.9)
+			.clip2(1.3) * actk.value);
 	}));
 
 	// Master level, fade, limiter, the last two meters, and out.
@@ -887,12 +971,14 @@ order: [
 	[\sel1,    \pappus_sel1,     false, [\bin, \in, \bout, \ci1]],
 	[\tilt1,   \pappus_tilt1,    true,  [\bout, \ci1]],
 	[\cap1,    \pappus_cap1,     false, [\bcap, \ci1, \bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
-	[\voice1,  \pappus_voice1,   true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr, \pat, \patbuf]],
+	[\voice1,  \pappus_voice1,   true,  [\bph, \ph1, \bvc, \vc1, \bvk, \vk1, \bufl, \buf]]
+] ++ slotrows.(1, \ph1, \g1, \buf, \bufr, \patbuf) ++ [
 	[\tape1,   \pappus_tape1,    true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
 	[\sel2,    \pappus_sel2,     false, [\bin, \in, \bout, \ci2]],
 	[\tilt2,   \pappus_tilt2,    true,  [\bout, \ci2]],
 	[\cap2,    \pappus_cap2,     false, [\bcap, \ci2, \bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
-	[\voice2,  \pappus_voice2,   true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r, \pat, \patbuf2]],
+	[\voice2,  \pappus_voice2,   true,  [\bph, \ph2, \bvc, \vc2, \bvk, \vk2, \bufl, \buf2]]
+] ++ slotrows.(2, \ph2, \g2, \buf2, \buf2r, \patbuf2) ++ [
 	[\tape2,   \pappus_tape2,    true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
 	[\rnoise,  \pappus_rnoise,   true,  [\bout, \nz]],
 	[\rpre,    \pappus_rpre,     true,  [\bout, \pana, \bnz, \nz]],
@@ -914,18 +1000,33 @@ order: [
 	[\losslite, \pappus_losslite, true, [\bmono, \mono, \bout, \col]],
 	[\noise,   \pappus_noise,    true,  [\bin, \sd, \bout, \col]],
 	[\out,     \pappus_out,      false, [\bcol, \col, \bin, \in, \bout, \out, \mbus, [\mbus, 4]]],
-	[\reverb,  \pappus_reverb,   true,  [\bout, \out]],
+	[\reverb,  \pappus_reverb,   true,  [\bout, \out, \brw, \rw, \bfb, \rfb]],
+	[\shine,   \pappus_shine,    true,  [\bin, \rw, \bout, \rfb]],
 	[\final,   \pappus_final,    false, [\bin, \out, \outbus, \outbus, \mbus, [\mbus, 5]]]
 ],
 
 // Audio buses the graph needs: key -> channels.
 buses: (in: 2, ci1: 2, ci2: 2, cd: 2, g1: 2, g2: 2, ph1: 1, ph2: 1, nz: 1, pana: 1, res: 2, pre: 2,
-	dph: 1, sd: 2, wet: 2, mono: 1, col: 2, out: 2),
+	dph: 1, sd: 2, wet: 2, mono: 1, col: 2, out: 2, rw: 1, rfb: 1, vc1: 3, vc2: 3),
+
+// Control buses: key -> channels (the grain clocks to their voices).
+kbuses: (vk1: vkn, vk2: vkn),
 
 // When each pausable node is needed, from the current parameter values.
 // A node is only ever paused when its contribution is already zero, so
 // these are exact, not heuristics.
-conds: (
+conds: ({ arg c;
+	[[1, \msos, \mlock, \msrc, \gates, \mplay], [2, \nsos, \nlock, \nsrc, \gates2, \nplay]]
+	.do({ arg w;
+		8.do({ arg i;
+			c[("v" ++ w[0] ++ "s" ++ i).asSymbol] = { arg p;
+				c[("voice" ++ w[0]).asSymbol].value(p)
+					and: { slotok.(p[w[4]], i, p[\gvmax]) }
+			};
+		});
+	});
+	c
+}.value((
 	voice1: { arg p; (p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
 		and: { p[\gates].sum > 0.001 } and: { p[\mplay] < 1.5 } },
 	voice2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
@@ -950,34 +1051,43 @@ conds: (
 	loss: { arg p; p[\loss] > 0 },
 	losslite: { arg p; p[\loss] > 0 },
 	noise: { arg p; p[\noise] > 0 },
-	reverb: { arg p; p[\rverb] > 0 }
-),
+	reverb: { arg p; p[\rverb] > 0 },
+	shine: { arg p; (p[\rverb] > 0) and: { p[\rshimmer] > 0 } }
+))),
 
 // How long a node must stay unneeded before it is paused: long enough for
 // its own 20 ms parameter lags (and the 50 ms act fade) to have reached
 // zero. The voices wait out the longest grain that could still be sounding.
-holds: (
+holds: ({ arg h;
+	8.do({ arg i;
+		h[("v1s" ++ i).asSymbol] = h[\voice1];
+		h[("v2s" ++ i).asSymbol] = h[\voice2];
+	});
+	h
+}.value((
 	voice1: { arg p; p[\msize].clip(0, 8) + 0.25 },
 	voice2: { arg p; p[\nsize].clip(0, 8) + 0.25 }
-),
+))),
 
 // THE GOVERNOR'S LADDER, least audible first. Each step is applied on top
 // of the ones before it. [\cut, keys] takes nodes away (fading them out);
-// [\voice, control, value] sets a control on both grain-voice nodes. No
-// module the player turned up is ever removed; the last two steps steal
-// grain voices (the top rows of each swarm) - only reached when everything
-// before them was not enough. Measured cost of each, all-on, FULL, desktop NRT:
-// diffusion ~3%, tier B ~6% each, the FFT ~2%, SWARM duplicates up to
-// ~40% of a cloud, the overlap cap in proportion to the density.
+// [\voice, control, value, useful] sets a control on both grain clocks,
+// and `useful` says whether it would change anything with this patch
+// (the governor passes over a step that wouldn't). No module the player
+// turned up is ever removed; the last two steps steal grain voices (the
+// top rows of each swarm) - only reached when everything before them was
+// not enough. Since each row is its own node, a stolen row is a paused
+// node: on a Pi 3 a swarm's row is about 1/8 of its 11.5 points, where
+// the old single node saved next to nothing.
 ladder: [
 	[\cut, [\ddiff]],
 	[\cut, [\modal_b, \string_b]],
 	[\cut, [\loss]],
-	[\voice, \dupcut, 0],
-	[\voice, \gcap, 6],
-	[\voice, \gcap, 3],
-	[\voice, \vmax, 6],
-	[\voice, \vmax, 4]
+	[\voice, \dupcut, 0, { arg p; (p[\mswarm] > 0) or: { p[\nswarm] > 0 } }],
+	[\voice, \gcap, 6, { arg p; overlap.(p) > 6 }],
+	[\voice, \gcap, 3, { arg p; overlap.(p) > 3 }],
+	[\voice, \vmax, 6, { arg p; rows.(p) > 6 }],
+	[\voice, \vmax, 4, { arg p; rows.(p) > 4 }]
 ],
 
 // Substitutes: when the governor cuts the key, the value runs in its place
@@ -990,8 +1100,12 @@ defaults: (
 	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1, msrc: 1,
 	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1, nsrc: 1,
 	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
-	loss: 0, noise: 0, rverb: 0,
+	loss: 0, noise: 0, rverb: 0, rshimmer: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
+	mrate: 8, nrate: 8, mswarm: 0, nswarm: 0,
+	// not a param: the governor's voice cap, set by the engine (prGovLevel)
+	// so the voice conds pause the rows it steals
+	gvmax: 8,
 	// not a pause condition: kept so the engine can restore the script's
 	// output fade after ducking around a sample load
 	fade: 1
@@ -999,7 +1113,8 @@ defaults: (
 
 // What LITE leaves out, and what it swaps: the engine and the tests both
 // read these, so the two cannot disagree about which instrument LITE is.
-liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \modal_b, \string_b, \losslite],
+liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \modal_b, \string_b, \losslite]
+	++ 8.collect({ arg i; ("v2s" ++ i).asSymbol }),
 liteswap: (loss: \pappus_losslite)
 )
 )

@@ -75,6 +75,11 @@ SCENARIOS = [
     ("capture TILT", {"mtilt": 0.6}, "exact"),
     ("LOSS", {"loss": 0.5}, "exact"),
     ("reverb", {"rverb": 0.5, "rtime": 0.4}, "exact"),
+    # SHINE is its own node now, its feedback over a bus (InFeedback) instead
+    # of LocalIn/LocalOut: the same one-block loop. PitchShift starts its
+    # grains at random offsets (two identical ones in one synth differ), so
+    # it can't null even old against old: level only.
+    ("reverb + SHINE", {"rverb": 0.5, "rtime": 0.4, "rshimmer": 0.6}, "level"),
     ("compressor + sends", {"mcomp": 0.7, "oin1": 0.5, "kin1": 0.3}, "exact"),
     ("grains 1 (SOS 0.8)", {"msos": 0.8, "mrate": 20, "msize": 0.1}, "level"),
     # The voices compute their per-grain values at control rate now (see
@@ -192,6 +197,9 @@ def script(work, lite, scen, quick, graph=None):
 // Bus layout: same table the engine reads.
 ~bus = (); ~next = %(bus0)d;
 ~g[\buses].keysValuesDo({ arg k, n; ~bus[k] = ~next; ~next = ~next + n; });
+// control buses (the grain clocks to their voices), clear of the meters
+~knext = ~mbus + 64;
+(~g[\kbuses] ?? { () }).keysValuesDo({ arg k, n; ~bus[k] = ~knext; ~knext = ~knext + n; });
 ~resolve = { arg w;
 	if(w.isArray and: { w.isString.not }) { ~mbus + w[1] } {
 		switch(w,

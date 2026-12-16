@@ -231,6 +231,9 @@ Engine_Pappus : CroneEngine {
 		graph[\buses].keysValuesDo({ arg key, n;
 			abus[key] = Bus.audio(srv, n);
 		});
+		(graph[\kbuses] ?? { () }).keysValuesDo({ arg key, n;
+			abus[key] = Bus.control(srv, n);
+		});
 
 		params = graph[\defaults].copy;
 		nodes = ();
@@ -721,6 +724,7 @@ Engine_Pappus : CroneEngine {
 			step[1].any({ arg k; this.prCuttable(k) and: { this.prNeed(k) } })
 		} {
 			#[\voice1, \voice2].any({ arg k; nstate[k] == \on })
+				and: { step[3].isNil or: { step[3].value(params) } }
 		}
 	}
 
@@ -747,6 +751,8 @@ Engine_Pappus : CroneEngine {
 		#[\voice1, \voice2].do({ arg k;
 			nodes[k] !? { arg n; n.set(\dupcut, dupcut, \gcap, gcap, \vmax, vmax) };
 		});
+		// the voice conds count rows against it, so a stolen row's node pauses
+		params[\gvmax] = vmax;
 		this.prActivity;
 	}
 

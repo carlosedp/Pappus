@@ -347,10 +347,10 @@ def main():
         # idle: only the always-on nodes; every pausable one is off
         "idle": {k: "off" for k in st("idle")},
         "typical": dict(voice1="on", modal_a="on", dtaps="on", reverb="on",
-                        string_a="off", loss="off", noise="off", ddiff="off",
+                        shine="off", string_a="off", loss="off", noise="off", ddiff="off",
                         rnoise="off"),
         "everything": dict(voice1="on", modal_a="on", dtaps="on", ddiff="on",
-                           reverb="on", loss="on", noise="on", rnoise="on",
+                           reverb="on", shine="on", loss="on", noise="on", rnoise="on",
                            string_a="off"),
         "string": dict(string_a="on", modal_a="off"),
         "tape": dict(tape1="on", voice1="off"),

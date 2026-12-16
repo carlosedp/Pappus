@@ -69,8 +69,14 @@ counter cancels stale pauses (`prActivity`/`prWant`).
 - Things that must keep running: the capture record loops (the buffer keeps
   recording while grains are paused) and the delay write side, so resumed
   modules hear the present.
-- Feedback loops each live inside one node (CRUSH and the reverb's SHINE have
-  their own `LocalIn`/`LocalOut`).
+- Feedback loops each live inside one node (CRUSH has its own
+  `LocalIn`/`LocalOut`), except SHINE: its PitchShift is its own node
+  (`shine`, paused at SHINE 0) feeding the reverb over the `rfb` bus with
+  `InFeedback`, the same one-block delay. PitchShift is random (two
+  identical ones differ), so SHINE is a level test, not a null.
+- **Control buses** (`kbuses:` in the graph) carry each grain clock's
+  shared values to its voice nodes; the engine and `graph_test` allocate
+  them from that table.
 - **AUTO is FULL on every machine**, a Pi 3 included (since the hardware
   results). LITE is opt-in only, via `mode.txt` (the "engine (next load)"
   param) or `PAPPUS_LITE`. The device tree now decides only `SLOW`, the UI
@@ -83,16 +89,26 @@ counter cancels stale pauses (`prActivity`/`prWant`).
 scsynth `avgCPU` under `budget` (Lua param "cpu budget", default 80) by
 applying ladder steps, least audible first: delay diffusion → MODAL/STRING
 tier B → LOSS FFT→lowpass (`subs:`) → SWARM duplicates off → grain overlap
-cap 6 → 3 → voice stealing 6 → 4. It learns each step's real saving when it
+cap 6 → 3 → voice stealing 6 → 4. A voice step has a usefulness test (its
+4th element, e.g. "more than 6 rows gated"), so the governor passes over
+steps that wouldn't change anything. Voice stealing sets `gvmax` in the
+engine's params, and the voice conds pause the stolen rows. It learns each step's real saving when it
 applies it, and restores a step only if `cpu + saving*1.2 < budget - 5`. A
 `governor` poll drives `GOV n` in the header. Voice controls it uses:
 `dupcut`, `gcap`, `vmax` (no-ops at their defaults).
 
-**Grain voices** (`voicedef`): onsets, gates, euclid steps and the scan
+**Grain voices** (`clockdef` + `slotdef`): per swarm, a clock node (key
+`voice1`/`voice2`, the old name, so the governor and commands are unchanged)
+computes everything the rows share and writes it to an audio bus (`vc1`:
+trigger, euclid step, scan position) and a control bus (`vk1`, channels in
+`vki`). Each row is its own node (`v1s0`..`v1s7`), paused while its row is
+ungated: on a Pi 3 a swarm cost 11.5 points with 1 voice and 12 with 8, all
+fixed per-row machinery, so the old single node gained nothing from fewer
+voices. In the voices, onsets, gates, euclid steps and the scan
 position are audio rate (sample-exact). Per-grain random values are control
 rate. The **seam guard** moves each grain's start so it can't cross the
 record head or run past the loop end, at its pitch, including swarm detune
-and REVERSE. Its maths is in comments in `voicedef`. Don't move the scan
+and REVERSE. Its maths is in comments in `slotdef`. Don't move the scan
 position to control rate: that smears dense 1× clouds (measured).
 
 ## What's been done (commits on `pi3-engine-split`)
@@ -154,6 +170,11 @@ position to control rate: that smears dense 1× clouds (measured).
    shown, `MX.scroll`); `A.matrix` is MX, passed in `achene.setup`. Header
    words (`MX.say`) reach achene as popups via `MX.said`. Tests:
    `test/matrix_test.lua`, the matrix parts of `achene_test`/`achene_sim`.
+
+13. **Governor room.** SHINE split out (above); the grain voices split into
+   a clock and eight row nodes (above), so unused rows cost nothing and
+   voice stealing pauses nodes. Measured with `norns_bench.py HOST nodes`
+   (each node paused alone on the device) - see `HARDWARE-RESULTS.md`.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),

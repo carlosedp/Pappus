@@ -16,7 +16,10 @@ and no linger for `we` (a stock norns), the last SSH logout deletes JACK's
 shared memory, and the next service restart can't reconnect to JACK.
 
 Usage:  python3 test/norns_bench.py HOST [phase ...]
-phases: table restore crackle ratchet budget70 sample (default: all)
+phases: table restore crackle ratchet budget70 sample nodes (default: all)
+  nodes: what each node of the graph costs on the device (patch D with
+  fewer voices, governor off; each node paused alone, avgCPU before minus
+  after). Extra args after "nodes" name the nodes to measure.
 """
 import json
 import re
@@ -241,6 +244,57 @@ if want("sample"):
         m_sample="/home/we/dust/audio/hermit_leaves.wav"))
     print("sample: BUFFR %s" % lua.ask('print("PBUF " .. params:get("m_buflen"))',
                                        "PBUF"), flush=True)
+
+if want("nodes"):
+    # Not overloaded: avgCPU stops meaning much near 100 %. String and modal
+    # can't run together, so string is a second pass.
+    keys = [a for a in ONLY if a != "nodes"]
+    def nodecost(label, kv, skip):
+        setp(cpu_budget=BUDGET["OFF"], **kv)
+        time.sleep(15)
+        names = sc.ask('("PNODES " ++ Crone.engine.slotAt(\\nodes).keys.asArray'
+                       '.sort.join(",")).postln;', "PNODES").split(",")
+        def avg(n=8):
+            v = []
+            for _ in range(n):
+                c = cpu()
+                if c:
+                    v.append(c[0])
+                time.sleep(1)
+            return sum(v) / len(v)
+        print("%s: all running %.1f" % (label, avg()), flush=True)
+        rows = []
+        for k in names:
+            if (keys and k not in keys) or k in skip:
+                continue
+            # a node paused by the engine (not needed) costs nothing: skip it
+            run = sc.ask('("PRUN " ++ Crone.engine.slotAt(\\nstate)[\\%s]).postln;' % k, "PRUN")
+            if run and run.strip() not in ("on", "true", "nil"):
+                continue
+            # running and paused alternately, three times: avgCPU drifts
+            bs, As = [], []
+            for _ in range(3):
+                bs.append(avg(4))
+                sc.ask('Crone.engine.slotAt(\\nodes)[\\%s].run(false); "PDONE x".postln;' % k, "PDONE")
+                time.sleep(1.5)
+                As.append(avg(4))
+                sc.ask('Crone.engine.slotAt(\\nodes)[\\%s].run(true); "PDONE x".postln;' % k, "PDONE")
+                time.sleep(1.5)
+            b, a = sum(bs) / 3, sum(As) / 3
+            rows.append((b - a, k))
+            print("  %-10s %5.1f  (%.1f -> %.1f)  [%s]" % (k, b - a, b, a, run), flush=True)
+        print("%s, by cost:" % label, ", ".join("%s %.1f" % (k, c)
+              for c, k in sorted(rows, reverse=True)), flush=True)
+    # light enough to stay well under 100 % with everything running
+    ND = dict(D, m_voices=3, n_voices=3, m_swarm=0.25, n_swarm=0.25)
+    nodecost("nodes (modal)", dict(ND, p_model=1), [])
+    nodecost("nodes (string)", dict(ND, p_model=2),
+             [k for k in ("in", "sel1", "sel2", "cap1", "cap2", "voice1", "voice2",
+                          "dwrite", "dtaps", "ddiff", "dmix", "cdry", "drive",
+                          "crush", "colour", "loss", "losslite", "noise", "out",
+                          "reverb", "shine", "final", "tilt1", "tilt2", "tape1", "tape2")]
+             + ["v%ds%d" % (w, i) for w in (1, 2) for i in range(8)])
+    setp(cpu_budget=BUDGET[80])
 
 # leave it quiet
 setp(m_src=1, n_src=1, m_sos=0, n_sos=0, m_voices=1, n_voices=1, m_swarm=0,
