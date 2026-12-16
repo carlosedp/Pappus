@@ -275,10 +275,13 @@ reporting.
 - **Crackles:** not fps or REVERSE. A governed Pi 3 at full load has a few
   xruns a minute (3-5 at budget 80). Budget 70 halves them but goes to voice
   stealing for about 1 point of CPU, so the default stays 80.
-- **Ladder gap:** on the full patch, steps 5-8 (overlap caps, voice
-  stealing) save almost nothing on a Pi 3; the remaining load is in modules
-  the ladder doesn't touch. A cheaper step for the reverb/SHINE or the
-  resonator's tier A could give the governor real room.
+- **Ladder gap (2026-12-16):** voice stealing now pauses row nodes and saves
+  about 8 points a step on a full patch; patch D governs at level 7 (two
+  rows a swarm stolen) at 71 %. Eight voices a swarm cost ~1.2 points more
+  than the old single node. A row's cost is its two GrainBufs (stereo source,
+  one per channel), Balance2 and audio-rate work. Ideas: a cheaper step before
+  stealing (reverb diffusion stages, SHINE grain size), one GrainBuf per row
+  when the source is mono.
 - **Governor over-budget rule:** mean of the last 3 readings, or one reading
   of 95+ (`prGovOver`). It replaced acting on a single reading, which
   ratcheted levels up on knob-change spikes. Measured in `HARDWARE-RESULTS.md`.

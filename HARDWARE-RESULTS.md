@@ -238,6 +238,61 @@ took it over, new rows jumped to the top, and a second empty row replaced
 the first. Fixed in 0a23a4d. On the retest, both the norns page and achene's
 grid (E5-E8, K15 LEARN) worked as intended.
 
+## Governor room (2026-12-16)
+
+**Where the load was.** `norns_bench.py HOST nodes` pauses each node alone
+under patch D (fewer voices, governor off). Noisy (about +-3 points near
+90 %), but clear at the top: the two swarms' voice nodes (21 and 16
+points), then the reverb (10), STRING (9.5 + 7.6), the delay write and taps
+(7.5 each). Then swarm 1 alone, by voices gated:
+
+| swarm 1 | 1 voice | 3 voices | 8 voices | 8 + SWARM .5 |
+| --- | --- | --- | --- | --- |
+| voice node's cost (old single node) | 11.5 | 12.0 | 12.1 | 14.1 |
+
+Nearly all of a swarm was fixed per-row work that ran whether a row played
+or not, so the overlap cap and voice stealing (ladder steps 5-8) saved
+almost nothing. Building blocks, 32 of each as a throwaway synth: a mono
+GrainBuf playing one grain at a time 9.0 points (0.28 each), idle 1.8;
+Balance2 6.3; an audio-rate multiply-add 5.3 (with its noise source).
+
+**What changed.** Each row is its own node, paused while ungated or stolen
+(a clock node computes what the rows share); SHINE's PitchShift is its own
+node, paused at SHINE 0. Total avgCPU, swarm 1 recording, everything else
+idle:
+
+| swarm 1 | 1 voice | 3 voices | 8 voices |
+| --- | --- | --- | --- |
+| before | 31.6 | 32.1 | 32.4 |
+| after | **24.0** | **26.6** | 33.6 |
+
+Patch D with the governor pinned at each level (budget off):
+
+| level | 3 | 4 | 7 (6 rows a swarm) | 8 (4 rows) |
+| --- | --- | --- | --- | --- |
+| after | 86.2 | 80.8 | 71.1 | 63.7 |
+
+Before, levels 5-8 saved next to nothing, so level 4 (about 73-76) was in
+effect the floor. The standard table, before (same day) and after:
+
+| step | before | after |
+| --- | --- | --- |
+| a idle | 20.5 | 20.7 |
+| c SOS .8, 4 voices, res/delay/verb | 53.6 | **48.5** |
+| d everything, budget 80 | 76.5, level 3-4 | **71.2, level 7** |
+| e everything, budget OFF | 93.8 | 98.4 |
+
+So: a patch with up to about 5 voices a swarm costs less (c: 5 points
+less), and the governor can now actually bring a full patch down. The cost:
+eight voices a swarm cost about 1.2 points more than before (separate
+nodes, and each row reads its shared values from a bus), so "everything"
+is heavier ungoverned, and under budget 80 patch D settles at level 7 -
+two rows a swarm stolen - where before it kept all eight rows at about 76.
+Moving the shared values into the clock and folding the rows' gains took
+a row from 112 control-rate UGens to 78 and saved only about 0.3 points a
+swarm: the rows' cost is their GrainBufs, Balance2 and audio-rate work,
+not control-rate arithmetic.
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this
