@@ -1,4 +1,4 @@
-# AGENTS.md: pappus, `pi3-engine-split` branch
+# AGENTS.md: pappus, carlosedp fork
 
 Context for anyone (agent or human) picking this work up in a new session.
 Read this first. Then read `README.md` for the instrument itself, and
@@ -19,9 +19,9 @@ a cut-down LITE mode. Forum thread with the user reports:
 `llllllll.co/t/pappus-scatter-to-the-wind-norns-script/75202`. Second goal:
 S-4-style features.
 
-- Fork: `github.com/carlosedp/Pappus`, git remote `fork`. Branch:
-  `pi3-engine-split`. `origin` = upstream. `main` = upstream plus the noseda
-  skill commit.
+- Fork: `github.com/carlosedp/Pappus`, git remote `fork`. Work goes on
+  `main` (the `pi3-engine-split` branch was merged into it and deleted on
+  2026-12-16). `origin` = upstream.
 - Owner: Carlos de Paula. **Hardware testing started 2026-12-14** on their
   Pi 3 norns. Sections 0-5 of `TESTING-ON-NORNS.md` pass; results and open
   items are in `HARDWARE-RESULTS.md`. Read it before touching the governor.
@@ -111,7 +111,7 @@ record head or run past the loop end, at its pitch, including swarm detune
 and REVERSE. Its maths is in comments in `slotdef`. Don't move the scan
 position to control rate: that smears dense 1× clouds (measured).
 
-## What's been done (commits on `pi3-engine-split`)
+## What's been done (on the fork's `main`)
 
 1. **Engine split + pausing.** Upstream's single def became pausable nodes.
    Idle about ¼ of the old cost.

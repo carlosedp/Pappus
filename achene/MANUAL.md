@@ -40,7 +40,7 @@ each value as the norns shows it, and follows changes made on the norns.
 
 ## Getting started
 
-You need pappus from the `pi3-engine-split` branch (or later) on the norns,
+You need pappus from `github.com/carlosedp/Pappus` (`main`) on the norns,
 and this script on achene.
 
 1. **Put the script on achene.** The script is `achene/pappus.lua` in the

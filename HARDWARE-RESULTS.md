@@ -1,4 +1,4 @@
-# Hardware results: `pi3-engine-split` on a factory norns
+# Hardware results: the fork on a factory norns
 
 Measured on the owner's norns, a Raspberry Pi 3 (auto-detect chose LITE),
 2026-12-14. `cpu` is `Crone.server.avgCPU` from the monitor in

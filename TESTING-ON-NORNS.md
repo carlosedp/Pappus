@@ -1,6 +1,6 @@
-# Testing `pi3-engine-split` on a real norns
+# Testing the fork on a real norns
 
-Everything on this branch was tested on a desktop: real SuperCollider (offline
+Everything in this fork was tested on a desktop: real SuperCollider (offline
 and real-time), the Lua script against a mock of norns, and rendered screen
 frames. What none of that can tell you: Pi 3 CPU, how it sounds through real
 hardware, how the controls feel, and whether it behaves inside real norns.
@@ -15,11 +15,11 @@ observation worth writing down.
 
 - [ ] Note the norns: Pi 3 or Pi 4 (or CM3/CM4), and the system version
       (SYSTEM > UPDATE shows it). **Report.**
-- [ ] Install the branch. Over SSH (`ssh we@norns.local`, password `sleep`):
+- [ ] Install the fork. Over SSH (`ssh we@norns.local`, password `sleep`):
       ```
       cd ~/dust/code
       mv pappus pappus-upstream        # only if the original is installed
-      git clone -b pi3-engine-split https://github.com/carlosedp/Pappus.git pappus
+      git clone https://github.com/carlosedp/Pappus.git pappus
       ```
 - [ ] **SYSTEM > RESTART.** Required: the engine class changed, and
       SuperCollider only compiles classes at startup.
