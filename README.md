@@ -25,11 +25,78 @@ Heavy LLM usage disclaimer. 100% Claude code.
 
 ---
 
+## what's new in this fork
+
+This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
+[FoundSoundsMM/pappus](https://github.com/FoundSoundsMM/pappus). Its first
+aim was to run the full instrument on a factory norns (Raspberry Pi 3),
+where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
+Then came features in the spirit of the Torso S-4. Everything below was
+tested on a Pi 3 norns. The numbers are in `HARDWARE-RESULTS.md`.
+
+**Runs FULL on a Pi 3**
+
+- The engine is about 50 small nodes instead of one big SynthDef, and a
+  module you can't hear is paused and costs nothing. Idle, FULL runs at about
+  21% on a Pi 3, against upstream's 90–100%.
+- Each grain voice (grid row) is its own node, so a swarm with few voices
+  costs less. SHINE's pitch shifter only runs while SHINE is up.
+- A **CPU governor** (PARAMS > PERFORMANCE > cpu budget, default 80) keeps
+  the load under budget by taking away the least audible detail first. It
+  removes delay diffusion first and steals the top grid rows last. The header
+  shows `GOV n` while it's working. With every stage lit, a Pi 3 holds at
+  about 71%.
+- FULL is the default on every machine. LITE is still there, as an option
+  (see [FULL and LITE](#full-and-lite)).
+
+**New features**
+
+- **[TAPE](#tape)**: either swarm can play its buffer straight, as a loop,
+  instead of as grains. It has varispeed from −3× to 3×, PITCH, SYNC to the
+  tempo and a crossfaded loop point.
+- **Sound files**: SOURCE **FILE** with K3 opens norns' file browser, and the
+  swarm plays the file without ever recording over it. Files at other sample
+  rates are resampled on load (see
+  [getting sound in](#getting-sound-in)).
+- **[REVERSE](#grain-direction)**: the chance that each grain plays
+  backwards.
+- **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
+  page, with LEARN (arm a source, turn any control).
+- **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
+- **[achene](#achene)** controller support: pages of 8 parameters on its
+  encoders, lit keys, punch-ins, and the mod matrix, found automatically
+  when it's plugged in.
+- The waveform tells you how to get sound in when nothing is recording.
+
+**Fixes that change the sound**
+
+- **The delay is a real multitap now.** In upstream every tap read at zero
+  delay, because a `Phasor` reset never fired, so TIME and the tap pattern
+  did nothing audible. Expect the delay to sound different.
+- **No clicks from grains** crossing the record head or the loop end.
+  Grains that used to land there are moved just clear of it.
+- MODAL's odd voices are mirrored left for right: the same sound in mono.
+- `PAPPUS_LITE` now works (upstream compared strings by identity).
+
 ## requirements
 
 norns. A grid is optional — everything is reachable without one.
 
 ## install
+
+This fork, over SSH on the norns (`ssh we@norns.local`), into the usual
+`pappus` folder. Maiden's `;install` would name it `Pappus`, after the repo,
+with its own data folder:
+
+```
+cd ~/dust/code
+git clone https://github.com/carlosedp/Pappus.git pappus
+```
+
+Then SYSTEM > RESTART: the engine is compiled at startup. To update later,
+run `git pull` in that folder and restart.
+
+Upstream:
 
 ```
 ;install https://github.com/FoundSoundsMM/pappus
@@ -213,10 +280,12 @@ and a paused node costs no CPU:
 | node                                | paused while                                     |
 | ----------------------------------- | ------------------------------------------------ |
 | GRAINSWARM voices                   | SOS and LOCK are both at 0, or no voice is gated |
+| one GRAINSWARM voice (grid row)     | that row is not gated, or the governor stole it  |
 | RESONATOR MODAL / STRING            | WET is 0, or the other model is selected         |
 | RESONATOR grain layer               | GRAIN or WET is 0                                |
 | DELAY taps / diffusion              | WET is 0 / DIFFUSE is 0                          |
 | LOSS, NOISE, REVERB                 | their amount is 0                                |
+| REVERB's SHINE                      | SHINE or the reverb is 0                         |
 | COLOUR's DRIVE / CRUSH              | that knob is 0                                   |
 | GRAINSWARM TILT                     | TILT is 0                                        |
 | RESONATOR input filters and limiter | WET is 0                                         |
