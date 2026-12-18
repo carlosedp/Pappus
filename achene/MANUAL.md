@@ -43,7 +43,7 @@ each value as the norns shows it, and follows changes made on the norns.
 You need pappus from `github.com/carlosedp/Pappus` (`main`) on the norns,
 and this script on achene.
 
-1. **Put the script on achene.** The script is `achene/pappus.lua` in the
+1. **Put the script on achene.** The script is `achene/lib/pappus.lua` in the
    pappus folder. Upload it with greenhouse (drag it onto the console, or use
    **upload**) and run it from the launcher. To start it every time achene
    powers up, highlight it in the launcher and turn **E2** clockwise, or type
@@ -73,10 +73,6 @@ auto recognises achene by the name the norns shows for it in SYSTEM > DEVICES
 hand if it doesn't find it: for example when all 16 slots were taken before
 achene was plugged in. pappus remembers these three settings (they aren't
 part of a pset, since they're about your setup, not a sound).
-
-The norns also lists the script as **pappus/achene/pappus** in its script
-menu. That copy is for achene: picked on the norns, it only gives a script
-error.
 
 ## A first session
 

@@ -1,9 +1,9 @@
--- The achene script (achene/pappus.lua) against pappus itself, round
+-- The achene script (achene/lib/pappus.lua) against pappus itself, round
 -- trip: achene's simulator runs the script, what it sends goes through
 -- pappus in the norns mock (test/achene_bridge.lua), and what pappus sends
 -- back is handed to the script. Needs an achene checkout; from it:
 --
---   lua tools/sim/run.lua PAPPUS/achene/pappus.lua \
+--   lua tools/sim/run.lua PAPPUS/achene/lib/pappus.lua \
 --       firmware/third_party/iii/lua/lib.lua PAPPUS/test/achene_sim.lua [-v]
 --
 -- (test/achene_sim.sh does that.) Each step replays the whole session into a

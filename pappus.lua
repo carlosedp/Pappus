@@ -166,7 +166,7 @@ LITE = lite_mode()
 SLOW = lite_mode(true)
 
 -- achene, the hands-on controller: its pages, protocol and MIDI live in
--- lib/achene.lua (and the controller's half in achene/pappus.lua). Global for
+-- lib/achene.lua (and the controller's half in achene/lib/pappus.lua). Global for
 -- the same reason as LITE. It reads LITE, so it is loaded after it.
 achene = include("lib/achene")
 

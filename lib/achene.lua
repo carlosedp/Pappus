@@ -2,7 +2,7 @@
 --
 -- achene (vfmod.com/achene) is a MIDI controller run by Lua scripts: twelve
 -- push encoders, sixteen lit keys and a 128 x 64 screen. Its script for pappus
--- (achene/pappus.lua in this repository) is a THIN SURFACE: it sends what is
+-- (achene/lib/pappus.lua in this repository) is a THIN SURFACE: it sends what is
 -- touched and draws what it is told. Everything about pappus - the pages, the
 -- parameters on them, their names and how their values read - lives here, so
 -- the two can't drift apart when pappus changes, and the screen shows the
@@ -74,7 +74,7 @@ local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6,
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local SHIFT, LEARN = 16, 15
 
--- key colours, as indexes into achene's palette (achene/pappus.lua)
+-- key colours, as indexes into achene's palette (achene/lib/pappus.lua)
 local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
             BLUE = 6, CYAN = 7, MAGENTA = 8 }
 A.COLOURS = C
