@@ -3563,7 +3563,9 @@ local function add_params()
   -- the engine passes the dry signal through itself, so norns' own in>out
   -- monitor path would double it
   params:add_option("monitor", "norns in>out monitor", { "off", "on" }, 1)
-  params:set_action("monitor", function(x) audio.level_monitor(x == 2 and 1 or 0) end)
+  params:set_action("monitor", function(x)
+    if x == 2 then monitor_restore() else audio.level_monitor(0) end
+  end)
 
   params:add_separator("perf", "PERFORMANCE")
 
@@ -4927,6 +4929,13 @@ function init()
   end
 end
 
+-- norns' own monitor back at the level set in its mixer (norns.state.mix.monitor, in dB; muting
+-- it here never writes that). A fixed 0 dB would open the input for an owner who keeps it down.
+function monitor_restore()
+  local mix = norns and norns.state and norns.state.mix
+  audio.level_monitor(dbl(mix and mix.monitor or 0))
+end
+
 -- cleanup can run against a script whose init never finished, in which case
 -- the polls were never created and poll.set returns nil
 function stop_poll(name)
@@ -4947,7 +4956,7 @@ function cleanup()
   -- sclang forever, for a page no longer on screen.
   for i = 1, 7 do stop_poll("meter" .. i) end
   achene.cleanup()
-  audio.level_monitor(1)
+  monitor_restore()
 end
 
 -- ---------------------------------------------------------------------------

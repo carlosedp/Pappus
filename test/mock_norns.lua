@@ -326,7 +326,8 @@ function M.install(engine_sc_path)
     end,
   }
   _G.norns = _G.norns or {}
-  _G.norns.state = { data = "/tmp/mock-pappus-data/", name = "pappus" }
+  _G.norns.state = { data = "/tmp/mock-pappus-data/", name = "pappus",
+                    mix = { monitor = 0 } }   -- the mixer's monitor level, dB
 
   local polls = {}
   _G.poll = {
@@ -419,7 +420,7 @@ function M.install(engine_sc_path)
     f:close()
     return nil
   end
-  _G.audio = { level_monitor = function() end, file_info = wav_info }
+  _G.audio = { level_monitor = function(v) calls.monitor = v end, file_info = wav_info }
 
   -- MIDI. One device per port, like norns' vports: midi.connect(n) hands
   -- back the same table every time for the same n, so two connects to one
