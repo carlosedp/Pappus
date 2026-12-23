@@ -40,7 +40,9 @@
 --                value under push + turn), where modulation has it (0-127)
 --     0A MAP     MOD held: 1, the source's name, then 8 depths: 0 no
 --                route, 1 or 2 one going up or down, and its percent of the
---                parameter's range (0-100). Let go: 0.
+--                parameter's range (0-100). Let go: 0. While a macro is
+--                mapped (PERFORM held) the first byte is 2, and the name is
+--                the whole title.
 --   A controller that doesn't know a command skips it, so 08-0A can be
 --   missing on an old one.
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
@@ -55,9 +57,8 @@
 -- norns hands incoming SysEx to a script in pieces, so a CC is the safer
 -- hello.
 --
--- THE LAYOUT is the Torso S-4's, whose panel achene's resembles: four keys
--- under the screen that do what the screen says, and a row of five under the
--- parameter encoders, one per device.
+-- THE LAYOUT: four keys under the screen that do what the screen says, and a
+-- row of five under the parameter encoders, one per module.
 --
 --   E1  page          E2  SOS 1         E3  SOS 2 (LITE: SWARM)  E4  OUT
 --   E5-E12            the page's eight parameters, two rows of four as the
@@ -66,6 +67,11 @@
 --   K5 MATERIAL  K6 GRAIN  K7 RESONATOR  K8 COLOUR  K13 SPACE
 --                     (again: the next page of that module)
 --   K9 SWARM 1/2  K10 PERFORM  K11 SNAPSHOTS  K12 SIGNAL
+--   K10 PERFORM       held: a knob turned is moved by the macro picked, that
+--                     far; pushed, it isn't any more. On the PERFORM page
+--                     E5-E12 pick the macro (SHIFT + push clears it), K1-K4
+--                     pick a button anywhere. SHIFT + K1-K4 map the page's
+--                     switches, which have no knob
 --   K1-K4             the page's actions, named on the screen (ACTIONS)
 --   K14 TEMP          held: what you change goes back on release. Tapped
 --                     twice: stays on until the next tap
@@ -87,7 +93,7 @@ local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
 local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6,
               MATRIX = 7, ACTIONS = 8, MARKS = 9, MAP = 10 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
-local SHIFT, MOD, TEMP, SWARM = 16, 15, 14, 9
+local SHIFT, MOD, TEMP, SWARM, PERFORM = 16, 15, 14, 9, 10
 local TAP = 0.35   -- s: shorter is a tap, and two within it a double tap
 
 -- key colours, as indexes into achene's palette (achene/lib/pappus.lua)
@@ -173,6 +179,24 @@ local function snap_slot(label, by)
     end } }
 end
 
+-- PERFORM's slots: the eight macro knobs, a new table when one is renamed,
+-- which is how A.tick knows to send the page again
+local MACRO_SLOTS, MACRO_REV = nil, nil
+local function macro_slots()
+  local MC = A.macros
+  if not MC then return {} end
+  if MACRO_REV ~= MC.rev then
+    MACRO_REV = MC.rev
+    local new, same = {}, MACRO_SLOTS ~= nil
+    for i = 1, MC.KNOBS do
+      new[i] = { MC.IDS[i], MC.label(i) }
+      same = same and MACRO_SLOTS[i][2] == new[i][2]
+    end
+    if not same then MACRO_SLOTS = new end
+  end
+  return MACRO_SLOTS
+end
+
 local ALL_PAGES = {}
 do
   local function add(...) for _, pg in ipairs({ ... }) do ALL_PAGES[#ALL_PAGES + 1] = pg end end
@@ -201,11 +225,9 @@ do
     { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" },
     { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "OUT" },
     { "clock_tempo", "BPM" }, { "dice_amount", "DICE" } } },
-  -- the effects' levels and both pitches, side by side
-  { name = "PERFORM", key = 10, acts = "perform", slots = {
-    { "m_pitch", "PIT 1" }, { "n_pitch", "PIT 2", sw2 = true },
-    { "m_size", "SIZE 1" }, { "n_size", "SIZE 2", sw2 = true },
-    { "p_wet", "RESON" }, { "drive", "DRIVE" }, { "s_wet", "DELAY" }, { "r_verb", "VERB" } } },
+  -- the macros, under their names
+  { name = "PERFORM", key = PERFORM, acts = "perform", show = kind_is("perform"),
+    slots = {}, pick = function() return macro_slots(), "PERFORM" end },
   { name = "SNAPSHOTS", key = 11, acts = "snap", show = kind_is("ritratt"),
     slots = { snap_slot("SLOT", 1), snap_slot("ROW", SNAP_W) } },
   { name = "SIGNAL", key = 12, acts = "signal", show = kind_is("hallat"), slots = {
@@ -242,6 +264,7 @@ local PAGE_COLOUR = { [5] = C.AMBER, [6] = C.GREEN, [7] = C.CYAN, [8] = C.RED,
 A.status_fn = nil   -- returns cpu %, governor level
 A.dice_fn = nil     -- dice(ids, amount) -> undo list; nil: no dice
 A.matrix = nil      -- the script's MX (pappus.lua): the MOD MATRIX page
+A.macros = nil      -- the script's macros (lib/macros.lua): PERFORM
 A.mod = nil         -- where modulation has a param, 0-1, or nil
 A.show = nil        -- turn the norns to a page
 A.snap = nil        -- the snapshots
@@ -255,7 +278,7 @@ local S = {
   swarm = 1,        -- the swarm K5 and K6 go to
   acts = {},        -- the action each of K1-K4 was pressed for
   rev = {},         -- REVERSE as it was before K3 turned it full on, per swarm
-  map = nil,        -- MOD held: { t, used, picked }
+  map = nil,        -- MOD held: { t, used, picked, ids }; PERFORM: macro too
   temp = nil,       -- TEMP: { vals = { {id, value}, ... }, latched, t }
   sent_acts = "", sent_marks = "", sent_map = "",
 }
@@ -422,7 +445,7 @@ end
 
 -- An action: label, lit() (nil: never), col, fn(z). z is 1 pressed, 0 let go.
 local function tog(id, label, name, col)
-  return { label = label, col = col, lit = function() return on(id) end,
+  return { id = id, label = label, col = col, lit = function() return on(id) end,
            fn = function(z)
              if z ~= 1 or not exists(id) then return end
              params:set(id, on(id) and 1 or 2)
@@ -466,7 +489,7 @@ end
 -- backwards and back to however many were
 local function swarm_rev(p)
   local id = p .. "_reverse"
-  return { label = "REV", col = C.RED,
+  return { id = id, label = "REV", col = C.RED,
     lit = function()
       if on(p .. "_play") then return params:get(p .. "_speed") < 0 end
       return params:get(id) == 1
@@ -539,6 +562,56 @@ local FREEZE_ALL = held("FREEZE", "FREEZE ALL", C.CYAN,
                         { { "m_lock", 2 }, { "n_lock", 2 }, { "s_hold", 2 } })
 local DLY_HOLD = tog("s_hold", "HOLD", "DELAY HOLD", C.BLUE)
 
+-- PERFORM's four buttons: held, the macro is in. With K10 held they pick the
+-- macro to map instead.
+local function macro_acts(pick)
+  local t = {}
+  for b = 1, 4 do
+    local function i() return A.macros.KNOBS + b end
+    t[b] = { label = function() return A.macros.label(i()) end,
+      col = pick and C.WHITE or ({ C.RED, C.CYAN, C.BLUE, C.AMBER })[b],
+      lit = function()
+        if pick then return A.macros.sel == i() end
+        return params:get(A.macros.IDS[i()]) == 1
+      end,
+      fn = function(z)
+        if not pick then
+          A.macros.press(i(), z)
+          say_switch(A.macros.label(i()), z == 1)
+        elseif z == 1 then
+          A.macros.sel = i()
+          if S.map then S.map.used = true end
+          say("MAP", A.macros.label(i()))
+        end
+      end }
+  end
+  return t
+end
+
+-- K10 and SHIFT held: the page's switches, to map all the way
+local function switch_acts(set)
+  local MC, t = A.macros, {}
+  for b = 1, 4 do
+    local a = set[b]
+    if a and a.id and MC.can(a.id) then
+      t[b] = { label = a.label, col = C.WHITE,
+        lit = function() return MC.depth(MC.sel, a.id) ~= nil end,
+        fn = function(z)
+          if z ~= 1 then return end
+          if S.map then S.map.used = true end
+          local gone = MC.unmap(MC.sel, a.id)
+          if not gone then MC.turn(MC.sel, a.id, 50) end   -- 50 detents: 100 %
+          say(MC.label(MC.sel) .. " > " .. a.label, gone and "REMOVED" or "MAPPED")
+        end }
+    end
+  end
+  return t
+end
+
+local function label_of(a)
+  return type(a.label) == "function" and a.label() or a.label
+end
+
 local ACTS = {
   swarm1 = swarm_acts(1), swarm2 = swarm_acts(2),
   reson = { [1] = { label = "STRING", col = C.CYAN, lit = function() return on("p_model") end,
@@ -553,9 +626,8 @@ local ACTS = {
                     if A.clear then A.clear(); say("DELAY", "CLEARED") end
                   end),
             [4] = DLY_HOLD },
-  perform = { REV_ALL, FREEZE_ALL,
-              held("ECHO", "DELAY HELD", C.BLUE, { { "s_hold", 2 } }),
-              held("CLEAN", "COLOUR OFF", C.AMBER, { { "bypass", 2 } }) },
+  perform = macro_acts(false),
+  pickmacro = macro_acts(true),
   snap = { [1] = press("LOAD", function()
                    local sel = A.snap.state().sel
                    if S.temp then say("SNAPSHOT", "TEMP IS ON")
@@ -579,17 +651,26 @@ local ACTS = {
 }
 
 local function actions()
+  local pg = S.pages[S.page]
+  local own = (pg.acts == "swarm" and ACTS["swarm" .. pg.sw]) or ACTS[pg.acts] or {}
+  if S.map and S.map.macro then
+    return S.held[SHIFT] and switch_acts(own) or ACTS.pickmacro
+  end
   if S.map then return ACTS.map end
   if S.held[SHIFT] then return ACTS.shift end
-  local pg = S.pages[S.page]
-  if pg.acts == "swarm" then return ACTS["swarm" .. pg.sw] end
-  return ACTS[pg.acts] or {}
+  return own
+end
+
+-- how deep what is being mapped reaches a param, or nil
+local function map_depth(id)
+  if S.map.macro then return A.macros.depth(A.macros.sel, id) end
+  return A.matrix.depth(A.matrix.src, id)
 end
 
 local function send_actions(force)
   local a, t = actions(), {}
   for i = 1, 4 do
-    push_str(t, a[i] and a[i].label or "")
+    push_str(t, a[i] and label_of(a[i]) or "")
     t[#t + 1] = (a[i] and a[i].lit and a[i].lit()) and 1 or 0
   end
   local key = table.concat(t, ",")
@@ -616,14 +697,19 @@ end
 
 local function send_map(force)
   local t = { 0 }
-  local M = A.matrix
-  if S.map and M then
-    t[1] = 1
-    push_str(t, M.src_name(M.src))
-    local pg = S.pages[S.page]
+  local pg = S.pages[S.page]
+  -- on PERFORM the knobs pick the macro: their values stay up
+  if S.map and not (S.map.macro and pg.key == PERFORM) then
+    if S.map.macro then
+      t[1] = 2
+      push_str(t, "MAP " .. A.macros.label(A.macros.sel))
+    else
+      t[1] = 1
+      push_str(t, A.matrix.src_name(A.matrix.src))
+    end
     for i = 1, 8 do
       local sl = pg.slots[i]
-      local e = sl and sl[1] and M.depth(M.src, sl[1])
+      local e = sl and sl[1] and map_depth(sl[1])
       t[#t + 1] = not e and 0 or (e < 0 and 2 or 1)
       t[#t + 1] = e and math.floor(math.abs(e) * 100 + 0.5) or 0
     end
@@ -639,13 +725,13 @@ end
 -- the keys' lights
 -- ---------------------------------------------------------------------------
 
--- MOD held: the modules the source already reaches
+-- MOD or PERFORM held: the modules the source or macro already reaches
 local function mapped_keys()
-  local M, out = A.matrix, {}
+  local out = {}
   for _, pg in ipairs(S.pages) do
-    if not pg.source and pg.key ~= 10 then   -- PERFORM only repeats others
+    if not pg.source then
       for _, sl in ipairs(pg.slots) do
-        if sl[1] and M.depth(M.src, sl[1]) then out[pg.key] = true; break end
+        if sl[1] and map_depth(sl[1]) then out[pg.key] = true; break end
       end
     end
   end
@@ -662,14 +748,16 @@ local function key_colours()
   end
   if S.held[SHIFT] and not S.map and S.undo then k[2] = C.WHITE end
   local cur = S.pages[S.page].key
-  local mapped = S.map and A.matrix and mapped_keys()
+  local mapped = S.map and mapped_keys()
+  local macro = S.map and S.map.macro
   for n, col in pairs(PAGE_COLOUR) do
-    if mapped then k[n] = mapped[n] and C.MAGENTA or C.DIM
+    if mapped then k[n] = mapped[n] and (macro and C.WHITE or C.MAGENTA) or C.DIM
     else k[n] = (cur == n) and col or C.DIM end
   end
   if not LITE then k[SWARM] = S.swarm == 2 and C.CYAN or C.GREEN end
   k[TEMP] = S.temp and C.AMBER or C.DIM
-  k[MOD] = (S.map or cur == MOD) and C.MAGENTA or C.DIM
+  if macro then k[PERFORM] = C.WHITE end
+  k[MOD] = ((S.map and not macro) or cur == MOD) and C.MAGENTA or C.DIM
   k[SHIFT] = S.held[SHIFT] and C.WHITE or C.DIM
   return k
 end
@@ -901,6 +989,11 @@ end
 local function map_end()
   local m = S.map
   S.map = nil
+  if m.macro then
+    A.macros.tidy(A.macros.sel)
+    if not m.used and util.time() - m.t < TAP then page_key(PERFORM) end
+    return
+  end
   -- a route turned back to nothing is no route
   local M = A.matrix
   for id in pairs(m.ids) do
@@ -914,8 +1007,40 @@ local function map_end()
   end
 end
 
+-- the same with PERFORM held; n is the encoder
+local function macro_knob(n, sl, d, fine)
+  local MC, id = A.macros, sl and sl[1]
+  S.map.used = true
+  if n > 4 and S.pages[S.page].key == PERFORM then
+    if MC.sel ~= n - 4 then
+      MC.tidy(MC.sel)
+      MC.sel = n - 4
+    end
+    if not d and S.held[SHIFT] then
+      MC.clear(n - 4)
+      say(MC.label(n - 4), "CLEARED")
+    else
+      say("MAP", MC.label(n - 4))
+    end
+    return
+  end
+  if not id then return end
+  local who = MC.label(MC.sel) .. " > " .. sl[2]
+  if not d then
+    say(who, MC.unmap(MC.sel, id) and "REMOVED" or "--")
+    return
+  end
+  local e = MC.turn(MC.sel, id, d, fine)
+  if not e then say(sl[2], "NO MACRO")
+  elseif n <= 4 then
+    say(who, string.format("%+.0f%%", e * 100), 1, math.floor(e * 63 + 0.5) + 64)
+  end
+end
+
 -- a knob turned (or pushed: d nil) with MOD held
-local function map_knob(sl, d, fine, global)
+local function map_knob(n, sl, d, fine)
+  if S.map.macro then return macro_knob(n, sl, d, fine) end
+  local global = n <= 4
   local M, id = A.matrix, sl and sl[1]
   if not id then return end
   S.map.used = true
@@ -937,6 +1062,10 @@ end
 -- let go of everything held: achene unplugged, restarted, or pappus closing
 local function release_all()
   for name in pairs(S.punch) do punch(name, 0) end
+  if A.macros then
+    A.macros.release()
+    if S.map and S.map.macro then A.macros.tidy(A.macros.sel) end
+  end
   if S.temp then temp_end() end
   if S.snapping then S.snapping = nil; A.snap.release() end
   S.map, S.held, S.pushed, S.acts = nil, {}, {}, {}
@@ -970,7 +1099,11 @@ local function key(n, z)
   end
   if n == MOD then
     if not A.matrix then return end
-    if z == 1 then S.map = { t = util.time(), ids = {} }
+    if z == 1 and not S.map then S.map = { t = util.time(), ids = {} }
+    elseif z == 0 and S.map and not S.map.macro then map_end() end
+    return
+  elseif n == PERFORM and A.macros and not (S.map and not S.map.macro) then
+    if z == 1 then S.map = { t = util.time(), macro = true, ids = {} }
     elseif S.map then map_end() end
     return
   elseif n == TEMP then
@@ -995,13 +1128,15 @@ local function enc(n, d)
   local sl
   if n <= 4 then sl = S.globals[n] else sl = pg.slots[n - 4] end
   if S.map then
-    map_knob(sl, d, fine, n <= 4)
+    map_knob(n, sl, d, fine)
   elseif n > 4 and pg.matrix then
     matrix_enc(n, d)
   elseif not sl then
     return
   elseif sl.v then
     sl.v.turn(d)
+  elseif A.macros and A.macros.armed and pg.key ~= PERFORM then
+    macro_map(sl[1], d)       -- being mapped on the norns (pappus.lua)
   elseif M and M.learn then
     -- armed on the norns, or by LEARN on MOD MATRIX
     M.touch(sl[1])
@@ -1026,7 +1161,7 @@ local function enc_push(n, z)
   S.pushed[n] = (z == 1) or nil
   if S.map then
     if z == 1 and n > 1 then
-      map_knob(n <= 4 and S.globals[n] or S.pages[S.page].slots[n - 4], nil)
+      map_knob(n, n <= 4 and S.globals[n] or S.pages[S.page].slots[n - 4], nil)
     end
     return
   end
@@ -1083,6 +1218,7 @@ end
 local function build_pages()
   S.pages = {}
   for _, pg in ipairs(ALL_PAGES) do
+    if pg.pick then pg.slots, pg.name = pg.pick() end
     if not (pg.sw == 2 and LITE) then S.pages[#S.pages + 1] = pg end
     -- on LITE swarm 2's knobs on the shared pages are blanks
     for i, sl in ipairs(pg.slots) do
@@ -1200,7 +1336,7 @@ end
 function A.setup(opts)
   A.status_fn = opts.status
   A.dice_fn = opts.dice
-  A.matrix = opts.matrix
+  A.matrix, A.macros = opts.matrix, opts.macros
   A.turn_fn = opts.turn
   A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
   A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap

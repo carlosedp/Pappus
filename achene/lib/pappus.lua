@@ -13,7 +13,9 @@
 --           (marked with a dot by the name), or fine where there is none
 -- K1-K4     what the bottom of the screen says
 -- K5 MATERIAL  K6 GRAIN  K7 RESONATOR  K8 COLOUR  K13 SPACE (again: next)
--- K9 SWARM 1/2  K10 PERFORM  K11 SNAPSHOTS  K12 SIGNAL
+-- K10 PERFORM: tapped, the macros' page; held, a turned knob is moved by the
+--     macro picked (there: E5-E12, K1-K4), a pushed one no more
+-- K9 SWARM 1/2  K11 SNAPSHOTS  K12 SIGNAL
 -- K14 TEMP: held, changes go back on release (two taps: stays on)
 -- K15 MOD: held, a turned knob is modulated that deep, a pushed one no more;
 --     tapped, MOD MATRIX, then the source's page
@@ -23,7 +25,7 @@
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "2.0.0"
+local VERSION = "2.1.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -55,7 +57,7 @@ local S = {
   matrix = nil,           -- MOD MATRIX's grid, when that is the page (see CMD_MATRIX)
   acts = {},              -- K1-K4: {{label, on}}
   marks = {},             -- per slot: {flags, pos} (see CMD_MARKS)
-  map = nil,              -- MOD held: {name, amt = {8 percents, nil: no route}}
+  map = nil,              -- MOD or PERFORM held: {name, amt = {8 percents, nil: no route}}
   keys = {},
   cpu = nil, gov = 0, lite = false,
   popup = nil, popup_until = 0,
@@ -250,7 +252,7 @@ local function redraw()
   end
   local pg = S.page
   if S.map then
-    local t = "MOD " .. S.map.name
+    local t = S.map.name
     screen_rect(0, 0, screen_text_width(t) + 2, 8, 1, true)
     screen_text(1, 0, t, 0)
   else
@@ -377,8 +379,10 @@ function event_sysex(b, port)
   elseif cmd == CMD_MARKS then
     for i = 1, 8 do S.marks[i] = {r.byte(), r.byte()} end
   elseif cmd == CMD_MAP then
-    if r.byte() == 1 then
-      S.map = {name = r.str(), amt = {}}
+    local by = r.byte()
+    if by > 0 then
+      -- 1 a modulation source, 2 a macro, whose name is the whole title
+      S.map = {name = (by == 1 and "MOD " or "") .. r.str(), amt = {}}
       for i = 1, 8 do
         local sign, pc = r.byte(), r.byte()
         S.map.amt[i] = sign > 0 and (sign == 2 and -pc or pc) or nil

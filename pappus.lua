@@ -169,6 +169,8 @@ SLOW = lite_mode(true)
 -- lib/achene.lua (and the controller's half in achene/lib/pappus.lua). Global for
 -- the same reason as LITE. It reads LITE, so it is loaded after it.
 achene = include("lib/achene")
+-- PERFORM's macros (lib/macros.lua), global for the same reason
+macros = include("lib/macros")
 
 -- MODAL's partials per voice that the ENGINE ACTUALLY RUNS. LITE builds
 -- twenty-four resonators out of the forty-eight - partials one to three of
@@ -663,6 +665,23 @@ local PAGES = {
     },
   },
   {
+    -- the eight macro knobs (lib/macros.lua). Their labels are their names,
+    -- so they follow a rename: cell_at asks. Not in snapshots (scene_ids).
+    name = "PERFORM",
+    kind = "perform",
+    rows = 2,
+    cells = {
+      { id = "macro1", label = "MAC 1", bipolar = true, macro = 1 },
+      { id = "macro2", label = "MAC 2", bipolar = true, macro = 2 },
+      { id = "macro3", label = "MAC 3", bipolar = true, macro = 3 },
+      { id = "macro4", label = "MAC 4", bipolar = true, macro = 4 },
+      { id = "macro5", label = "MAC 5", bipolar = true, macro = 5 },
+      { id = "macro6", label = "MAC 6", bipolar = true, macro = 6 },
+      { id = "macro7", label = "MAC 7", bipolar = true, macro = 7 },
+      { id = "macro8", label = "MAC 8", bipolar = true, macro = 8 },
+    },
+  },
+  {
     -- LAST IN THE LANE, on purpose. Everything before it is the instrument;
     -- this is what you do with the instrument once it sounds right, and it is
     -- the one page you arrive at by paging all the way to the end.
@@ -899,6 +918,7 @@ local mach = { t = 0.26, p = {}, r = {} }
 function cell_at(pg, i)
   local c = pg.cells[i]
   if not c then return nil end
+  if c.macro then c.label = macros.label(c.macro) return c end
   -- a GRAINSWARM's first page in TAPE mode: the tape's controls instead
   if pg.tape and params:get(swid(pg.sw, "play")) == 2 then
     return pg.tape[i] or c
@@ -2237,6 +2257,12 @@ local MOD_EXTRA = {
   { id = "mx_dim",    name = "H.DIM" },
   { id = "m_speed",   name = "G1.SPEED" },
   { id = "n_speed",   name = "G2.SPEED" },
+  -- the macros are destinations too: an LFO on a macro moves all it moves.
+  -- New ones go at the END: psets store these by number.
+  { id = "macro1", name = "MACRO 1" }, { id = "macro2", name = "MACRO 2" },
+  { id = "macro3", name = "MACRO 3" }, { id = "macro4", name = "MACRO 4" },
+  { id = "macro5", name = "MACRO 5" }, { id = "macro6", name = "MACRO 6" },
+  { id = "macro7", name = "MACRO 7" }, { id = "macro8", name = "MACRO 8" },
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -2454,7 +2480,8 @@ local ENV_ID = { { d = "env_d1", a = "env_a1" }, { d = "env_d2", a = "env_a2" } 
 -- order: the rows' destinations in the order they were added, so a new row
 -- goes to the bottom (above + ADD) rather than wherever its destination
 -- sorts. keep: rows added here that have no route yet (shown, not saved).
-MX = { row = 1, col = 1, top = 1, src = 1, learn = nil, order = {}, keep = {} }
+MX = { row = 1, col = 1, top = 1, src = 1, learn = nil, order = {}, keep = {},
+       base = {} }   -- base: what each modulated knob was at, for mod_apply
 MX.NSRC = 9
 MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E" }
 MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV" }
@@ -2758,6 +2785,10 @@ local function mod_apply()
     end
   end
 
+  -- the macros, after what modulates them is summed. Not under LFO BYPASS:
+  -- they are knobs, not modulation.
+  macros.apply(acc, seen)
+
   -- Applying a destination means calling that parameter's OWN action with the
   -- modulated value. For most that is the engine send it already had; for the
   -- ones whose action recomputes something in Lua - the tap table, the voice
@@ -2767,6 +2798,14 @@ local function mod_apply()
   for id, delta in pairs(acc) do
     if mod_delta[id] ~= delta then
       mod_delta[id] = delta
+      changed = true
+    end
+    -- its own knob moved: the param's action has just sent the plain value,
+    -- and an offset that stands still (a macro's) would never be sent again
+    local b = params:get(id)
+    if MX.base[id] ~= b then
+      MX.base[id] = b
+      mod_sent[id] = nil
       changed = true
     end
   end
@@ -2786,6 +2825,7 @@ local function mod_apply()
       local id = stale[i]
       mod_delta[id] = nil
       mod_sent[id] = nil
+      MX.base[id] = nil
     end
     changed = true
   end
@@ -3631,6 +3671,7 @@ local function add_params()
 
   params:add_option("mi_vel", "velocity to level", { "off", "on" }, 2)
 
+  macros.add_params()
   achene.add_params()
 
   params:add_option("mx_dim", "dim output", { "off", "on" }, 1)
@@ -3837,7 +3878,7 @@ end
 local function sos_amount(w)
   w = w or 1
   local s = params:get(swid(w, "sos"))
-  if params:get(swid(w, "lock")) == 2 then s = 1 end
+  if pval(swid(w, "lock")) == 2 then s = 1 end   -- pval: a macro can hold it
   return s
 end
 
@@ -4129,7 +4170,7 @@ local function scene_ids()
     if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
   end
   for _, pg in ipairs(PAGES) do
-    if pg.kind ~= "ritratt" then
+    if pg.kind ~= "ritratt" and pg.kind ~= "perform" then
       for _, c in ipairs(pg.cells) do
         add(c.id); add(c.mode); add(c.alt)
         -- the swapped-in parameter is a real setting even when it is not the
@@ -4156,6 +4197,8 @@ end
 function temp_ids()
   local out = { "m_src", "n_src" }
   for _, id in ipairs(SIDS) do out[#out + 1] = id end
+  -- no snapshot has the macros' knobs, but a turn of one is a change
+  for i = 1, macros.KNOBS do out[#out + 1] = macros.IDS[i] end
   return out
 end
 
@@ -4837,6 +4880,12 @@ function init()
 
   params:bang()
 
+  macros.setup({
+    can = function(id) return MX.index_of(id) ~= nil end,
+    text = function(id) local di = MX.index_of(id) return di and MX.dest_name(di) or id end,
+    refresh = mod_apply,
+  })
+
   SIDS = scene_ids()
   do
     local path = scene_path()
@@ -5006,6 +5055,7 @@ function init()
     status = function() return cpu, gov_level end,
     dice = function(ids, amount) return dice_roll(ids, amount) end,
     matrix = MX,
+    macros = macros,
     turn = bump,
     mod = mod_pos,
     show = page_show,
@@ -5057,6 +5107,7 @@ function cleanup()
   -- sclang forever, for a page no longer on screen.
   for i = 1, 7 do stop_poll("meter" .. i) end
   achene.cleanup()
+  macros.cleanup()
   monitor_restore()
 end
 
@@ -5146,6 +5197,12 @@ function enc(n, d)
   -- live here. A knob that cannot do anything is worse than no knob, and the
   -- cell is drawn dimmed to say so.
   if c.id == "clock_tempo" and clock_external() then return end
+  -- a macro being mapped (long K3 on PERFORM): the control turned is one it
+  -- moves, as far as it is turned
+  if macros.armed and pg.kind ~= "perform" and (n == 2 or n == 3) then
+    macro_map((n == 2) and c.id or (c.mode or c.alt or c.id), d)
+    return
+  end
   -- MOD MATRIX LEARN: the control being turned is the destination
   if MX.learn then MX.touch((n == 2) and c.id or (c.mode or c.alt or c.id)) end
   if n == 2 then
@@ -5161,6 +5218,32 @@ function enc(n, d)
       bump(c.id, d, true)
     end
   end
+  -- a macro's offset back on top of it at once, not a modulation tick later
+  mod_apply()
+end
+
+-- Mapping a macro from the norns: long K3 on its cell arms it, any control
+-- turned after that, on any page, is mapped by how far it is turned (nil: a
+-- long K2, unmapped), and a long K3 anywhere ends it.
+function macro_map(id, d)
+  local i = macros.armed
+  if not d then
+    MX.say(macros.unmap(i, id) and "UNMAPPED" or "NOT MAPPED", 1.2)
+    return
+  end
+  local e = macros.turn(i, id, d)
+  MX.say(e and string.format("%s %+d%%", macros.text(id), util.round(e * 100)) or "NO MACRO HERE", 1.2)
+end
+
+function macro_arm(i)
+  if macros.armed then
+    macros.tidy(macros.armed)
+    macros.armed = nil
+    MX.say("MAPPED", 0.9)
+    return
+  end
+  MX.learn = nil
+  macros.armed, macros.sel = i, i
 end
 
 -- a grid key released after a page change would otherwise leave the encoders
@@ -5288,7 +5371,11 @@ function key(n, z)
       local held = k2_held_at and (util.time() - k2_held_at) or 0
       k2_held_at = nil
       if held > 0.4 then
-        if PAGES[page].kind == "ritratt" then
+        if macros.armed then
+          local c = PAGES[page].kind ~= "matrix" and cell_at(PAGES[page], sel[page])
+          if c and c.macro then macros.clear(c.macro); MX.say("CLEARED")
+          elseif c then macro_map(c.id) end
+        elseif PAGES[page].kind == "ritratt" then
           snap_recall(snap_state().sel)
           snap_pulse(snap_state().sel)
         elseif PAGES[page].kind == "matrix" then
@@ -5325,7 +5412,9 @@ function key(n, z)
         return
       end
       if held > 0.4 then
-        if PAGES[page].kind == "matrix" then
+        if macros.armed or PAGES[page].kind == "perform" then
+          macro_arm(sel[page])
+        elseif PAGES[page].kind == "matrix" then
           MX.arm()
         else
           local id = PAGES[page].toggle
@@ -6056,7 +6145,7 @@ function draw_waveform()
   -- someone to "HOLD K3 TO UNLOCK" when a snapshot loaded with SOS itself
   -- maxed would be a lie - K3 flips lock_on straight back to false and the
   -- buffer is still frozen because SOS never moved.
-  local lock_on = params:get(swid(w, "lock")) == 2
+  local lock_on = pval(swid(w, "lock")) == 2
   local norm = math.max(V.wave_peak, 0.03)
   draw_swarm_badge(w, WAVE_TOP, WAVE_H)
 
@@ -6441,7 +6530,7 @@ function draw_kuluri()
   local top, h = WAVE_TOP, WAVE_H
   local bot = top + h
   local cy = top + (h / 2)
-  local byp = (params:get("bypass") == 2)
+  local byp = (pval("bypass") == 2)
 
   -- ANTIALIASING, and this is the one page where it is genuinely expensive:
   -- the sheet is the largest run of stroked curves in the script, and an
@@ -6644,7 +6733,7 @@ function draw_stillel()
   local half = (h / 2) - 6
   local n = SSTEPS[params:get("s_steps")]
   local fb = params:get("s_feedback")
-  local held = params:get("s_hold") == 2
+  local held = pval("s_hold") == 2
 
   screen.aa(0)
 
@@ -7077,6 +7166,51 @@ function MX.scroll()
   if MX.row > MX.top + MX.ROWS - 1 then MX.top = MX.row - MX.ROWS + 1 end
   MX.top = util.clamp(MX.top, 1, math.max(1, #rows - MX.ROWS + 1))
   return di, rows
+end
+
+-- PERFORM: what the selected macro moves. Two columns of four: the name, and
+-- under it a bar from the middle, the outline how far it goes, the fill how
+-- far it is now.
+function draw_perform()
+  local i = util.clamp(sel[page], 1, macros.KNOBS)
+  local maps = macros.map[i]
+  if #maps == 0 then
+    local a = macros.armed and "TURN A CONTROL" or "NOTHING MAPPED"
+    local b = macros.armed and "ON ANY PAGE. HOLD K3: DONE" or "HOLD K3 TO MAP"
+    screen.level(macros.armed and 15 or 5)
+    screen.move(64 - screen.text_extents(a) / 2, 21)
+    screen.text(a)
+    screen.level(4)
+    screen.move(64 - screen.text_extents(b) / 2, 30)
+    screen.text(b)
+    return
+  end
+  local v = pval(macros.IDS[i])
+  for k = 1, math.min(#maps, 6) do
+    local m = maps[k]
+    local x, y = ((k - 1) % 2) * 64, WAVE_TOP + 1 + ((k - 1) // 2) * 9
+    screen.level((k == 6 and #maps > 6) and 4 or 9)
+    screen.move(x + 1, y + 6)
+    if k == 6 and #maps > 6 then
+      screen.text("+" .. (#maps - 5) .. " MORE")
+      return
+    end
+    local name = macros.text(m.id)
+    while screen.text_extents(name) > 38 do name = name:sub(1, -2) end
+    screen.text(name)
+    local mid = x + 51
+    screen.level(3)
+    screen.rect(mid - 10, y + 3, 21, 1)
+    screen.fill()
+    screen.level(6)
+    local w = util.round(m.d * 10)
+    screen.rect(math.min(mid, mid + w), y + 2, math.abs(w) + 1, 3)
+    screen.fill()
+    screen.level(15)
+    w = util.round(m.d * v * 10)
+    screen.rect(math.min(mid, mid + w), y + 1, math.abs(w) + 1, 5)
+    screen.fill()
+  end
 end
 
 function draw_matrix()
@@ -8014,6 +8148,8 @@ function redraw()
   local mid, midlevel
   if dice_flash and util.time() < dice_flash.t then
     mid, midlevel = dice_flash.text, 15
+  elseif macros.armed then
+    mid, midlevel = "MAP " .. macros.label(macros.armed), 15
   elseif cpu > 70 then
     mid, midlevel = (gov_level > 0)
       and string.format("CPU %d G%d", math.floor(cpu), gov_level)
@@ -8093,6 +8229,8 @@ function redraw()
     draw_spettru()
   elseif k == "delay" then
     draw_stillel()
+  elseif k == "perform" then
+    draw_perform()
   elseif k == "matrix" then
     draw_matrix()
   elseif k == "magna" then

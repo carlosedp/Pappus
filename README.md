@@ -31,8 +31,9 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 [FoundSoundsMM/pappus](https://github.com/FoundSoundsMM/pappus). Its first
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
-Then came features in the spirit of the Torso S-4. Everything below was
-tested on a Pi 3 norns. The numbers are in `HARDWARE-RESULTS.md`.
+Then came more ways to play it. Everything below was tested on a Pi 3 norns,
+except the newest: the macros and achene's current layout. The numbers are in
+`HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
 
@@ -63,7 +64,9 @@ tested on a Pi 3 norns. The numbers are in `HARDWARE-RESULTS.md`.
 - **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
   page, with LEARN (arm a source, turn any control).
 - **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
-- **[achene](#achene)** controller support, in an S-4 layout: pages of
+- **[Macros](#macros)**: eight knobs and four buttons on a PERFORM page, each
+  moving as many parameters as you like, on top of their settings.
+- **[achene](#achene)** controller support: a key for each module, pages of
   8 parameters, modulation by holding MOD and turning a knob, TEMP, punch-ins
   and snapshots. It is found automatically when it's plugged in.
 - The waveform tells you how to get sound in when nothing is recording.
@@ -203,11 +206,33 @@ has been held. Dice never touches output level, limiter, DIM, BUFFR, SOURCE,
 LOCK, HOLD, FREEZE, BYPASS, the sample files, or any modulation routing.
 PARAMS > PERFORMANCE also has **dice page** and **undo dice**.
 
+## macros
+
+**PERFORM**, the page after SIGNAL, has eight macros. Each moves any number
+of parameters, each by its own amount, on top of where they're set: at 0 a
+macro does nothing, and the parameters' own knobs never move. They come
+mapped to a first set (SIZE, SCATTR, SWARM, RING, DIRT, ECHO, SPACE, WOW).
+The page lists what the selected one moves.
+
+- **Hold K3** to map the selected macro. Then turn any control on any page: how
+  far you turn is how far the macro takes it at 100 %. **Hold K3** again when
+  done.
+- While mapping, **hold K2** to take the selected control off the macro, or on
+  PERFORM to clear it.
+- An LFO or the envelope can modulate a macro (MACRO 1–8 are destinations).
+- Four **buttons** work the same way, all the way in while held. They start as
+  REV, FREEZE, HOLD and CLEAN. They are on achene's K1–K4, and achene is
+  also where they're mapped.
+
+PARAMS > MACROS has all twelve, to put on a MIDI controller with PMAP, and
+their names. Snapshots leave macros alone. The mappings are remembered, and
+saved with psets.
+
 ## achene
 
 [achene](https://vfmod.com/achene) is a MIDI controller with twelve push
 encoders, sixteen lit keys and a screen, run by Lua scripts. With its pappus
-script, it plays pappus hands on, the way the S-4's panel does: eight
+script, it plays pappus hands on: eight
 parameters a page on its eight lower encoders, their names and values on its
 screen as the norns shows them.
 
@@ -228,9 +253,10 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
 | E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | the page's actions, named along the bottom of achene's screen: LOAD, TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
-| K5, K6, K7, K8, K13 | the modules, as on the S-4: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
+| K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
 | K9 | swarm 1 or 2 |
-| K10, K11, K12 | PERFORM (the main levels, and punch-ins on K1–K4), SNAPSHOTS, SIGNAL |
+| K10 | PERFORM: the eight macros, and four buttons on K1–K4. Hold it and turn a knob on any page to map it to the macro picked |
+| K11, K12 | SNAPSHOTS, SIGNAL |
 | K14 | TEMP: hold it, change anything, let go and it all goes back; two taps latch it |
 | K15 | MOD: hold it and turn a knob to modulate it, that deep; push the knob to remove it; K1/K2 pick the source. A tap opens MOD MATRIX, then the source's page |
 | K16 | SHIFT: turns are fine, a push resets, and K1–K4 are DICE, UNDO, REVERSE ALL and FREEZE ALL on every page |

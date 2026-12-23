@@ -17,7 +17,7 @@ and explanatory. Keep that style when editing near them.
 (Raspberry Pi 3), where upstream FULL sat at 90–100% CPU and upstream needed
 a cut-down LITE mode. Forum thread with the user reports:
 `llllllll.co/t/pappus-scatter-to-the-wind-norns-script/75202`. Second goal:
-S-4-style features.
+more ways to play it, hands on (`S4-FEATURES.md` is the working list).
 
 - Fork: `github.com/carlosedp/Pappus`, git remote `fork`. Work goes on
   `main` (the `pi3-engine-split` branch was merged into it and deleted on
@@ -38,6 +38,7 @@ S-4-style features.
 | `lib/Engine_Pappus.sc` | the engine class: buffers, buses, node creation, command routing, pausing, governor, sample loading, polls. |
 | `lib/pappus_graph.scd` | **all the DSP**: one SynthDef per module, node order, bus wiring, pause conditions, governor ladder, LITE skip list. Loaded by the engine at alloc *and* by the tests, so tests run the graph that ships. It's `.scd`, not `.sc`, on purpose: norns compiles every `.sc` under dust into the class library. |
 | `lib/achene.lua` | the achene controller's pages, protocol and MIDI (global `achene`, loaded with `include`). |
+| `lib/macros.lua` | PERFORM's macros: mappings, params, files (global `macros`). |
 | `achene/lib/pappus.lua` | the script that runs **on achene** (iii Lua, not norns). It sits in a `lib/` folder because norns' script menu skips paths with `/lib/` (also `/data/`, `/crow/`, `/test/`, `/docs/`); anywhere else norns lists it as a script. |
 | `achene/MANUAL.md` | the user manual for it (in the style of achene's own manuals); screens in `achene/images/` come from `SIM_SNAPS=dir test/achene_sim.sh` + achene's `tools/sim/png.py`. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
@@ -132,7 +133,7 @@ position to control rate: that smears dense 1× clouds (measured).
    on SHAPE).
 8. **DICE.** Hold K1 + K3 rolls the page, K1 + K2 undoes. `dice_amount`.
    Skip list `DICE_SKIP`; modulation destinations are never rolled.
-9. **achene.** Hands-on control from an achene controller (S-4-style pages
+9. **achene.** Hands-on control from an achene controller (pages
    of 8 on its encoders). achene sends CCs (relative turns, applied with
    `params:delta`); pappus sends SysEx with each slot's label, value text
    and position, so the controller script never changes with the pages.
@@ -175,7 +176,7 @@ position to control rate: that smears dense 1× clouds (measured).
    voice stealing pauses nodes. Measured with `norns_bench.py HOST nodes`
    (each node paused alone on the device) - see `HARDWARE-RESULTS.md`.
 
-14. **achene in the S-4's layout** (2026-12-23, its script 2.0.0;
+14. **achene's module layout** (2026-12-23, its script 2.0.0;
    desktop-tested only so far). K5-K8 and K13 are the modules, K1-K4 the
    page's actions, named on the screen (`ACTS` in `lib/achene.lua`, SysEx
    08), K9 the swarm, K14 TEMP, K15 MOD, K16 SHIFT. A slot's third field is
@@ -184,6 +185,17 @@ position to control rate: that smears dense 1× clouds (measured).
    the range, cube-rooted into the amount param). `page_show` makes the norns
    follow. `release_all` puts back whatever is held on unplug, restart and
    cleanup. Turns go through pappus's own `bump`, as the norns encoders do.
+
+15. **MACROS** (2026-12-23; desktop-tested only so far). `lib/macros.lua`:
+   `macro1`-`8` are knobs (−1..1), `macro9`-`12` momentary buttons. `mod_apply`
+   calls `macros.apply`, which adds value × depth to `mod_acc`, so params never
+   move and `pval` shows the result; it runs under LFO BYPASS too. Read a
+   switch a macro can hold (LOCK, BYPASS, HOLD) with `pval`, not `params:get`,
+   when drawing. `MX.base` resends an offset param when its own knob moves.
+   Mappings are in `macros.txt` and, per pset, `macros-NN.txt` (the paramset's
+   `action_write`/`read`/`delete`), never in snapshots. Macros 1-8 are at the
+   END of `MOD_DESTS`: psets store destinations by number. achene script
+   2.1.0: K10 held maps (`S.map.macro`), MAP's first byte is then 2.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
@@ -322,7 +334,7 @@ reporting.
   Torso's manual, v2.2.0) against pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.
 - Ideas not done: snapshot *blending* (forum request; upstream removed its
-  parameter morph); motion recording (S-4); plain non-granular playback for
+  parameter morph); motion recording; plain non-granular playback for
   loaded samples; pausing SHINE's PitchShift separately; screen-cost
   profiling (op counts per page).
 - Offer the branch upstream once it has been hardware-tested.
@@ -332,6 +344,9 @@ reporting.
 - Commit messages: what and why, with measured numbers. End with
   `Co-Authored-By:` per the session's attribution rule. Push to `fork`, never
   to `origin`.
+- Describe features on their own terms. No "like the S-4" comparisons in
+  docs, commit messages, comments or code (owner, 2026-12-23). Upstream's own
+  credits stay, and `S4-FEATURES.md` is the one place that compares.
 - Prove sound changes with the null tests; when a change is intentional, add
   a scenario that documents it, as `graph_test` does for the delay.
 - Never put a `.sc` file in the repo that isn't the engine (norns compiles

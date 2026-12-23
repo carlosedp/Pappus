@@ -3,7 +3,7 @@
 _pappus, hands on._
 
 This script turns achene into a control surface for **pappus**, the granular
-norns script, laid out like a Torso S-4. Eight parameters sit under your
+norns script. Eight parameters sit under your
 right hand, a page at a time, with a row of five keys below them for the
 modules. The four keys under the screen do what the screen says. Hold MOD
 and turn a knob to modulate it. achene's screen shows each value as the
@@ -18,7 +18,7 @@ norns shows it, and the norns shows the picture that goes with it.
 | Always     | SOS 1, SOS 2 and OUT on E2–E4, whatever page is up                                |
 | Modulation | hold MOD and turn a knob: how far you turn is how deep it goes                    |
 | TEMP       | hold it, change anything, let go: everything is back as it was                    |
-| Performing | punch-ins, a page of the main levels, snapshots, dice with undo                   |
+| Performing | eight macros and four punch-in buttons, snapshots, dice with undo                 |
 | Feel       | fast turns go further, a pushed knob turns its second value, SHIFT turns fine     |
 | Feedback   | values, live modulation, key lights, CPU and the governor come back from the norns |
 | Connection | USB from achene to the norns; the pages live in pappus, so there's nothing to map |
@@ -32,6 +32,7 @@ norns shows it, and the norns shows the picture that goes with it.
 - [The pages](#the-pages)
 - [K1–K4: the page's actions](#k1k4-the-pages-actions)
 - [Modulation](#modulation)
+- [Macros](#macros)
 - [TEMP](#temp)
 - [Snapshots](#snapshots)
 - [Dice](#dice)
@@ -126,7 +127,8 @@ part of a pset, since they're about your setup, not a sound).
 | K1–K4                | the page's actions: see [K1–K4](#k1k4-the-pages-actions)                        |
 | K5–K8, K13           | the modules. Again: the module's next page                                      |
 | K9                   | swarm 1 (green) or swarm 2 (cyan): which one K5 and K6 show                     |
-| K10, K11, K12        | PERFORM, SNAPSHOTS, SIGNAL                                                      |
+| K10                  | PERFORM; held, it maps a macro: see [Macros](#macros)                           |
+| K11, K12             | SNAPSHOTS, SIGNAL                                                               |
 | K14                  | [TEMP](#temp)                                                                   |
 | K15                  | MOD: see [Modulation](#modulation)                                              |
 | K16                  | SHIFT                                                                           |
@@ -301,10 +303,10 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 
 ### PERFORM
 
-The knobs you reach for while playing, from all over pappus: **PIT 1**,
-**PIT 2**, **SIZE 1** and **SIZE 2** on the top row; how much you hear of
-**RESON**, **DRIVE**, **DELAY** and **VERB** on the bottom one. K1–K4 are the
-punch-ins.
+Eight **macros** on E5–E12 and four **buttons** on K1–K4, each moving as many
+parameters as you like. See [Macros](#macros).
+
+![PERFORM: the macros](images/perform.png)
 
 ### SIGNAL
 
@@ -334,7 +336,9 @@ LOCK 1 ON, DELAY HOLD OFF.
 | RESONATOR | **STRING** or MODAL | | | **FREEZE** what's ringing |
 | COLOUR | | | | **BYP**: bypass |
 | DELAY, SPACE | **CLEAR** the delay | | | **HOLD** what's in the delay |
-| PERFORM, while held | **REV**: every grain backwards | **FREEZE** both buffers and the delay | **ECHO**: hold the delay | **CLEAN**: COLOUR off |
+| PERFORM, while held | **REV**: every grain backwards | **FREEZE** both buffers and the delay | **HOLD** the delay | **CLEAN**: COLOUR off |
+| PERFORM (K10) held, any page | pick button 1 to map | button 2 | button 3 | button 4 |
+| PERFORM and SHIFT held | map the page's switches: whichever of K1–K4 has one | | | |
 | SNAPSHOTS | **LOAD** | | **CLEAR**, hold | **SAVE**, hold |
 | SIGNAL | | | | **DIM** the output |
 | MOD MATRIX | **REMOVE** the route; on a name, the row | **LEARN**: the next knob turned gets a route | **HOLD** the LFOs | **BYP**: modulation off |
@@ -348,7 +352,8 @@ and key light here too.
 **Punch-ins** (the "while held" ones) put everything back as it was when you
 let go: REVERSE goes back to where it was on each swarm, and a swarm you'd
 locked yourself stays locked. If pappus stops or achene is unplugged while
-you're holding one, pappus puts things back too.
+you're holding one, pappus puts things back too. PERFORM's four are only
+what the buttons start as: you can [map them](#macros) to anything.
 
 ## Modulation
 
@@ -408,6 +413,57 @@ is a crossing with no route.
 
 **SHIFT + push E7** removes the route under the cursor, and **SHIFT + push
 E8** the whole row.
+
+## Macros
+
+A macro moves many parameters with one knob, each by its own amount. It
+**adds** to them: their own values and knobs stay where they are, and with
+the macro at 0 they sound as they're set. E5–E12 on PERFORM run from −100 %
+to +100 %, with 0 in the middle; SHIFT + push puts one back to 0. K1–K4 are
+macros too, all the way in while you hold them.
+
+They come mapped, to have something to play:
+
+| knob | macro | turned up |
+| --- | --- | --- |
+| E5 | SIZE | longer grains on both swarms |
+| E6 | SCATTR | more SPRAY on both swarms |
+| E7 | SWARM | more SWARM on both swarms |
+| E8 | RING | the RESONATOR up, ringing longer |
+| E9 | DIRT | DRIVE and some CRUSH |
+| E10 | ECHO | the DELAY up, with more feedback |
+| E11 | SPACE | more reverb, with some SHINE |
+| E12 | WOW | tape drift |
+
+**To map one**, hold **K10** (PERFORM):
+
+1. On the PERFORM page, push the knob of the macro you want (or press one of
+   K1–K4 for a button; that works on any page). A popup says MAP and its name.
+2. Still holding, go to any page and turn the knobs it should move. How far
+   you turn is how far the macro takes each one at 100 %. Turn left for the
+   other way. The top line says MAP and the macro, the cells show the
+   amounts, and the keys of the modules it reaches are lit white.
+3. Let go.
+
+![K10 held: SIZE moves LOSS by 30 %](images/mapmacro.png)
+
+Still holding K10, a pushed knob is taken off the macro. Holding **SHIFT**
+too, K1–K4 map the page's switches (LOCK, HOLD, BYP), which have no knob; press
+again to unmap. On the PERFORM page, SHIFT and a push clears that macro
+altogether.
+
+A macro can be modulated: hold K15 (MOD) and turn its knob, and one LFO moves
+everything it moves.
+
+**On the norns**, PERFORM is the page after SIGNAL. It lists what the
+selected macro moves. Hold K3 to map it, turn controls on any page, and hold
+K3 again when done. While mapping, a held K2 takes the selected control off,
+or on PERFORM clears the macro. PARAMS > MACROS has their names (up to 8
+characters), and all twelve can be put on any MIDI controller with norns'
+own MIDI mapping.
+
+Snapshots don't touch the macros: loading one changes the sound under them.
+pappus remembers the mappings, and a pset saves and loads its own.
 
 ## TEMP
 

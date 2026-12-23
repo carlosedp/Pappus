@@ -89,8 +89,8 @@ everything idle): none (Lua only) · low · medium · high.
 | [ ] | SPREAD: the modulation out of phase left to right | ⬜ | medium | L | Every destination would need a value per side. Not worth it. |
 | [ ] | **ADSR** modulator, triggered by MIDI notes or the grid               | ⬜     | none      | S      | Lua, on the existing mod metro, like the follower. Pairs well with MIDI notes.                                                                                                                                                                                        |
 | [ ] | WAVE's SKEW, FOLD, CURVE and OFFSET | 🟡 | none | S | In Lua, in the LFO shaper. |
-| [ ] | **Macros**: PERFORM's 8 knobs, each moving several parameters | 🟡 | none | M | achene's PERFORM page has eight useful knobs, but fixed ones. The S-4's macros add to the settings under them rather than replace them, belong to the project rather than a scene, and are mapped by holding PERFORM and turning, like MOD. `MX.turn` and `mod_acc` are most of the mechanism. |
-| [ ] | **Punch-ins**, 4 momentary buttons | 🟡 | none | S, with macros | Four on achene's PERFORM page (REV, FREEZE, ECHO, CLEAN), fixed. On the S-4 they are four more macros. |
+| [x] | **Macros**: PERFORM's 8 knobs, each moving several parameters | ✅ | none | | 2026-12-23. `lib/macros.lua`, a PERFORM page on the norns and on achene (hold K10 and turn). They add to the settings, belong to the set-up rather than a snapshot, can be modulated and renamed. |
+| [x] | **Punch-ins**, 4 momentary buttons | ✅ | none | | 2026-12-23. Macros 9-12, on achene's K1-K4 on PERFORM; they start as REV, FREEZE, HOLD, CLEAN. |
 | [x] | **TEMP**: hold, change anything, release to go back | ✅ | none | | achene's K14 (2026-12-23); two taps latch it. |
 | [x] | Scenes / snapshots | ✅ | | | 120 snapshots with audio, grid and page; on achene too (K11). |
 | [ ] | **Quick, quantised scene launch** | ⬜ | none | M | A recall takes about 2.3 s, most of it fade. When the audio is the same (or kept), it could change on the next bar with a short duck. |
@@ -117,19 +117,46 @@ everything idle): none (Lua only) · low · medium · high.
 
 ---
 
+## Screens, layout and feedback
+
+Ideas from going through every screen as rendered on the desktop
+(2026-12-23). To be discussed with the owner before any of it is built. All
+Lua, no DSP; on the norns, drawing costs CPU, so measure on the Pi 3.
+
+|     | where  | what is weak now | idea | effort |
+| --- | ------ | ---------------- | ---- | ------ |
+| [ ] | both   | Names and order differ: RATE / TIME, FEEDBK / FDBK, POSN / POS, LEVEL / OUT, and the cells sit in other places | One name and one order for each parameter on both | M |
+| [ ] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light | S |
+| [ ] | norns  | The names of cells that aren't selected are very dim | Raise their level; check on the real screen | S |
+| [ ] | norns  | Only the selected cell shows its value | The value in place of the name for a moment on any control that moves, from achene, MIDI or a macro too | S |
+| [ ] | norns  | The waveform's hints (RAISE SOS FOR GRAINS) are drawn over the waveform and the grains | Their own line, or only while the band is empty | S |
+| [ ] | norns  | SNAPSHOTS: 120 slots, near invisible when empty, and only a number for each | Brighter slots, the last one loaded marked, names | M |
+| [ ] | norns  | MODNI pages don't say what DEST A and B are until selected | The destinations' names beside the waves | S |
+| [ ] | norns  | PERFORM doesn't show the four buttons, or let them be mapped | A row for them, and a way to select them | S |
+| [ ] | achene | A popup covers most of the page, the neighbours of the knob included | One line at the top or bottom, with the value large only where it is needed | S |
+| [ ] | achene | Every page is eight numbers; the pictures are only on the norns | A picture for the pages that need one: the buffer with its window and playhead, the euclid steps, the LFO's wave, the delay's taps | L |
+| [ ] | achene | SOS 1, SOS 2 and OUT can't be seen without turning them | Three small bars in the top line, in place of the page count | S |
+| [ ] | achene | The keys' lights only say on or off | The beat on one key, the input level on K5, the source's movement on K15 | S |
+
+---
+
 ## Suggested order
 
 1. ~~**Tape playback + varispeed.**~~ Done.
-2. ~~**achene in the S-4's layout**: modules, actions, push for a second value,
+2. ~~**achene's module layout**: modules, actions, push for a second value,
    hold MOD to map, TEMP, the norns following.~~ Done 2026-12-23, not yet
    tried on the hardware.
-3. **Macros + assignable punch-ins.** Lua only.
-4. **Quick, quantised snapshot launch**, and Program Change.
-5. **Loop recording** (REC / OVERDUB).
-6. **Morph filter** and **DJ filter**. The first of these to add DSP: finish
+3. ~~**Macros + assignable punch-ins.**~~ Done 2026-12-23, not yet tried on
+   the hardware.
+4. **Screens, layout and feedback** (above): first a try of 2 and 3 on the
+   hardware, then agree on the list and do the small ones, before steps 5 and
+   6 add more to every screen. achene's pictures can come later.
+5. **Quick, quantised snapshot launch**, and Program Change.
+6. **Loop recording** (REC / OVERDUB).
+7. **Morph filter** and **DJ filter**. The first of these to add DSP: finish
    the hardware checklist (`TESTING-ON-NORNS.md`, sections 6-11) before it.
-7. More destinations per source, ADSR, per-grain random.
-8. Later: grain feedback, slices, varispeed recording, scene chains, DISC.
+8. More destinations per source, ADSR, per-grain random.
+9. Later: grain feedback, slices, varispeed recording, scene chains, DISC.
    **POLY** only if there's CPU to spare.
 
 Everything that adds DSP must follow the rules in `AGENTS.md`: its own

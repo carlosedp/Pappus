@@ -10,12 +10,12 @@
 --   * hello gets a PAGE, KEYS and STATUS; the SysEx is framed and 7-bit
 --   * a turn moves the parameter by its own steps and a VALUE follows
 --   * fine turns (encoder held, or SHIFT) move a control less
---   * E1 pages, the S-4's five device keys jump to a module and step through
+--   * E1 pages, the five module keys jump to a module and step through
 --     it, K9 swaps swarms
 --   * push + turn moves a slot's second value, fine where it has none
 --   * K1-K4 do what ACTIONS says, and SHIFT changes what that is
 --   * MARKS says what is modulated and where; MOD held maps by turning, a
---     push unmaps, and letting go lands where the S-4 would
+--     push unmaps, and letting go stays, or goes to the source's page
 --   * TEMP puts everything back, held or latched, around a punch-in too
 --   * the norns follows achene's pages, unless told not to
 --   * SNAPSHOTS saves on a hold only, and won't load an empty slot
@@ -26,6 +26,8 @@
 --   * DICE rolls only this page and UNDO restores it exactly
 --   * SHIFT + push puts a parameter back to its default
 --   * sharing the notes port: achene's channel is never notes, notes still play
+--   * PERFORM is the macros: turned, held, mapped with K10, picked, cleared,
+--     renamed, modulated
 --   * cleanup lets go of a held punch-in, and says BYE
 --   * PLAY = TAPE turns the GRAIN page into the TAPE page, and back
 --   * MOD MATRIX: a PAGE then a MATRIX with the grid; E5-E8 drive the
@@ -39,6 +41,7 @@ mock.install("lib/Engine_Pappus.sc")
 local SETTINGS = norns.state.data .. "achene.txt"
 os.execute("mkdir -p " .. norns.state.data)   -- norns makes it
 os.remove(SETTINGS)   -- a fresh norns: achene on AUTO
+os.remove(norns.state.data .. "macros.txt")
 dofile("pappus.lua")
 init()
 
@@ -357,10 +360,86 @@ check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "K3 release did not put RE
 local hold0 = params:get("s_hold")
 tap(10)          -- PERFORM has them without SHIFT
 key(2, 1)
-check(params:get("m_lock") == 2 and params:get("s_hold") == 2, "FREEZE held did not freeze")
-key(2, 0)
+check(pval("m_lock") == 2 and pval("s_hold") == 2, "FREEZE held did not freeze")
 check(params:get("m_lock") == lock0 and params:get("s_hold") == hold0,
+      "FREEZE moved the settings under it")
+key(2, 0)
+check(pval("m_lock") == lock0 and pval("s_hold") == hold0,
       "FREEZE release did not unfreeze")
+
+-- ----------------------------------------------------------------- macros
+local function keys_now()
+  local k = {}
+  S.keys_dirty = true; A.tick()
+  for v in S.sent_keys:gmatch("%d+") do k[#k + 1] = tonumber(v) end
+  return k
+end
+do
+  local MC = macros
+  check(S.pages[S.page].slots[1][2] == "SIZE", "PERFORM's first macro is not SIZE")
+  local a = acts_msg()
+  check(a[1][1] == "REV" and a[2][1] == "FREEZE" and a[4][1] == "CLEAN", "PERFORM's buttons are wrong")
+  turn(5, 10)
+  check(params:get("macro1") > 0 and pval("m_size") > params:get("m_size"), "E5 did not turn macro 1")
+  params:set("macro1", 0)
+  -- K10 held: E5-E12 pick on PERFORM, map on any other page
+  mock.advance_time(1)
+  key(10, 1); turn(8, 1)
+  check(MC.sel == 4 and params:get("macro4") == 0, "K10 + E8 did not pick macro 4")
+  A.tick()
+  check(S.sent_map == "0", "MAP hides the macros on PERFORM")
+  tap(8); check(at() == "COLOUR", "a page key does not work with K10 held")
+  local crush = params:get("crush")
+  turn(6, 10)
+  check(math.abs((MC.depth(4, "crush") or 0) - 0.2) < 1e-6, "K10 + CRUSH is not mapped 20 %")
+  check(params:get("crush") == crush, "the mapped knob also turned CRUSH")
+  A.tick(); messages(); S.dirty = true; A.tick()
+  local r = reader(find(messages(), 10).bytes)
+  check(r.byte() == 2 and r.str() == "MAP RING", "MAP's title is wrong")
+  r.byte(); r.byte()
+  check(r.byte() == 1 and r.byte() == 20, "MAP does not show the macro's depth")
+  local k = keys_now()
+  check(k[8] == A.COLOURS.WHITE and k[7] == A.COLOURS.WHITE and k[13] == A.COLOURS.DIM
+        and k[10] == A.COLOURS.WHITE and k[15] == A.COLOURS.DIM,
+        "the modules a macro reaches are not lit: " .. S.sent_keys)
+  push(6, 1); push(6, 0)
+  check(MC.depth(4, "crush") == nil, "K10 + push did not unmap")
+  turn(6, 2); turn(6, -2)
+  -- a button, and a switch, which has no knob
+  a = acts_msg()
+  check(a[4][1] == "CLEAN" and a[1][2] == 0, "K10 held does not offer the buttons")
+  tap(1); check(MC.sel == 9, "K10 + K1 did not pick the first button")
+  key(16, 1)
+  a = acts_msg()
+  check(a[4][1] == "BYP" and a[4][2] == 0 and a[1][1] == "", "K10 + SHIFT does not offer the switches")
+  tap(4); check(MC.depth(9, "bypass") == 1, "K10 + SHIFT + K4 did not map BYPASS")
+  tap(4); check(MC.depth(9, "bypass") == nil, "again did not unmap it")
+  key(16, 0)
+  MC.sel = 4
+  key(15, 1); key(15, 0)
+  check(S.map and S.map.macro, "MOD tapped while mapping ended it")
+  key(10, 0)
+  check(S.map == nil and at() == "COLOUR", "letting go of K10 turned the page")
+  check(MC.depth(4, "crush") == nil, "a depth turned back to 0 is still mapped")
+  -- a macro is modulated like anything else
+  tap(10); check(at() == "PERFORM", "K10 tapped did not go to PERFORM")
+  MX.pick(3)
+  key(15, 1); turn(5, 10); mock.advance_time(1); key(15, 0)
+  check(params:get("lfo3_d1") == MX.index_of("macro1"), "MOD + E5 did not modulate macro 1")
+  params:set("lfo3_d1", 1); params:set("lfo3_a1", 0)
+  -- renamed: the page goes out again
+  A.tick(); A.tick(); messages()
+  params:set("macro2_name", "GRIT")
+  A.tick()
+  local pm = find(messages(), 1)
+  check(pm and page_msg(pm).slots[2].label == "GRIT", "a new name did not reach achene")
+  -- SHIFT + push with K10 held clears one
+  key(10, 1); key(16, 1); push(6, 1); push(6, 0); key(16, 0); mock.advance_time(1); key(10, 0)
+  check(#MC.map[2] == 0 and #MC.map[1] > 0, "K10 + SHIFT + push did not clear macro 2")
+  -- unplugged with a button held: let go
+  key(2, 1); cc(100, 127)
+  check(params:get("macro10") == 0, "a restart left a button in")
+end
 
 -- ------------------------------------------------------------------- dice
 tap(6)   -- SWARM 1 GRAIN
@@ -637,11 +716,14 @@ end
 -- ----------------------------------------------------------------- cleanup
 params:set("m_reverse", 0.4)
 PORT = 5   -- where the settings test left achene
-tap(10); key(1, 1)
+key(16, 1); key(3, 1); key(16, 0)
 check(params:get("m_reverse") == 1, "REVERSE ALL is not in before cleanup")
+tap(10); key(4, 1)
+check(params:get("macro12") == 1, "CLEAN is not in before cleanup")
 key(14, 1); params:set("m_size", 0.9)
 mock.midi_port(5).sent = {}
 cleanup()
+check(params:get("macro12") == 0, "cleanup left a button in")
 check(math.abs(params:get("m_reverse") - 0.4) < 1e-9, "cleanup left REVERSE punched in")
 check(params:get("m_size") ~= 0.9, "cleanup left TEMP's changes in")
 do

@@ -13,6 +13,7 @@ local mock = require("mock_norns")
 mock.install("lib/Engine_Pappus.sc")
 local SETTINGS = norns.state.data .. "achene.txt"
 os.remove(SETTINGS)
+os.remove(norns.state.data .. "macros.txt")   -- the first set of macros
 dofile("pappus.lua")
 init()
 

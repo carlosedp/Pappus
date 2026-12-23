@@ -238,6 +238,36 @@ check("SHIFT + push E8 removes a row", has("G1.PITCH") and not has("F.WET"), scr
 key(7)
 rt()
 
+-- PERFORM: the macros; K10 held maps the one picked
+key(10)
+rt()
+check("K10: PERFORM", has("PERFORM") and has("SIZE") and has("SPACE") and has("CLEAN"), screen())
+enc(5, 15)
+enc(11, -10)
+tick(60)
+rt()
+check("a macro reads in percent", cell_text(0, 18) == "+30%", tostring(cell_text(0, 18)))
+tick(60)
+show()
+snap("achene_perform")
+key(10, 1)
+enc(5, 1)
+rt()
+check("K10 + E5 picks SIZE to map", has("MAP") and has("SIZE"), screen())
+key(8)
+enc(7, 15)
+rt()
+check("K10 held on COLOUR: MAP SIZE", has("MAP SIZE") and not has("MOD MAP"), screen())
+check("LOSS is mapped 30 %", cell_text(64, 18) == "+30%", tostring(cell_text(64, 18)))
+tick(60)
+show()
+snap("achene_mapmacro")
+key(10, 0)
+rt()
+check("let go: COLOUR's values", not has("MAP SIZE") and has("COLOUR"), screen())
+key(7)
+rt()
+
 -- pappus gone quiet (norns off, unplugged, busy): its STATUS heartbeat comes
 -- every second, so after 3.5 s without a word achene stops showing a page
 -- it can no longer trust, and says so

@@ -49,9 +49,10 @@ end
 
 function Params:add_separator(id, name) end
 
-function Params:add_control(id, name, spec)
+function Params:add_control(id, name, spec, formatter)
   assert(not self.byid[id], "duplicate param id: " .. id)
   local p = { id = id, name = name, controlspec = spec, value = spec.default,
+              formatter = formatter, get = function(p) return p.value end,
               action = function() end }
   self.byid[id] = p
   table.insert(self.order, id)
@@ -74,6 +75,19 @@ function Params:add_trigger(id, name)
   table.insert(self.order, id)
 end
 
+function Params:add_text(id, name, txt)
+  assert(not self.byid[id], "duplicate param id: " .. id)
+  self.byid[id] = { id = id, name = name, text = true, value = txt or "",
+                    action = function() end }
+  table.insert(self.order, id)
+end
+
+-- momentary: 0 or 1
+function Params:add_binary(id, name, behavior, default)
+  self:add_number(id, name, 0, 1, default or 0)
+  self.byid[id].behavior = behavior
+end
+
 -- norns' file param: the value is a path, starting as the folder it browses
 function Params:add_file(id, name, path)
   assert(not self.byid[id], "duplicate param id: " .. id)
@@ -90,7 +104,7 @@ function Params:add_number(id, name, min, max, default)
 end
 
 local function is_number_param(p)
-  return p.options == nil and p.controlspec == nil and not p.file
+  return p.options == nil and p.controlspec == nil and not p.file and not p.text
     and not p.trigger
 end
 
@@ -106,7 +120,7 @@ function Params:get(id) return self:lookup_param(id).value end
 
 function Params:set(id, v, silent)
   local p = self:lookup_param(id)
-  if p.file then
+  if p.file or p.text then
     p.value = v
     if not silent then p.action(v) end
     return
@@ -164,6 +178,8 @@ end
 function Params:string(id)
   local p = self:lookup_param(id)
   if p.options then return p.options[p.value] end
+  if p.formatter then return p.formatter(p) end
+  if p.text then return p.value end
   if p.file then return tostring(p.value):match("[^/]*$") end
   if is_number_param(p) then return tostring(p.value) end
   return string.format("%.2f%s", p.value, p.controlspec.units or "")

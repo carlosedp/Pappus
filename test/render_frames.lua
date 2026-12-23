@@ -441,6 +441,19 @@ params:set("p_in1", 0.9); params:set("p_in2", 0.5)
 params:set("k_in1", 0.7); params:set("o_in2", 0.6)
 for q = 1, 3 do settle(2, 0.4, true); shot("10 SIGNAL flow " .. q) end
 
+-- PERFORM: the macros as they come, and one being mapped
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "perform" then goto_page(i) end end
+  params:set("macro1", 0.6); params:set("macro7", -0.3)
+  settle(4, 0.3, true); shot("11 PERFORM")
+  macros.turn(1, "drive", -20); macros.turn(1, "s_wet", 30)
+  macros.turn(1, "p_wet", 10); macros.turn(1, "loss", 10); macros.turn(1, "k_wow", 10)
+  settle(4, 0.3, true); shot("11 PERFORM many")
+  macros.clear(1); macro_arm(1)
+  settle(4, 0.3, true); shot("11 PERFORM mapping")
+  macro_arm(1); macros.defaults(); params:set("macro1", 0); params:set("macro7", 0)
+end
+
 -- the PAPPUS scene, at the end of the lane
 do
   local PP
