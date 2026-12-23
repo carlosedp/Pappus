@@ -344,7 +344,7 @@ function M.install(engine_sc_path)
     end,
   }
   _G.norns = _G.norns or {}
-  _G.norns.state = { data = "/tmp/mock-pappus-data/", name = "pappus",
+  _G.norns.state = { data = os.getenv("PAPPUS_MOCK_DATA") or "/tmp/mock-pappus-data/", name = "pappus",
                     mix = { monitor = 0 } }   -- the mixer's monitor level, dB
 
   local polls = {}

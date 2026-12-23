@@ -577,6 +577,22 @@ local PAGES = {
     },
   },
   {
+    -- between RESONATOR and DELAY in the chain, and so here: it filters what
+    -- the resonator lets through, struck or dry
+    name = "FILTER",
+    kind = "filter",
+    cols = 3,
+    rows = 2,
+    cells = {
+      { id = "f_freq",   label = "CUTOFF" },
+      { id = "f_res",    label = "RES"    },
+      { id = "f_morph",  label = "MORPH"  },
+      { id = "f_spread", label = "SPREAD" },
+      { id = "f_slope",  label = "SLOPE"  },
+      { id = "f_wet",    label = "WET"    },
+    },
+  },
+  {
     name = "DELAY",
     kind = "delay",
     toggle = "s_hold",
@@ -628,6 +644,8 @@ local PAGES = {
       { id = "r_verb",    label = "VERB" },
       { id = "r_decay",   label = "TIME" },
       { id = "r_shimmer", label = "SHINE", mode = "r_shimmer_mode" },
+      -- the DJ filter, over everything: it is the next thing in the chain
+      { id = "mx_dj",     label = "DJ", bipolar = true },
     },
   },
   { name = "MODNI_LFO_PAGES" },   -- placeholder, expanded below
@@ -1047,6 +1065,7 @@ end
 -- all: it steps by exactly one tenth of the grid, from the nearest point ON
 -- it, so it is a way of typing a number rather than a slower sweep.
 local function bump(id, d, fine)
+  if id == "mx_dj" and not fine then d = FLT.fast(d) end
   if is_option(id) or is_number(id) then
     params:delta(id, d)
     return
@@ -2337,6 +2356,8 @@ local MOD_LIST = {
   "macro1 MACRO 1", "macro2 MACRO 2", "macro3 MACRO 3", "macro4 MACRO 4",
   "macro5 MACRO 5", "macro6 MACRO 6", "macro7 MACRO 7", "macro8 MACRO 8",
   "r_freeze R.FREEZE",
+  "f_freq FL.CUTOFF", "f_res FL.RES", "f_morph FL.MORPH",
+  "f_spread FL.SPREAD", "f_slope FL.SLOPE", "f_wet FL.WET", "mx_dj S.DJ",
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -2943,6 +2964,62 @@ local function scan_noise_loops()
   return labels
 end
 
+-- FILTER and DJ: how their knobs read, and the curve they draw. The numbers
+-- are the engine's (pappus_filt and pappus_dj in lib/pappus_graph.scd).
+FLT = {}
+
+function FLT.hz(f)
+  if f < 1000 then return string.format("%.0fHz", f) end
+  return string.format("%.1fkHz", f / 1000)
+end
+
+function FLT.shape(m)
+  if m < 0.01 then return "LP" elseif m > 0.99 then return "HP" end
+  if math.abs(m - 0.5) < 0.005 then return "BP" end
+  if m < 0.5 then return string.format("LP/BP %.0f", m * 200) end
+  return string.format("BP/HP %.0f", (m * 200) - 100)
+end
+
+-- the DJ knob's cutoff and side (-1 a lowpass, 1 a highpass), or nil
+function FLT.dj_at(x)
+  local a = (math.abs(x) - 0.02) / 0.98
+  if a <= 0.0001 then return nil end
+  if x < 0 then return 14000 * ((90 / 14000) ^ a), -1, a end
+  return 18 * ((7000 / 18) ^ a), 1, a
+end
+
+-- DJ is a knob to be thrown: turned quickly, it goes further. The speed is in
+-- steps a second, smoothed over the last turns: up to 8 nothing changes, and
+-- from there each step grows, up to 6 times. achene has already stretched its
+-- own fast turns, so one turn never becomes more than 8 steps (0.16 of the
+-- knob) here. A pause or a turn back starts slow again.
+function FLT.fast(d)
+  local now, v = util.time(), FLT.speed or 0
+  local dt = now - (FLT.turned or 0)
+  FLT.turned = now
+  if dt > 0.15 or v * d < 0 then FLT.speed = 0; return d end
+  v = (0.6 * v) + (0.4 * d / math.max(dt, 0.01))
+  FLT.speed = v
+  local by = math.abs(d) * util.clamp(1 + ((math.abs(v) - 8) / 6), 1, 6)
+  by = math.min(by, math.max(8, math.abs(d)))
+  return (d < 0) and -by or by
+end
+
+function FLT.dj(x)
+  local f, side = FLT.dj_at(x)
+  if not f then return "OFF" end
+  return (side < 0 and "LP " or "HP ") .. FLT.hz(f)
+end
+
+-- One 12 dB stage's gain at f: r is f over the cutoff. Returned as the real
+-- and imaginary parts, since what is drawn is blended with the dry sound.
+function FLT.stage(r, q, lp, bp, hp)
+  local nr, ni = lp - (hp * r * r), bp * r
+  local dr, di = 1 - (r * r), r / q
+  local d = (dr * dr) + (di * di)
+  return ((nr * dr) + (ni * di)) / d, ((ni * dr) - (nr * di)) / d
+end
+
 local function add_params()
   -- The noise-source list, built once and shared by NOISE (on COLOUR) and
   -- GRAIN TYPE (on RESONATOR) - both pick from the same WHITE/PINK/DUST
@@ -3493,6 +3570,36 @@ local function add_params()
     if x == 1 then send_bank(true) end
   end)
 
+  -- FILTER, between the resonator and the delay. MORPH runs from lowpass
+  -- through bandpass to highpass; WET at 0 is out of the way, and paused.
+  params:add_separator("filter", "FILTER")
+
+  params:add_control("f_freq", "filter cutoff",
+    controlspec.new(20, 18000, "exp", 0, 800, "Hz"),
+    function(p) return FLT.hz(p:get()) end)
+  params:set_action("f_freq", function(x) engine.ffreq(x) end)
+
+  params:add_control("f_res", "filter resonance",
+    controlspec.new(0, 1, "lin", 0, 0.2, ""))
+  params:set_action("f_res", function(x) engine.fres(x) end)
+
+  params:add_control("f_morph", "filter morph",
+    controlspec.new(0, 1, "lin", 0, 0, ""),
+    function(p) return FLT.shape(p:get()) end)
+  params:set_action("f_morph", function(x) engine.fmorph(x) end)
+
+  -- the two sides' cutoffs apart: an octave each way at the top
+  params:add_control("f_spread", "filter spread",
+    controlspec.new(0, 1, "lin", 0, 0, ""))
+  params:set_action("f_spread", function(x) engine.fspread(x) end)
+
+  params:add_option("f_slope", "filter slope", { "12 dB", "24 dB" }, 1)
+  params:set_action("f_slope", function(x) engine.fslope(x - 1) end)
+
+  params:add_control("f_wet", "filter wet",
+    controlspec.new(0, 1, "lin", 0, 0, ""))
+  params:set_action("f_wet", function(x) engine.fwet(x) end)
+
   params:add_separator("stillel", "DELAY")
 
   -- EUCLID is density; its mode is the step count, so the knob and the mode
@@ -3719,6 +3826,13 @@ local function add_params()
   params:add_option("r_shimmer_mode", "shine interval",
     { "OCT", "5TH", "SCALE" }, 1)
   params:set_action("r_shimmer_mode", function() send_rshimmer() end)
+
+  -- DJ: one knob over the whole mix, after the reverb. Left closes a lowpass,
+  -- right opens a highpass, the middle is out of the way.
+  params:add_control("mx_dj", "dj filter",
+    controlspec.new(-1, 1, "lin", 0, 0, ""),
+    function(p) return FLT.dj(p:get()) end)
+  params:set_action("mx_dj", function(x) engine.djf(x) end)
 
   -- -0.1 dB, not -0.5. With the routing summing up to eight feeds the limiter
   -- is doing real work now, and the last tenth of a decibel of headroom is
@@ -4298,13 +4412,6 @@ local function scene_ids()
 end
 
 local SIDS
-
--- everything TEMP on achene puts back: what a snapshot stores, and the sources
-function temp_ids()
-  local out = { "m_src", "n_src" }
-  for _, id in ipairs(SIDS) do out[#out + 1] = id end
-  return out
-end
 
 -- everything TEMP on achene puts back: what a snapshot stores, and the sources
 function temp_ids()
@@ -5346,7 +5453,10 @@ end
 
 -- which module the TRIQ page has highlighted, as a POSITION in the chain
 
+-- norns hands over the keys as soon as the file is read, which is seconds
+-- before the engine is up and init has made the params. LOOP.ready: it has.
 function enc(n, d)
+  if not LOOP.ready then return end
   local pg = PAGES[page]
 
   if pg.kind == "matrix" then
@@ -5532,6 +5642,7 @@ function goto_lane_index(i)
 end
 
 function key(n, z)
+  if not LOOP.ready then return end
   if n >= 4 then
     -- pushable encoders arrive as extra keys on the hardware that has them
     if z == 1 then enc_push(n - 3) end
@@ -5735,7 +5846,7 @@ end
 -- output level, limiter and DIM, BUFFR (the loop), SOURCE, LOCK, HOLD,
 -- FREEZE, BYPASS, the sample files, and every modulation routing.
 DICE_SKIP = { snap_launch = true, macro9 = true, macro10 = true, macro11 = true, macro12 = true,
-  mx_out = true, mx_limit = true, mx_dim = true, m_buflen = true,
+  mx_out = true, mx_dj = true, mx_limit = true, mx_dim = true, m_buflen = true,
   n_buflen = true, m_src = true, n_src = true, bypass = true, m_lock = true,
   n_lock = true, m_sample = true, n_sample = true, s_hold = true,
   p_freeze = true, r_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
@@ -7472,7 +7583,70 @@ end
 -- Frozen, by K3 or by TIME at its top, it reaches all the way across and
 -- stands still. SPC.t is the picture's own clock, so that it can stop.
 SPC = { t = 0, at = 0 }
+
+-- A curve across the band, 20 Hz to 20 kHz, +15 to -45 dB. gain(f) is the
+-- filter's, as a plain factor.
+function FLT.curve(h, lev, gain)
+  local y0 = WAVE_TOP + (h * 0.25)
+  screen.level(lev)
+  for i = 0, 42 do
+    local db = 20 * math.log(math.max(gain(20 * (1000 ^ (i / 42))), 0.0001), 10)
+    local y = util.clamp(y0 - (db * h / 60), WAVE_TOP, WAVE_TOP + h)
+    if i == 0 then screen.move(1, y) else screen.line((i * 3) + 1, y) end
+  end
+  screen.stroke()
+end
+
+-- the frequency marks behind a curve: 100, 1k, 10k, and the 0 dB line
+function FLT.axis(h)
+  screen.level(1)
+  for _, f in ipairs({ 100, 1000, 10000 }) do
+    screen.rect(math.floor(math.log(f / 20) / math.log(1000) * 126) + 1, WAVE_TOP, 1, h)
+  end
+  screen.rect(1, WAVE_TOP + math.floor(h * 0.25), 126, 1)
+  screen.fill()
+end
+
+-- FILTER: its curve, where modulation has it and not just the knobs, with WET
+-- in it. SPREAD apart, the left's is the dimmer. A faint flat line: WET at 0.
+function draw_filter()
+  local h = 24
+  screen.aa(0)
+  FLT.axis(h)
+  local wet, spread = pval("f_wet"), pval("f_spread")
+  local steep, m = pval("f_slope") == 2, pval("f_morph") * 2
+  local q = 28 ^ pval("f_res")
+  local each = (0.7071 * q) ^ (steep and 0.5 or 1)
+  local lp, hp = math.max(1 - m, 0), math.max(m - 1, 0)
+  local bp, down = 1 - lp - hp, q ^ -0.5
+  for side = (spread > 0.01) and -1 or 1, 1, 2 do
+    local fc = util.clamp(pval("f_freq") * (2 ^ (spread * side)), 20, 18000)
+    local lev = (wet <= 0.001) and 3 or (side < 0 and 6 or 15)
+    FLT.curve(h, lev, function(f)
+      local a, b = FLT.stage(f / fc, each, lp, bp, hp)
+      if steep then a, b = (a * a) - (b * b), 2 * a * b end
+      a, b = 1 + (((a * down) - 1) * wet), b * down * wet
+      return math.sqrt((a * a) + (b * b))
+    end)
+  end
+end
+
+-- the DJ filter's, in the place of the tail while its cell is selected
+function FLT.draw_dj(h)
+  screen.aa(0)
+  FLT.axis(h)
+  local fc, side, k = FLT.dj_at(pval("mx_dj"))
+  FLT.curve(h, fc and 15 or 5, function(f)
+    if not fc then return 1 end
+    local a, b = FLT.stage(f / fc, 0.541, side < 0 and 1 or 0, 0, side > 0 and 1 or 0)
+    local c, d = FLT.stage(f / fc, 1.307 + (k * 1.1), side < 0 and 1 or 0, 0, side > 0 and 1 or 0)
+    return math.sqrt(((a * a) + (b * b)) * ((c * c) + (d * d)))
+  end)
+end
+
 function draw_space()
+  local sc = cell_at(PAGES[page], sel[page])
+  if sc and sc.id == "mx_dj" then FLT.draw_dj(38); return end
   local h = 41
   local cy = WAVE_TOP + math.floor(h / 2)
   local verb, time, shine = pval("r_verb"), pval("r_decay"), pval("r_shimmer")
@@ -8668,6 +8842,8 @@ function redraw()
     draw_vis_bracket(pg)
   elseif k == "spettru" then
     draw_spettru()
+  elseif k == "filter" then
+    draw_filter()
   elseif k == "delay" then
     draw_stillel()
   elseif k == "space" then
@@ -8744,7 +8920,7 @@ function grid_set_cell(cell, x, nc)
 end
 
 function g.key(x, y, z)
-  if y < 1 or y > NVOICE then return end
+  if y < 1 or y > NVOICE or not LOOP.ready then return end
 
   local kind = PAGES[page].kind
 

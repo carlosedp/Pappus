@@ -120,7 +120,7 @@ check(#dev.sent == 0, "achene sent while off")
 
 -- --------------------------------------------- every page names real params
 for _, pg in ipairs(S.pages) do
-  check(pg.matrix or pg.key == 11 or #pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
+  check(pg.matrix or pg.key == 11 or pg.name == "FILTER" or #pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
   for _, sl in ipairs(pg.slots) do
     for _, k in ipairs({ 1, 3 }) do
       if sl[k] then
@@ -289,6 +289,15 @@ turn(1, -5)
 check(S.page == 1, "E1 went below the first page")
 local function at() return S.pages[S.page].name end
 tap(7); check(at() == "RESONATOR", "K7 did not jump to RESONATOR")
+tap(7); check(at() == "FILTER", "K7 again did not step to FILTER")
+do
+  local function act(k) key(k, 1); key(k, 0) end
+  act(2); check(params:get("f_morph") == 0.5, "K2 on FILTER is not BP")
+  act(3); check(params:get("f_morph") == 1, "K3 on FILTER is not HP")
+  act(1); check(params:get("f_morph") == 0, "K1 on FILTER is not LP")
+  act(4); check(params:get("f_slope") == 2, "K4 on FILTER is not 24 dB")
+  act(4); check(params:get("f_slope") == 1, "K4 again is not 12 dB")
+end
 tap(13); check(at() == "DELAY", "K13 did not jump to DELAY")
 tap(13); check(at() == "SPACE", "K13 again did not step to SPACE")
 tap(13); check(at() == "DELAY", "K13 did not wrap within its module")
@@ -331,11 +340,11 @@ do
     end
   end
   local src = MX.src
-  local where = { { "RESONATOR", "spettru" }, { "DELAY", "delay" }, { "COLOUR", "shader" },
+  local where = { { "RESONATOR", "spettru" }, { "DELAY", "delay" }, { "FILTER", "filter" }, { "COLOUR", "shader" },
     { "SPACE", "space" }, { "MOD MATRIX", "matrix" }, { "SIGNAL", "hallat" },
     { "PERFORM", "perform" }, { "SNAPSHOTS", "ritratt" }, { "LFO 5", "magna", nil, 5 },
     { "SWARM 2 BUFFER", "grain2", 2 }, { "SWARM 1 GRAIN", "grain", 1 } }
-  if LITE then table.remove(where, 10) end     -- no swarm 2
+  if LITE then table.remove(where, 11) end     -- no swarm 2
   for _, w in ipairs(where) do
     local i = go(w[2], w[3], w[4])
     A.tick(); A.tick()
@@ -348,17 +357,17 @@ do
   -- a key press: the real way round
   go("spettru"); A.tick()
   _G.key(3, 1); _G.key(3, 0); A.tick()
-  check(at() == "DELAY", "K3 on the norns did not take achene along")
+  check(at() == "FILTER", "K3 on the norns did not take achene along")
   -- no page of its own for it: stay
   go("pappus"); A.tick()
-  check(at() == "DELAY", "achene left its page for one it does not have")
+  check(at() == "FILTER", "achene left its page for one it does not have")
   -- EUCLID shares BUFFER's norns page and is not swapped for it
   tap(6); A.tick(); tap(6); A.tick(); A.tick()
   check(at() == "SWARM 1 EUCLID", "achene was pulled off EUCLID to " .. at())
   -- a knob that turns the norns elsewhere (SPACE's LEVEL) leaves achene there
   go("space"); A.tick()
   local out = params:get("mx_out")
-  turn(10, 1); A.tick(); A.tick()
+  turn(11, 1); A.tick(); A.tick()
   check(np().kind == "hallat" and at() == "SPACE", "LEVEL on SPACE moved achene to " .. at())
   params:set("mx_out", out)
   -- held: not under a hand, but after it

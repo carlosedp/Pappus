@@ -245,6 +245,14 @@ position to control rate: that smears dense 1× clouds (measured).
    norns REC needs TAPE and the waveform selected: pages start on the
    waveform, and K1 + K3 there is dice.
 
+22. **FILTER and DJ** (2026-12-23; checked on the norns by script, not by ear).
+   Nodes `filt` (in place on `pre`, between the resonator and the delay) and
+   `dj` (in place on `out`, before `final`); params `f_*` and `mx_dj`. Both use
+   `svf` in the graph, which is sc3-plugins' `SVF`. `FLT` in pappus.lua has how
+   the knobs read and the curves drawn: keep its numbers those of the graph.
+   On achene FILTER is K7's second page, and DICE's amount moved from SPACE to
+   SNAPSHOTS to make room for DJ.
+
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its
@@ -288,6 +296,13 @@ Loop players: one shared player per bank on FULL too.
 - `Phasor`'s first-sample trigger isn't an edge (see the delay bug), and a
   trigger takes it to `resetPos` plus one step: to start AT a sample, reset
   to one step before it.
+- `SOS`, `LPF`, `HPF`, `RLPF` and `RHPF` keep a state scaled by the cutoff, so
+  they thump when it moves fast, and `RLPF` with a low Q is unstable near
+  19 kHz. For a cutoff that is played, use `svf` (its levels step once a block:
+  blend outside it). `filter_test` measures both.
+- (norns, not SC) Keys and encoders reach a script as soon as its file is read,
+  seconds before the engine is up and `init` runs: `key`, `enc` and `g.key` do
+  nothing until `LOOP.ready`.
 - Every UGen costs per-block overhead even at kr: about 20 extra kr UGens per
   voice measurably cost ~8% of a voice node.
 
@@ -302,7 +317,7 @@ cat > Containerfile <<'EOF'
 FROM docker.io/library/ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    supercollider-language supercollider-server sc3-plugins-server python3 jackd2 sox \
+    supercollider-language supercollider-server sc3-plugins-server sc3-plugins-language python3 jackd2 sox \
  && rm -rf /var/lib/apt/lists/*
 ENV QT_QPA_PLATFORM=offscreen
 EOF
@@ -331,13 +346,14 @@ The suite (from the repo root):
 | `python3 test/defload.py` | every node loads in scsynth with 64 wire buffers, FULL and LITE. |
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
+| `python3 test/filter_test.py` | FILTER and DJ: their curves against the analogue filter's, exact passthrough at rest, and no clicks when the knobs are thrown. |
 | `python3 test/freeze_test.py` | the reverb's FREEZE holds the tail's level, SHINE up too, and lets nothing new in. |
 | `python3 test/loop_test.py` | loop recording in the engine: the output nulls against itself one loop ago (length sent on time, early, late; overdubs, at -1x too), and the join doesn't click. `LOOP_DEBUG=1` says where a difference is. |
 | `python3 test/tape_test.py` | TAPE: pitch at each speed, level against the dry input, no clicks at the loop point or the record head (a 3.003 s buffer leaves a seam there), and a chirp plays backwards at negative speed. |
 | `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
 | `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |
 | `test/achene_sim.sh` | the achene script in achene's simulator, round trip through pappus in the mock (`test/achene_bridge.lua`). Needs an achene checkout (`ACHENE=`, default `../achene`). |
-| `for t in test/*_test.lua test/run_script.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. One at a time: they share the mock's data folder. Uses `test/mock_norns.lua`. |
+| `for t in test/*_test.lua test/run_script.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. One at a time, or each run with its own `PAPPUS_MOCK_DATA` folder: they share the mock's. Uses `test/mock_norns.lua`. |
 
 - The ~24 older NRT harnesses (`sos_test.py` etc.) target the pre-split single
   def. They stop with a note unless `PAPPUS_SINGLE_DEF_REF=f95080f` is set, and

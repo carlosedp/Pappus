@@ -18,7 +18,7 @@ why that matters).
 
 Usage:  python3 test/norns_check.py HOST [phase ...]
 phases: ui delay modal sample sample2 record reverse dice snap signal midi
-        lag reload lite   (default: all, about six minutes)
+        filter lag reload lite   (default: all, about six minutes)
 """
 import array
 import io
@@ -294,7 +294,7 @@ QUIET = dict(m_src=1, n_src=1, m_sos=0, n_sos=0, m_play=1, n_play=1,
              m_lock=1, n_lock=1, p_wet=0, p_grain=0, s_wet=0, s_diffuse=0,
              s_feedback=0, r_verb=0, r_shimmer=0, drive=0, crush=0, loss=0,
              noise=0, k_wow=0, m_swarm=0, n_swarm=0, m_voices=1, n_voices=1,
-             m_reverse=0, n_reverse=0)
+             m_reverse=0, n_reverse=0, f_wet=0, mx_dj=0)
 # only swarm 1, straight out, as a tape at its own speed
 TAPE = dict(m_play=2, m_speed=1, m_tpitch=0, m_tsync=1, m_win_start=0,
             m_win_end=1, p_in1=0, s_in1=0, k_in1=0, o_in1=1, o_in2=0,
@@ -747,6 +747,65 @@ def midi():
        "11 transport stop and start; internal clock runs again", "run %g, %g" % (stop, start))
 
 
+def tone(x, f):
+    """Level of one frequency, dB."""
+    k = 2 * math.pi * f / SR
+    c = sum(v * math.cos(k * i) for i, v in enumerate(x))
+    s = sum(v * math.sin(k * i) for i, v in enumerate(x))
+    return 20 * math.log10(max(2 * math.hypot(c, s) / len(x), 1e-7))
+
+
+def filters():
+    """FILTER and DJ: they filter, rest paused, and what they cost."""
+    sox("sox -n -r 48000 -c 2 -b 16 two.wav synth 4 sine 100 synth 4 sine mix 5000 gain -12")
+    setp(**QUIET)
+    ok(sample("two.wav"), "FILTER: 100 Hz and 5 kHz loaded")
+    setp(**dict(TAPE, p_in1=1, o_in1=0, f_freq=700, f_res=0, f_spread=0,
+                f_slope=2, f_morph=0))
+
+    def state(k):
+        return sc.do("Crone.engine.slotAt(\\nstate)[\\%s]" % k)
+
+    def both():
+        time.sleep(0.5)
+        x = record(0.5)[0]
+        return tone(x, 100), tone(x, 5000)
+
+    lo, hi = both()
+    ok(state("filt") == "off" and state("dj") == "off", "FILTER and DJ rest paused")
+    for label, kv, want in (
+            ("FILTER lowpass", dict(f_wet=1), (0, -60)),
+            ("FILTER bandpass", dict(f_morph=0.5), (-30, -30)),
+            ("FILTER highpass", dict(f_morph=1), (-60, 0)),
+            ("DJ left", dict(f_wet=0, f_morph=0, mx_dj=-0.6), (0, -60)),
+            ("DJ right", dict(mx_dj=0.6), (-60, 0)),
+            ("both out again", dict(mx_dj=0), (0, 0))):
+        setp(**kv)
+        a, b = both()
+        a, b = a - lo, b - hi
+        ok(all(abs(g) < 2.5 if w == 0 else g < w * 0.55
+               for g, w in zip((a, b), want)), label,
+           "100 Hz %+.0f dB, 5 kHz %+.0f dB" % (a, b))
+    time.sleep(1)
+    ok(state("filt") == "off" and state("dj") == "off", "... and are paused again")
+
+    def cost(on, off):
+        d = []
+        for _ in range(3):
+            setp(**off)
+            time.sleep(2.5)
+            a = cpu(3)
+            setp(**on)
+            time.sleep(2.5)
+            d.append(cpu(3) - a)
+        return sorted(d)[1]
+
+    note("FILTER's cost", "%.1f points" % cost(dict(f_wet=1), dict(f_wet=0)))
+    note("DJ's cost", "%.1f points" % cost(dict(mx_dj=-0.5), dict(mx_dj=0)))
+    setp(**QUIET)
+    lua.do('for _, id in ipairs({ "f_freq", "f_res", "f_slope", "f_morph" }) do param_reset(id) end')
+
+
 def lag():
     """10: encoders under load. Turns arrive 60 a second for four seconds a
     page; how late the script gets to them, and what a frame costs."""
@@ -759,7 +818,8 @@ def lag():
            'params:set("m_voices", 5) params:set("m_voices", 6)')
     time.sleep(6)
     for kind, sw in (("grain", 1), ("grain2", 1), ("spettru", None),
-                     ("shader", None), ("hallat", None), ("pappus", None)):
+                     ("filter", None), ("shader", None), ("hallat", None),
+                     ("pappus", None)):
         lua.do('''CHK_go("%s", %s) CHK_sel(CHK_pg().cells[2] and 2 or 1) CHK_l = nil
           local real, n, sum, mx = redraw, 0, 0, 0
           redraw = function() local t = util.time() real() local d = util.time() - t
@@ -829,6 +889,7 @@ def lite():
 PHASES = [("ui", ui), ("delay", delay), ("modal", modal), ("sample", samples),
           ("sample2", samples2), ("record", over), ("reverse", reverse),
           ("dice", dice), ("snap", snap), ("signal", signal), ("midi", midi),
+          ("filter", filters),
           ("lag", lag), ("reload", reload), ("lite", lite)]
 
 

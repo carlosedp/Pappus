@@ -143,7 +143,9 @@ part of a pset, since they're about your setup, not a sound).
 a detent. Turn slowly and each detent is one step. A pause or a turn back
 starts slow again. Choices (MODEL, SRC, ...), switches and counts (VOICES)
 always move one step a detent, so a fast turn can't skip past what you
-wanted. Fine turns (a pushed knob, or SHIFT) are never accelerated. To turn
+wanted. Fine turns (a pushed knob, or SHIFT) are never accelerated. **DJ** goes
+further still, so a quick turn throws it to either end; pappus does that part
+itself, so the setting below doesn't turn it off. To turn
 acceleration off, see [Settings](#settings).
 
 **Steps** are pappus's own: a turn on achene moves a parameter exactly as
@@ -185,14 +187,14 @@ A value too wide for its cell loses its unit first: "0.25 beats" shows as
 ## The pages
 
 E1 steps through every page, the modules in the order the sound goes through
-them: swarms, RESONATOR, DELAY, COLOUR, SPACE. Each module has a key; pressing it again goes
+them: swarms, RESONATOR, FILTER, DELAY, COLOUR, SPACE. Each module has a key; pressing it again goes
 to its next page. A key is lit in its colour while its module is up.
 
 | key | pages                                       | colour  |
 | --- | ------------------------------------------- | ------- |
 | K5  | SWARM BUFFER                                | amber   |
 | K6  | SWARM GRAIN (or SWARM TAPE), SWARM EUCLID   | green   |
-| K7  | RESONATOR                                   | cyan    |
+| K7  | RESONATOR, FILTER                           | cyan    |
 | K8  | COLOUR                                      | red     |
 | K13 | DELAY, SPACE                                | blue    |
 | K10 | PERFORM                                     | white   |
@@ -286,6 +288,21 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E11 | GRAIN | grit that rides on how loud the grains are | its type |
 | E12 | WET | how much of the resonator you hear |  |
 
+### FILTER
+
+Between the resonator and the delay. It does nothing until WET is up. K1–K3 go
+straight to LP, BP and HP.
+
+| knob | name | what it does | push + turn |
+| --- | --- | --- | --- |
+| E5 | CUTOFF | 20 Hz to 18 kHz |  |
+| E6 | RES | resonance: how tall the peak at the cutoff is |  |
+| E7 | MORPH | from lowpass (LP) through bandpass (BP) to highpass (HP) |  |
+| E8 | SPREAD | the left and right cutoffs apart, up to an octave each way |  |
+| E9 | SLOPE | 12 or 24 dB an octave |  |
+| E10 | WET | how much of the filter you hear |  |
+| E11 | DJ | as on SPACE |  |
+
 ### DELAY
 
 | knob | name | what it does | push + turn |
@@ -319,11 +336,11 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E5 | VERB | reverb amount |  |
 | E6 | TIME | reverb size and decay together; the top of its travel freezes the tail (K4 FREEZE holds it wherever TIME is) |  |
 | E7 | SHINE | shimmer: part of the tail is pitched up and fed back in | the interval |
-| E8 | COMP | the master compressor |  |
-| E9 | LIMIT | the limiter's ceiling |  |
-| E10 | LEVEL | the output level, also on E4 |  |
-| E11 | BPM | the tempo, unless something else is the clock |  |
-| E12 | DICE | how far a dice roll moves each parameter: see [Dice](#dice) |  |
+| E8 | DJ | one filter over the whole mix: left takes the highs away, right the lows, the middle is off |  |
+| E9 | COMP | the master compressor |  |
+| E10 | LIMIT | the limiter's ceiling |  |
+| E11 | LEVEL | the output level, also on E4 |  |
+| E12 | BPM | the tempo, unless something else is the clock |  |
 
 ### PERFORM
 
@@ -358,6 +375,7 @@ LOCK 1 ON, DELAY HOLD OFF.
 | --- | --- | --- | --- | --- |
 | a swarm's | **REC** a loop, see [Loops](#loops). With SRC on FILE, **LOAD** a file: pick it on the norns | **TAPE** or grains | **REV**: the tape, or every grain, backwards | **LOCK** the buffer |
 | RESONATOR | **STRING** or MODAL | | | **FREEZE** what's ringing |
+| FILTER | **LP**: lowpass | **BP**: bandpass | **HP**: highpass | **24 DB**, or 12 |
 | COLOUR | | | | **BYP**: bypass |
 | DELAY | **CLEAR** the delay | | | **HOLD** what's in the delay |
 | SPACE | | | | **FREEZE** the reverb's tail; nothing new gets in |
@@ -538,6 +556,8 @@ on: letting go puts LOCK back, and the loop with it.
 **E7** shows the slot's name, if it has one. Names are typed on the norns:
 hold K1 and press K3 on its SNAPSHOTS page.
 
+**E9 DICE** is how far a dice roll goes: see [Dice](#dice).
+
 - **K1 LOAD** brings the slot in the way **E8 LAUNCH** says:
   - **FADE**: a second out, everything changes, a second back in.
   - **QUICK**: the same with a gap of about a quarter of a second.
@@ -552,15 +572,15 @@ Saving locks the buffers, as it does on the norns.
 ## Dice
 
 **SHIFT + K1** rolls the parameters of the page achene shows. Each one moves part
-of the way from where it is towards a random value. How far is **DICE** on
-the SPACE page (the norns' **dice amount**, 30 % at first). Choices, second
+of the way from where it is towards a random value. How far is **DICE**, E9 on
+the SNAPSHOTS page (the norns' **dice amount**, 30 % at first). Choices, second
 values included, switch only now and then. A small amount gives a variation on the patch; rolling
 again walks further from it.
 
 **SHIFT + K2** undoes the last roll. While you hold SHIFT, K2 is white if
 there's one to undo.
 
-A roll never touches BUFFR, SRC, LEVEL, the limiter, the switches, LFO HOLD,
+A roll never touches BUFFR, SRC, LEVEL, DJ, the limiter, the switches, LFO HOLD,
 LFO BYPASS, a modulation's destination or DICE itself, even on a page that shows them.
 
 This is the same dice as the norns' (hold K1, press K3), but it rolls
@@ -568,7 +588,7 @@ achene's page rather than the norns', and each has its own undo.
 
 ## LITE
 
-On the LITE engine, pappus has one swarm. achene has 12 pages (no SWARM 2
+On the LITE engine, pappus has one swarm. achene has 13 pages (no SWARM 2
 pages), **E3** is swarm 1's SWARM instead of swarm 2's SOS, and **K9**
 does nothing. Everything else is the same.
 

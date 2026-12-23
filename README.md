@@ -32,8 +32,8 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
 Then came more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest: loop recording, snapshot launch, the macros, achene's status line and moving lights, and the norns' SPACE
-page, marks and values. The numbers are in
+except the newest: loop recording, snapshot launch, the macros, achene's status line and moving lights, and the norns'
+marks and values. The numbers are in
 `HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
@@ -60,6 +60,9 @@ page, marks and values. The numbers are in
   swarm plays the file without ever recording over it. Files at other sample
   rates are resampled on load (see
   [getting sound in](#getting-sound-in)).
+- **[FILTER](#filter)**: a page after RESONATOR, with one filter that morphs
+  from lowpass through bandpass to highpass. **DJ**, on SPACE, is one knob over
+  the whole mix: left takes the highs away, right the lows.
 - **[REVERSE](#grain-direction)**: the chance that each grain plays
   backwards.
 - **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
@@ -79,8 +82,8 @@ page, marks and values. The numbers are in
   marks after each page's name say what the two swarms' buffers are doing: a
   hollow square, no input; a dot, recording; two bars, held (LOCK, or SOS
   full); a triangle, playing a file.
-- **SPACE**, a page for the reverb after COLOUR: VERB, TIME and SHINE, and
-  K3 held freezes the tail. **SIGNAL** has every feed on its top row (RES, DLY,
+- **SPACE**, a page for the reverb after COLOUR: VERB, TIME, SHINE and
+  the DJ filter; K3 held freezes the tail. **SIGNAL** has every feed on its top row (RES, DLY,
   COL, DIRECT: E2 is swarm 1, E3 swarm 2) and COMP, LIMIT, LEVEL and BPM
   below. The pages are in the order the sound goes through them.
 - A control moved from elsewhere (MIDI, a grid, achene) shows its new value in
@@ -216,6 +219,26 @@ grain plays backwards. A reversed grain covers the same stretch of buffer a
 forward one would, read from the end, so turning it up turns the cloud around
 without moving it. It is modulatable like any other E3 control.
 
+## filter
+
+**FILTER** sits between the resonator and the delay, and does nothing until
+WET is up.
+
+- **CUTOFF** (20 Hz to 18 kHz) and **RES**.
+- **MORPH** goes from lowpass (LP) through bandpass (BP) to highpass (HP).
+  Everywhere in between is a filter too.
+- **SPREAD** moves the two sides' cutoffs apart, an octave each way at the top.
+- **SLOPE**: 12 or 24 dB an octave.
+
+The curve on the page is the filter as it is now, modulation included.
+
+**DJ**, the last cell on SPACE, filters everything that comes out, the reverb's
+tail too. To the left of the middle a lowpass closes (down to 90 Hz), to the
+right a highpass opens (up to 7 kHz). In the middle it is off. Turn it
+quickly and it goes much further, on both devices. Dice leaves it alone.
+
+Both can be modulated or mapped to a macro (FL.CUTOFF and so on, S.DJ).
+
 ## mod matrix
 
 **MOD MATRIX**, the page just before SIGNAL, shows every modulation route on
@@ -330,7 +353,7 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), LEVEL, on any page (three small bars in the top line) |
 | E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | the page's actions, named along the bottom of achene's screen: REC (the loop: again to close it, then overdub; held, clear), TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
-| K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
+| K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR (and FILTER), COLOUR, SPACE (DELAY first); again: the module's next page |
 | K9 | swarm 1 or 2 |
 | K10 | PERFORM: the eight macros, and four buttons on K1–K4. Hold it and turn a knob on any page to map it to the macro picked |
 | K11, K12 | SNAPSHOTS, SIGNAL |
@@ -355,7 +378,7 @@ port: its channel is never read as notes.
 
 ```
 GRAINSWARM 1 \
-              >  RESONATOR  >  DELAY  >  COLOUR  >  REVERB  >  out
+              >  RESONATOR  >  FILTER  >  DELAY  >  COLOUR  >  REVERB  >  DJ  >  out
 GRAINSWARM 2 /
 ```
 
@@ -395,6 +418,7 @@ and a paused node costs no CPU:
 | one GRAINSWARM voice (grid row)     | that row is not gated, or the governor stole it  |
 | RESONATOR MODAL / STRING            | WET is 0, or the other model is selected         |
 | RESONATOR grain layer               | GRAIN or WET is 0                                |
+| FILTER / DJ                         | WET is 0 / the knob is in the middle             |
 | DELAY taps / diffusion              | WET is 0 / DIFFUSE is 0                          |
 | LOSS, NOISE, REVERB                 | their amount is 0                                |
 | REVERB's SHINE                      | SHINE or the reverb is 0                         |

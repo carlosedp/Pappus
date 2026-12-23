@@ -219,7 +219,7 @@ for i, id in pairs({ [2] = "m_pitch",
 end
 -- and every control on the modules' pages is in the list
 for _, pg in ipairs(pappus.pages) do
-  if ({ grain = 1, grain2 = 1, spettru = 1, delay = 1, shader = 1, space = 1, hallat = 1 })[pg.kind] then
+  if ({ grain = 1, grain2 = 1, spettru = 1, filter = 1, delay = 1, shader = 1, space = 1, hallat = 1 })[pg.kind] then
     for _, c in ipairs(pg.cells) do
       check(MX.index_of(c.id), c.id .. " can't be modulated: add it to the END of MOD_LIST")
     end

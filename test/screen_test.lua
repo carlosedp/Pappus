@@ -21,6 +21,11 @@ mock.install("lib/Engine_Pappus.sc")
 os.execute("mkdir -p " .. norns.state.data)
 os.remove(norns.state.data .. "macros.txt")
 dofile("pappus.lua")
+-- norns passes the keys on as soon as the file is read, seconds before init
+for what, f in pairs({ key = function() key(3, 1); key(3, 0) end, enc = function() enc(1, 1); enc(2, 1) end }) do
+  local ok, err = pcall(f)
+  if not ok then print("SCREEN TEST FAILED: " .. what .. " before init: " .. tostring(err)); os.exit(1) end
+end
 init()
 
 local fails = {}
@@ -159,7 +164,7 @@ do
     end
   end
   check(n > 40, "only " .. n .. " names compared")
-  for kind, name in pairs({ grain = "SWARM 1 GRAIN", spettru = "RESONATOR", delay = "DELAY",
+  for kind, name in pairs({ grain = "SWARM 1 GRAIN", spettru = "RESONATOR", delay = "DELAY", filter = "FILTER",
                             shader = "COLOUR", space = "SPACE", perform = "PERFORM" }) do
     local _, pg = page_of(kind)
     for i, c in ipairs(pg.cells) do
@@ -171,6 +176,7 @@ end
 
 -- SPACE: K3 freezes, and the picture stands still
 goto_kind("space")
+goto_cell(1)                       -- DJ's cell draws a curve there instead
 params:set("r_verb", 0.6); params:set("r_decay", 0.4); params:set("r_shimmer", 0.5)
 local function picture()
   frame()
@@ -190,13 +196,80 @@ check(p0 == picture(), "a frozen SPACE moves")
 check(has(frame(), "|FREEZE|"), "the header does not say FREEZE")
 params:set("r_freeze", 1)
 
+-- FILTER: the curve follows the knobs, both sides with SPREAD, and the values
+-- say what they are
+do
+  local function curve()
+    frame()
+    local t, n = {}, 0
+    for _, o in ipairs(ops) do
+      if o.op == "line" then t[#t + 1] = table.concat(o.args, ",") end
+      if o.op == "stroke" then n = n + 1 end
+    end
+    return table.concat(t, " "), n
+  end
+  goto_kind("filter")
+  params:set("f_wet", 1)
+  local c0, n0 = curve()
+  params:set("f_freq", 3000)
+  local c1 = curve()
+  check(c0 ~= c1, "CUTOFF does not move the curve")
+  params:set("f_morph", 1)
+  check(curve() ~= c1, "MORPH does not change the curve")
+  params:set("f_spread", 0.5)
+  local _, n1 = curve()
+  check(n1 == n0 + 1, "SPREAD does not draw the second side")
+  local said = {}
+  for _, m in ipairs({ 0, 0.25, 0.5, 0.75, 1 }) do params:set("f_morph", m); said[#said + 1] = params:string("f_morph") end
+  check(table.concat(said, " ") == "LP LP/BP 50 BP BP/HP 50 HP", "MORPH reads " .. table.concat(said, " "))
+  params:set("f_slope", 2)
+  check(mock.calls.last["fslope"][1] == 1, "24 dB did not reach the engine")
+  check(params:string("f_freq") == "3.0kHz", "CUTOFF reads " .. params:string("f_freq"))
+  for _, id in ipairs({ "f_freq", "f_morph", "f_spread", "f_slope", "f_wet" }) do param_reset(id) end
+
+  goto_kind("space")
+  goto_cell(4)
+  local flat = curve()
+  params:set("mx_dj", -0.5)
+  check(curve() ~= flat and params:string("mx_dj"):find("^LP "), "DJ to the left reads " .. params:string("mx_dj"))
+  params:set("mx_dj", 0.5)
+  check(params:string("mx_dj"):find("^HP "), "DJ to the right reads " .. params:string("mx_dj"))
+  params:set("mx_dj", 0.02)
+  check(params:string("mx_dj") == "OFF", "DJ next to the middle reads " .. params:string("mx_dj"))
+  params:set("mx_dj", 0)
+  -- turned slowly, a hundredth of its travel a step; quickly, much further;
+  -- E3 is fine at any speed; the way back starts slow
+  local real, now = util.time, 1000
+  util.time = function() return now end
+  local function turn(n, d, dt, times)
+    params:set("mx_dj", 0); now = now + 1
+    for _ = 1, times do now = now + dt; enc(n, d) end
+    return params:get("mx_dj")
+  end
+  local function near(a, b) return math.abs(a - b) < 0.0051 end
+  check(near(turn(2, 1, 0.2, 10), 0.2), "DJ turned slowly went to " .. params:get("mx_dj"))
+  check(turn(2, 1, 0.04, 20) > 0.8, "DJ turned quickly only got to " .. params:get("mx_dj"))
+  check(turn(2, -1, 0.04, 20) < -0.8, "DJ turned quickly left only got to " .. params:get("mx_dj"))
+  local at = params:get("mx_dj")
+  now = now + 0.04; enc(2, 1)
+  check(near(params:get("mx_dj"), at + 0.02), "DJ turned back jumped to " .. params:get("mx_dj"))
+  check(turn(3, 1, 0.04, 20) < 0.05, "DJ's fine turn went to " .. params:get("mx_dj"))
+  util.time = real
+  params:set("mx_dj", 0)
+  local v = params:get("mx_dj")
+  for _ = 1, 20 do dice_page(1) end
+  check(params:get("mx_dj") == v, "dice moved the DJ filter")
+  dice_undo()
+  goto_cell(1)
+end
+
 -- the pages follow the sound, on both
 do
   local n, a = {}, {}
   for i, pg in ipairs(pappus.pages) do n[pg.name] = i end
   for i, pg in ipairs(achene.state.pages) do a[pg.name] = i end
   for _, o in ipairs({ n, a }) do
-    check(o.RESONATOR < o.DELAY and o.DELAY < o.COLOUR and o.COLOUR < o.SPACE
+    check(o.RESONATOR < o.FILTER and o.FILTER < o.DELAY and o.DELAY < o.COLOUR and o.COLOUR < o.SPACE
           and o.SPACE < o.SIGNAL, "the pages are not in the sound's order")
   end
 end

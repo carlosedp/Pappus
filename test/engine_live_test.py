@@ -35,7 +35,9 @@ NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": 
                 "mplay": "i", "mspeed": "f", "nplay": "i", "nspeed": "f",
                 "mxfade": "f", "nxfade": "f", "rfreeze": "i",
                 "mloop": "i", "nloop": "i", "mdub": "f", "ndub": "f",
-                "gsync": "i", "tapesync": "i", "loopstart": "i"}
+                "gsync": "i", "tapesync": "i", "loopstart": "i",
+                "ffreq": "f", "fres": "f", "fmorph": "f", "fslope": "i",
+                "fspread": "f", "fwet": "f", "djf": "f"}
 
 STUB = r'''
 CronePollRegistry {

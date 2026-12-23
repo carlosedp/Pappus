@@ -467,6 +467,21 @@ params:set("p_in1", 0.9); params:set("p_in2", 0.5)
 params:set("k_in1", 0.7); params:set("o_in2", 0.6)
 for q = 1, 3 do settle(2, 0.4, true); shot("10 SIGNAL flow " .. q) end
 
+-- FILTER
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "filter" then goto_page(i) end end
+  settle(4, 0.3, true); shot("8 FILTER at rest")
+  params:set("f_wet", 1); params:set("f_res", 0.6); settle(4, 0.3, true); shot("8 FILTER lowpass")
+  params:set("f_morph", 0.5); params:set("f_spread", 0.5); goto_cell(3)
+  settle(4, 0.3, true); shot("8 FILTER bandpass, SPREAD")
+  params:set("f_morph", 0.85); params:set("f_slope", 2); settle(4, 0.3, true); shot("8 FILTER towards highpass")
+  for _, id in ipairs({ "f_wet", "f_res", "f_morph", "f_spread", "f_slope" }) do param_reset(id) end
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "space" then goto_page(i) end end
+  goto_cell(4); params:set("mx_dj", -0.45); settle(4, 0.3, true); shot("8 SPACE DJ low")
+  params:set("mx_dj", 0.45); settle(4, 0.3, true); shot("8 SPACE DJ high")
+  params:set("mx_dj", 0); goto_cell(1)
+end
+
 -- SPACE
 do
   for i, pg in ipairs(pappus.pages) do if pg.kind == "space" then goto_page(i) end end

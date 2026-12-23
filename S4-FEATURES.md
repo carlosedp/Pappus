@@ -55,7 +55,7 @@ everything idle): none (Lua only) · low · medium · high.
 |     | feature                                                 | status | Pi 3 cost | effort | notes                                                                                                                                                      |
 | --- | ------------------------------------------------------- | ------ | --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [x] | 48 tuned bands, pitch, scale                            | 🟡     |           |        | RESONATOR has 48 partials, plus STRING, but it is a struck body, not a filter: RING at rest passes the input through, and shapes it with cutoff and slope. |
-| [ ] | Cutoff, resonance, LP ⇄ BP ⇄ HP **morph**               | ⬜     | low       | S      | **The biggest gap in sound.** A morphing SVF before or after the resonator; one pausable node.                                                             |
+| [x] | Cutoff, resonance, LP ⇄ BP ⇄ HP **morph**               | ✅     | low       |        | 2026-12-23. The FILTER page, after the resonator: also SPREAD and 12/24 dB. About 4 points of CPU on a Pi 3 while up.                                       |
 | [ ] | WAVES and NOISE: the bands' levels moving by themselves | ⬜     | low       | M      | On MODAL's partials, in the bank's layout (`spettru_layout`).                                                                                              |
 
 ### Color (S-4: Deform)
@@ -101,7 +101,7 @@ everything idle): none (Lua only) · low · medium · high.
 | [x] | Clock in/out, MIDI CC control                                 | ✅     |           |        | norns clock; PMAP for CC                                                                                                                                                                                                                                              |
 | [x] | MIDI notes to voices                                          | ✅     |           |        |                                                                                                                                                                                                                                                                       |
 | [ ] | MIDI notes toggle record / overdub                            | ⬜     | none      | S      | Map a note (or channel) to LOCK and SOS, so a sequencer can drive the looping.                                                                                                                                                                                        |
-| [ ] | **DJ filter** (one-knob HP⇄LP)                                | ⬜     | low       | S      | One pausable node before the limiter, paused at centre. The S-4 has one per track.                                                                                                                                                                                    |
+| [x] | **DJ filter** (one-knob HP⇄LP)                                | ✅     | low       |        | 2026-12-23. One knob on SPACE, over the whole mix; about 3 points while off centre. The S-4 has one per track.                                                                                                                                                                                    |
 | [x] | Master recording                                              | ✅     |           |        | norns TAPE                                                                                                                                                                                                                                                            |
 | [ ] | **Four independent tracks**, each a full chain                | ⬜     | high      | L      | **Ruled out** (owner, 2026-12-23): too much for a Pi 3. pappus is one chain with two swarms, and its SIGNAL routing already covers "skip any stage".                                                                                                                  |
 
@@ -148,7 +148,7 @@ Ideas from going through every screen as rendered on the desktop
 4. **Screens, layout and feedback** (above): the small ones, on both and one name and order for each parameter (done 2026-12-23, not yet tried on the hardware), before steps 5 and 6 add more to every screen. achene's pictures can come later.
 5. ~~**Quick, quantised snapshot launch**, and Program Change~~: done 2026-12-23.
 6. ~~**Loop recording** (REC / OVERDUB)~~: done 2026-12-23, not yet tried on the hardware.
-7. **Morph filter** and **DJ filter**. The first of these to add DSP: finish the hardware checklist (`TESTING-ON-NORNS.md`, sections 6-11) before it.
+7. ~~**Morph filter** and **DJ filter**~~: done 2026-12-23, checked on the norns by script; not yet judged by ear.
 8. More destinations per source, ADSR, per-grain random.
 9. Later: grain feedback, slices, varispeed recording, scene chains, DISC. **POLY** only if there's CPU to spare.
 

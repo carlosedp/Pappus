@@ -69,7 +69,8 @@
 --                     encoders sit. Push and turn: the second value (a mode,
 --                     a scale, FREE's Hz); fine where there is none
 --   K5 MATERIAL  K6 GRAIN  K7 RESONATOR  K8 COLOUR  K13 SPACE
---                     (again: the next page of that module)
+--                     (again: the next page of that module; FILTER is
+--                     RESONATOR's, DELAY is SPACE's)
 --   K9 SWARM 1/2  K10 PERFORM  K11 SNAPSHOTS  K12 SIGNAL
 --   K10 PERFORM       held: a knob turned is moved by the macro picked, that
 --                     far; pushed, it isn't any more. On the PERFORM page
@@ -218,6 +219,11 @@ do
     { "p_bright", "BRIGHT" }, { "p_damp", "DAMP" }, { "p_pos", "POSN" },
     { "p_model", "MODEL" }, { "p_grain", "GRAIN", "p_grain_type", "GRAIN TYPE" },
     { "p_wet", "WET" } } },
+  { name = "FILTER", key = 7, acts = "filter", show = kind_is("filter"),
+    show_for = { mx_dj = kind_is("space") }, slots = {
+    { "f_freq", "CUTOFF" }, { "f_res", "RES" }, { "f_morph", "MORPH" },
+    { "f_spread", "SPREAD" }, { "f_slope", "SLOPE" }, { "f_wet", "WET" },
+    { "mx_dj", "DJ" } } },
   { name = "DELAY", key = 13, acts = "delay", show = kind_is("delay"), slots = {
     { "s_rate", "RATE", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FEEDBK" },
     { "s_spread", "SPREAD", "s_pspread", "PITCH SPREAD" },
@@ -235,15 +241,15 @@ do
     show_for = { mx_comp = kind_is("hallat"), mx_limit = kind_is("hallat"),
                  mx_out = kind_is("hallat"), clock_tempo = kind_is("hallat") }, slots = {
     { "r_verb", "VERB" }, { "r_decay", "TIME" },
-    { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" },
+    { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" }, { "mx_dj", "DJ" },
     { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "LEVEL" },
-    { "clock_tempo", "BPM" }, { "dice_amount", "DICE" } } },
+    { "clock_tempo", "BPM" } } },
   -- the macros, under their names
   { name = "PERFORM", key = PERFORM, acts = "perform", show = kind_is("perform"),
     slots = {}, pick = function() return macro_slots(), "PERFORM" end },
   { name = "SNAPSHOTS", key = 11, acts = "snap", show = kind_is("ritratt"),
     slots = { snap_slot("SLOT", 1), snap_slot("ROW", SNAP_W), SNAP_NAME,
-              { "snap_launch", "LAUNCH" } } },
+              { "snap_launch", "LAUNCH" }, { "dice_amount", "DICE" } } },
   { name = "SIGNAL", key = 12, acts = "signal", show = kind_is("hallat"), slots = {
     { "p_in1", "RES 1" }, { "p_in2", "RES 2", sw2 = true }, { "s_in1", "DLY 1" },
     { "s_in2", "DLY 2", sw2 = true }, { "k_in1", "COL 1" }, { "k_in2", "COL 2", sw2 = true },
@@ -643,6 +649,14 @@ local function label_of(a)
   return type(a.label) == "function" and a.label() or a.label
 end
 
+local function morph_to(label, at)
+  return { label = label, col = C.CYAN,
+    lit = function() return math.abs(params:get("f_morph") - at) < 0.005 end,
+    fn = function(z)
+      if z == 1 then params:set("f_morph", at); say("MORPH", label) end
+    end }
+end
+
 local ACTS = {
   swarm1 = swarm_acts(1), swarm2 = swarm_acts(2),
   reson = { [1] = { label = "STRING", col = C.CYAN, lit = function() return on("p_model") end,
@@ -652,6 +666,14 @@ local ACTS = {
                       say("MODEL", params:string("p_model"))
                     end },
             [4] = tog("p_freeze", "FREEZE", "RES FREEZE", C.CYAN) },
+  -- MORPH's three landmarks, and the steeper slope
+  filter = { morph_to("LP", 0), morph_to("BP", 0.5), morph_to("HP", 1),
+    { label = "24 DB", id = "f_slope", col = C.AMBER, lit = function() return on("f_slope") end,
+      fn = function(z)
+        if z ~= 1 then return end
+        params:set("f_slope", on("f_slope") and 1 or 2)
+        say("SLOPE", params:string("f_slope"))
+      end } },
   colour = { [4] = tog("bypass", "BYP", "COLOUR BYPASS", C.RED) },
   delay = { [1] = press("CLEAR", function()
                     if A.clear then A.clear(); say("DELAY", "CLEARED") end

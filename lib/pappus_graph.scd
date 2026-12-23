@@ -61,6 +61,15 @@ var gfeed = { arg a, b;
 // The activity fade every pausable node carries.
 var actk = { Lag.kr(\act.kr(1), 0.05) };
 
+// A state variable filter, 12 dB an octave: low, band and high are how much of
+// each response comes out. SVF (sc3-plugins, which every norns has) and not
+// SOS, LPF or RHPF, because these are played: those keep a state scaled by the
+// cutoff, and thump when it moves fast (measured). SVF's own res knob is
+// damping under a fourth root; this takes a plain Q.
+var svf = { arg in, freq, q, low = 0, band = 0, high = 0;
+	SVF.ar(in, freq, (1 - (0.5 / q)).max(0) ** 4, low, band, high, 0, 0)
+};
+
 // LOOP RECORDING's modes, the control mloop / nloop:
 //   0  the buffer is an ordinary capture, or a file (everything as ever)
 //   1  REC: the first pass, from position 0, its length not known yet
@@ -786,6 +795,48 @@ defs: { arg e;
 		Out.ar(\bout.kr(0), presig);
 	}));
 
+	// FILTER, in place on what RESONATOR hands to the delay: one shape that
+	// goes from lowpass through bandpass to highpass.
+	//
+	// A state variable filter has all three responses at once, so MORPH is
+	// how much of each comes out, and every point in between is a real
+	// filter. SVF can mix them itself, but takes the levels once a block,
+	// which zips; so the mix is out here. Two are enough, one for the
+	// bandpass and one for whichever end is in use: that one changes over in
+	// the middle, where it is silent. The bandpass has its skirts level with
+	// the other two, so its peak is as tall as theirs and RES does the same
+	// all along MORPH.
+	//
+	// SLOPE runs a second one after the first. Each then has the square root
+	// of the Q, so that the pair peaks as high as the one did.
+	//
+	// RES makes room for its own peak by taking half of it (in dB) off the
+	// whole; past full scale the output bends rather than clips, because the
+	// delay's line and feedback come next. Below full scale it is untouched.
+	//
+	// The blend with the dry is linear: the two are the same sound, and an
+	// equal-power one would swell in the middle.
+	defs.add(SynthDef(\pappus_filt, {
+		var sig = In.ar(\bout.kr(0), 2);
+		var wet = Lag.kr(\fwet.kr(0), lagt).clip(0, 1) * actk.value;
+		var morph = Lag.kr(\fmorph.kr(0), lagt).clip(0, 1) * 2;
+		var steep = Lag.kr(\fslope.kr(0), 0.05).clip(0, 1);
+		var q = 28 ** Lag.kr(\fres.kr(0.2), lagt).clip(0, 1);     // over 0.707
+		var side = (1 - morph).abs;
+		// two octaves apart at full, one down on the left and one up
+		var freq = (Lag2.kr(\ffreq.kr(800), 0.04)
+			* (2 ** (Lag.kr(\fspread.kr(0), lagt).clip(0, 1) * [-1, 1]))).clip(20, 18000);
+		var each = (0.7071 * q) ** (1 - (steep * 0.5));
+		var stage = { arg in;
+			(svf.(in, freq, each, low: morph < 1, high: morph >= 1) * side)
+				+ (svf.(in, freq, each, band: 1) * (1 - side))
+		};
+		var one = stage.(sig), two = stage.(one);
+		var out = (one + ((two - one) * steep)) * (q ** -0.5);
+		out = (out * 0.5).softclip * 2;
+		ReplaceOut.ar(\bout.kr(0), sig + ((out - sig) * wet));
+	}));
+
 	// DELAY, write side: always running, so the line holds the recent past
 	// whenever the taps come back. Writes its own phase for the taps to read.
 	defs.add(SynthDef(\pappus_dwrite, {
@@ -1065,6 +1116,30 @@ defs: { arg e;
 			.clip2(1.3) * actk.value);
 	}));
 
+	// DJ, in place on the whole mix, the reverb's tail with it: one knob,
+	// a lowpass closing to the left of centre and a highpass opening to the
+	// right. In the middle (a couple of hundredths each way) it is out of
+	// the way altogether, and paused. Each side blends in over its own first
+	// hundredths, from a cutoff at the end of hearing, so neither starting
+	// nor crossing the middle has a switch in it. (14 kHz: above that SVF
+	// clips its damping, and a moving cutoff steps.) Lag2, not Lag: it doesn't
+	// set off at full speed, which bent the wave when the knob was thrown.
+	defs.add(SynthDef(\pappus_dj, {
+		var sig = In.ar(\bout.kr(0), 2);
+		var x = Lag2.kr(\djf.kr(0), 0.1).clip(-1, 1);
+		var side = { arg by, from, to, low, high;
+			var a = (by - 0.02).max(0) / 0.98;
+			var freq = from * ((to / from) ** a);
+			// 24 dB an octave, flat to start with, and a little peak
+			// further in
+			var out = svf.(svf.(sig, freq, 0.541, low, 0, high),
+				freq, 1.307 + (a * 1.1), low, 0, high);
+			(out - sig) * (a * 25).clip(0, 1)
+		};
+		ReplaceOut.ar(\bout.kr(0), sig + ((side.(x.neg, 14000, 90, 1, 0)
+			+ side.(x, 18, 7000, 0, 1)) * actk.value));
+	}));
+
 	// Master level, fade, limiter, the last two meters, and out.
 	defs.add(SynthDef(\pappus_final, {
 		var outsig = In.ar(\bin.kr(0), 2), mt6, mt7;
@@ -1107,6 +1182,7 @@ order: [
 	[\string_b, \pappus_string_b, true, [\bin, \pana, \bout, \res]],
 	[\rlim,    \pappus_rlim,     true,  [\bout, \res]],
 	[\rpost,   \pappus_rpost,    false, [\bres, \res, \bout, \pre, \mbus, [\mbus, 0]]],
+	[\filt,    \pappus_filt,     true,  [\bout, \pre]],
 	[\dwrite,  \pappus_dwrite,   false, [\bin, \pre, \bph, \dph, \bout, \sd, \dbuf, \dbuf]],
 	[\dtaps,   \pappus_dtaps,    true,  [\bph, \dph, \bout, \wet, \dbuf, \dbuf]],
 	[\ddiff,   \pappus_ddiff,    true,  [\bout, \wet]],
@@ -1121,6 +1197,7 @@ order: [
 	[\out,     \pappus_out,      false, [\bcol, \col, \bin, \in, \bout, \out, \mbus, [\mbus, 4]]],
 	[\reverb,  \pappus_reverb,   true,  [\bout, \out, \brw, \rw, \bfb, \rfb]],
 	[\shine,   \pappus_shine,    true,  [\bin, \rw, \bout, \rfb]],
+	[\dj,      \pappus_dj,       true,  [\bout, \out]],
 	[\final,   \pappus_final,    false, [\bin, \out, \outbus, \outbus, \mbus, [\mbus, 5]]]
 ],
 
@@ -1169,6 +1246,8 @@ conds: ({ arg c;
 	tilt2: { arg p; p[\ntilt] != 0 },
 	rpre: { arg p; p[\pwet] > 0 },
 	rlim: { arg p; p[\pwet] > 0 },
+	filt: { arg p; p[\fwet] > 0 },
+	dj: { arg p; p[\djf].abs > 0.02 },
 	drive: { arg p; p[\drive] > 0 },
 	crush: { arg p; p[\crush] > 0 },
 	loss: { arg p; p[\loss] > 0 },
@@ -1226,7 +1305,7 @@ defaults: (
 	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1, msrc: 1,
 	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1, nsrc: 1,
 	mloop: 0, nloop: 0, mbuflen: 8, nbuflen: 8,
-	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
+	pwet: 0, pgrain: 0, pmodel: 1, fwet: 0, djf: 0, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0, rshimmer: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
 	mrate: 8, nrate: 8, mswarm: 0, nswarm: 0,

@@ -324,6 +324,15 @@ Found on the way:
   (`refusing to allocate poll name 0`, then an init error). That is norns
   reporting the engine's polls twice, not pappus. Loading again works.
 
+**FILTER and DJ** (same day, `norns_check.py HOST filter`), with 100 Hz and
+5 kHz going through: each side of each filter takes its tone down by 63-68 dB
+and leaves the other within 1 dB; both nodes rest paused. FILTER costs 3.9
+points of avgCPU while WET is up, DJ 3.2 while off centre. The FILTER page
+draws in 3.4 ms, the cheapest there is.
+
+Found by it: a key pressed while pappus was still loading raised an error
+("invalid paramset index: m_src"). Keys and encoders now wait for `init`.
+
 Left for ears and hands: the delay's and MODAL's sound (6), REVERSE at 50 %
 (8), K1's hold and the knobs' feel (9, 10), a real grid, MIDI clock and
 keyboard (11).
