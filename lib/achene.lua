@@ -33,6 +33,16 @@
 --                row shown (up to 5): name, and 9 amounts (0 no route,
 --                1-127 = -1..+1, 64 is a route at 0). After a PAGE whose
 --                name is "MOD MATRIX"; achene draws it instead of slots.
+--                Four rows are sent: the K1-K4 names need the fifth's place.
+--     08 ACTIONS what K1-K4 do now, 4 times: label ("" nothing), 1 when on.
+--                Drawn along the bottom of the screen, over the keys.
+--     09 MARKS   8 times, one per slot: flags (1 modulated, 2 has a second
+--                value under push + turn), where modulation has it (0-127)
+--     0A MAP     MOD held: 1, the source's name, then 8 depths: 0 no
+--                route, 1 or 2 one going up or down, and its percent of the
+--                parameter's range (0-100). Let go: 0.
+--   A controller that doesn't know a command skips it, so 08-0A can be
+--   missing on an old one.
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
 --   choice (no bar), 3 a switch, 4 whole steps (a level, as VOICES). achene
 --   accelerates fast turns of kinds 0 and 1 only: a choice or a count
@@ -45,20 +55,25 @@
 -- norns hands incoming SysEx to a script in pieces, so a CC is the safer
 -- hello.
 --
--- THE LAYOUT, as achene's panel is drawn:
+-- THE LAYOUT is the Torso S-4's, whose panel achene's resembles: four keys
+-- under the screen that do what the screen says, and a row of five under the
+-- parameter encoders, one per device.
 --
 --   E1  page          E2  SOS 1         E3  SOS 2 (LITE: SWARM)  E4  OUT
 --   E5-E12            the page's eight parameters, two rows of four as the
---                     encoders sit; push and turn for fine steps
---   K1-K4             jump to a module: SWARM, RESONATOR, DELAY/COLOUR,
---                     SPACE/SIGNAL/MOD (again: the next page of that group)
---   K5  LOCK 1        K6  LOCK 2        K7  RES FREEZE    K8  DELAY HOLD
---   K9  COLOUR BYPASS K10 LFO BYPASS    K11 DICE page     K12 UNDO dice
---   K13 REVERSE while held (punch-in)   K14 FREEZE while held: both buffers
---                                       locked and the delay held
---   K15 LEARN: hold it and turn a knob, and that parameter becomes the
---       MOD MATRIX source's destination (the source last picked there)
---   K16 SHIFT: turns are fine, a push resets to default
+--                     encoders sit. Push and turn: the second value (a mode,
+--                     a scale, FREE's Hz); fine where there is none
+--   K5 MATERIAL  K6 GRAIN  K7 RESONATOR  K8 COLOUR  K13 SPACE
+--                     (again: the next page of that module)
+--   K9 SWARM 1/2  K10 PERFORM  K11 SNAPSHOTS  K12 SIGNAL
+--   K1-K4             the page's actions, named on the screen (ACTIONS)
+--   K14 TEMP          held: what you change goes back on release. Tapped
+--                     twice: stays on until the next tap
+--   K15 MOD           held: a knob turned is modulated, that deep, by the
+--                     source picked with K1/K2; pushed, it isn't any more.
+--                     Tapped: MOD MATRIX, then the source's own page
+--   K16 SHIFT         turns are fine, a push resets to default, and K1-K4
+--                     are DICE, UNDO, REVERSE ALL and FREEZE ALL everywhere
 --
 -- On MOD MATRIX, E5 moves between rows, E6 between columns, E7 sets the
 -- amount (on a name: the destination), E8 the row's destination. SHIFT and
@@ -70,75 +85,148 @@ local A = {}
 
 local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
 local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6,
-              MATRIX = 7 }
+              MATRIX = 7, ACTIONS = 8, MARKS = 9, MAP = 10 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
-local SHIFT, LEARN = 16, 15
+local SHIFT, MOD, TEMP, SWARM = 16, 15, 14, 9
+local TAP = 0.35   -- s: shorter is a tap, and two within it a double tap
 
 -- key colours, as indexes into achene's palette (achene/lib/pappus.lua)
 local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
             BLUE = 6, CYAN = 7, MAGENTA = 8 }
 A.COLOURS = C
 
--- The pages. group: which of K1-K4 reaches it. swarm2: only on FULL. Labels
--- are short because achene gives each slot a quarter of 128 pixels.
--- A swarm's GRAIN page is its TAPE page while its PLAY is TAPE (`play`):
--- A.tick swaps `slots` and `name` between the two sets below, the way the
--- norns page swaps its cells. MODE (PLAY) is also on the BUFFER page, so
--- it can be reached from either.
-local function swarm_page(n, p, rate_id, swarm2)
+-- The pages. key: the key that reaches it. sw: whose swarm it is (2 only on
+-- FULL). show: which norns page goes with it, for "norns follows". A slot is
+-- { param, label, second param, its name }: the second is under push + turn.
+-- A slot with `v` instead is not a param (SNAPSHOTS). pick(): the slots and
+-- name to use now, for a page that changes with a setting; A.tick asks.
+-- Labels are short: a slot is a quarter of 128 pixels.
+local function kind_is(kind, sw)
+  return function(pg) return pg.kind == kind and (sw == nil or pg.sw == sw) end
+end
+
+-- A swarm's GRAIN page is its TAPE page while its MODE is TAPE, the way the
+-- norns page swaps its cells. MODE is also on the BUFFER page and on K2.
+local function swarm_pages(n, p, sw2)
+  local rate = sw2 and { "n_rate_div", "RATE", "n_rate", "RATE LINK" }
+                    or { "m_rate", "RATE", "m_rate_free", "RATE FREE" }
   local grain = {
-    { p .. "_pitch", "PITCH" }, { p .. "_size", "SIZE" }, { rate_id, "RATE" },
-    { p .. "_spray", "SPRAY" }, { p .. "_scan", "SLIDE" }, { p .. "_contour", "SHAPE" },
-    { p .. "_reverse", "REV" }, { p .. "_swarm", "SWARM" } }
+    { p .. "_pitch", "PITCH", "m_scale", "SCALE" }, { p .. "_size", "SIZE" }, rate,
+    { p .. "_spray", "SPRAY", p .. "_spray_mode", "SPRAY MODE" },
+    { p .. "_scan", "SLIDE", p .. "_scan_mode", "SLIDE MODE" },
+    { p .. "_contour", "SHAPE" }, { p .. "_reverse", "REV" },
+    { p .. "_swarm", "SWARM", p .. "_swarm_mode", "SWARM MODE" } }
   local tape = {
     { p .. "_speed", "SPEED" }, { p .. "_tpitch", "PITCH" },
     { p .. "_tsync", "SYNC" }, { p .. "_txfade", "XFADE" },
     { p .. "_sos", "SOS" }, { p .. "_win_start", "WIN.ST" },
     { p .. "_win_end", "WIN.EN" }, { p .. "_play", "MODE" } }
-  return { name = "SWARM " .. n .. " GRAIN", group = 1, swarm2 = swarm2,
-           slots = grain, grain = grain, tape = tape, play = p .. "_play",
-           grain_name = "SWARM " .. n .. " GRAIN", tape_name = "SWARM " .. n .. " TAPE" }
+  local pre = "SWARM " .. n
+  return
+    { name = pre .. " BUFFER", key = 5, sw = n, acts = "swarm", show = kind_is("grain2", n), slots = {
+      { p .. "_sos", "SOS" }, { p .. "_src", "SRC" }, { p .. "_buflen", "BUFFR" },
+      { p .. "_win_start", "WIN.ST" }, { p .. "_win_end", "WIN.EN" },
+      { p .. "_voices", "VOICES" }, { p .. "_play", "MODE" },
+      { p .. "_tilt", "TILT" } } },
+    { name = pre .. " GRAIN", key = 6, sw = n, acts = "swarm", show = kind_is("grain", n),
+      slots = grain, pick = function()
+        if params:get(p .. "_play") == 2 then return tape, pre .. " TAPE" end
+        return grain, pre .. " GRAIN"
+      end },
+    { name = pre .. " EUCLID", key = 6, sw = n, acts = "swarm", show = kind_is("grain2", n), slots = {
+      { p .. "_euclid", "EUCLID" }, { p .. "_elen", "LEN" }, { p .. "_strum", "PHASE" },
+      rate, { p .. "_voices", "VOICES" }, { p .. "_vspread", "V.SPRD" },
+      { "m_scale", "SCALE" }, { p .. "_pitch", "PITCH" } } }
 end
 
-local ALL_PAGES = {
-  swarm_page(1, "m", "m_rate", false),
-  { name = "SWARM 1 BUFFER", group = 1, slots = {
-    { "m_sos", "SOS" }, { "m_src", "SRC" }, { "m_buflen", "BUFFR" },
-    { "m_win_start", "WIN.ST" }, { "m_win_end", "WIN.EN" },
-    { "m_voices", "VOICES" }, { "m_play", "MODE" }, { "m_tilt", "TILT" } } },
-  swarm_page(2, "n", "n_rate_div", true),
-  { name = "SWARM 2 BUFFER", group = 1, swarm2 = true, slots = {
-    { "n_sos", "SOS" }, { "n_src", "SRC" }, { "n_buflen", "BUFFR" },
-    { "n_win_start", "WIN.ST" }, { "n_win_end", "WIN.EN" },
-    { "n_voices", "VOICES" }, { "n_play", "MODE" }, { "n_tilt", "TILT" } } },
-  { name = "RESONATOR", group = 2, slots = {
-    { "p_freq", "FREQ" }, { "p_structure", "STRUCT" }, { "p_bright", "BRIGHT" },
-    { "p_damp", "DAMP" }, { "p_pos", "POS" }, { "p_model", "MODEL" },
-    { "p_grain", "GRAIN" }, { "p_wet", "WET" } } },
-  { name = "DELAY", group = 3, slots = {
-    { "s_rate", "TIME" }, { "s_feedback", "FDBK" }, { "s_spread", "SPREAD" },
-    { "s_euclid", "EUCLID" }, { "s_steps", "STEPS" }, { "s_tilt", "TILT" },
-    { "s_diffuse", "DIFF" }, { "s_wet", "WET" } } },
-  { name = "COLOUR", group = 3, slots = {
-    { "drive", "DRIVE" }, { "crush", "CRUSH" }, { "crush_mode", "C.MODE" },
-    { "loss", "LOSS" }, { "noise", "NOISE" }, { "noise_type", "N.TYPE" },
-    { "noise_tone", "N.TONE" }, { "k_wow", "WOW" } } },
-  { name = "SPACE", group = 4, slots = {
-    { "r_verb", "VERB" }, { "r_decay", "TIME" }, { "r_shimmer", "SHINE" },
-    { "r_shimmer_mode", "S.INT" }, { "mx_comp", "COMP" },
-    { "mx_limit", "LIMIT" }, { "mx_out", "OUT" }, { "dice_amount", "DICE" } } },
+-- the modulation source's own page: the one last picked, on K15 or MATRIX
+local SOURCES = {}
+for n = 1, 8 do
+  local l = "lfo" .. n .. "_"
+  SOURCES[n] = {
+    { l .. "rate", "RATE" }, { l .. "shape", "SHAPE" }, { l .. "phase", "PHASE" },
+    { l .. "machine", "MACH" }, { l .. "d1", "DEST.A" }, { l .. "a1", "AMT.A" },
+    { l .. "d2", "DEST.B" }, { l .. "a2", "AMT.B" } }
+end
+SOURCES[9] = {
+  { "env_atk", "ATK" }, { "env_rel", "REL" }, { "env_src", "SRC" }, { "env_sens", "SENS" },
+  { "env_d1", "DEST.A" }, { "env_a1", "AMT.A" }, { "env_d2", "DEST.B" }, { "env_a2", "AMT.B" } }
+
+-- SNAPSHOTS' two knobs move its cursor, which is no param
+local SNAP_N, SNAP_W = 120, 15
+local function snap_slot(label, by)
+  return { label = label, [2] = label, v = {
+    get = function()
+      local st = A.snap.state()
+      return st.sel * 2 + (A.snap.has(st.sel) and 1 or 0)
+    end,
+    describe = function()
+      local sel = A.snap.state().sel
+      if by == 1 then
+        return string.format("%03d%s", sel, A.snap.has(sel) and " *" or ""), sel / SNAP_N, 4
+      end
+      return tostring((sel - 1) // SNAP_W + 1), ((sel - 1) // SNAP_W) / 7, 4
+    end,
+    turn = function(d)
+      local st = A.snap.state()
+      st.sel = util.clamp(st.sel + d * by, 1, SNAP_N)
+    end } }
+end
+
+local ALL_PAGES = {}
+do
+  local function add(...) for _, pg in ipairs({ ... }) do ALL_PAGES[#ALL_PAGES + 1] = pg end end
+  add(swarm_pages(1, "m", false))
+  add(swarm_pages(2, "n", true))
+  add(
+  { name = "RESONATOR", key = 7, acts = "reson", show = kind_is("spettru"), slots = {
+    { "p_freq", "FREQ", "p_freqmode", "FREQ MODE" }, { "p_structure", "STRUCT" },
+    { "p_bright", "BRIGHT" }, { "p_damp", "DAMP" }, { "p_pos", "POS" },
+    { "p_model", "MODEL" }, { "p_grain", "GRAIN", "p_grain_type", "GRAIN TYPE" },
+    { "p_wet", "WET" } } },
+  { name = "COLOUR", key = 8, acts = "colour", show = kind_is("shader"), slots = {
+    { "drive", "DRIVE" }, { "crush", "CRUSH", "crush_mode", "CRUSH MODE" },
+    { "loss", "LOSS" }, { "k_wow", "WOW" },
+    { "noise", "NOISE", "noise_type", "NOISE TYPE" },
+    { "noise_decay", "N.DEC", "noise_dyn", "NOISE DYN" },
+    { "noise_tone", "N.TONE" }, { "mx_comp", "COMP" } } },
+  { name = "DELAY", key = 13, acts = "space", show = kind_is("delay"), slots = {
+    { "s_rate", "TIME", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FDBK" },
+    { "s_spread", "SPREAD", "s_pspread", "PITCH SPREAD" },
+    { "s_euclid", "EUCLID", "s_steps", "STEPS" },
+    { "s_tilt", "TILT", "s_tilt_mode", "TILT BAND" },
+    { "s_diffuse", "DIFF" }, { "s_wet", "WET" }, { "r_verb", "VERB" } } },
+  { name = "SPACE", key = 13, acts = "space", show = kind_is("hallat"), slots = {
+    { "r_verb", "VERB" }, { "r_decay", "TIME" },
+    { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" },
+    { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "OUT" },
+    { "clock_tempo", "BPM" }, { "dice_amount", "DICE" } } },
+  -- the effects' levels and both pitches, side by side
+  { name = "PERFORM", key = 10, acts = "perform", slots = {
+    { "m_pitch", "PIT 1" }, { "n_pitch", "PIT 2", sw2 = true },
+    { "m_size", "SIZE 1" }, { "n_size", "SIZE 2", sw2 = true },
+    { "p_wet", "RESON" }, { "drive", "DRIVE" }, { "s_wet", "DELAY" }, { "r_verb", "VERB" } } },
+  { name = "SNAPSHOTS", key = 11, acts = "snap", show = kind_is("ritratt"),
+    slots = { snap_slot("SLOT", 1), snap_slot("ROW", SNAP_W) } },
+  { name = "SIGNAL", key = 12, acts = "signal", show = kind_is("hallat"), slots = {
+    { "p_in1", "RES 1" }, { "p_in2", "RES 2", sw2 = true }, { "s_in1", "DLY 1" },
+    { "s_in2", "DLY 2", sw2 = true }, { "k_in1", "COL 1" }, { "k_in2", "COL 2", sw2 = true },
+    { "o_in1", "DIR 1" }, { "o_in2", "DIR 2", sw2 = true } } },
   -- no slots: the grid comes in its own message (send_matrix), and the
   -- encoders drive A.matrix (the script's MX) directly
-  { name = "MOD MATRIX", group = 4, matrix = true, slots = {} },
-  { name = "SIGNAL", group = 4, slots = {
-    { "p_in1", "RES 1" }, { "p_in2", "RES 2" }, { "s_in1", "DLY 1" },
-    { "s_in2", "DLY 2" }, { "k_in1", "COL 1" }, { "k_in2", "COL 2" },
-    { "o_in1", "DIR 1" }, { "o_in2", "DIR 2" } } },
-  { name = "MOD", group = 4, slots = {
-    { "env_atk", "ATK" }, { "env_rel", "REL" }, { "env_src", "SRC" },
-    { "env_sens", "SENS" }, { "mod_hold", "HOLD" }, { "mod_bypass", "BYPASS" },
-    { "cpu_budget", "BUDGET" }, { "s_pspread", "P.SPRD" } } },
-}
+  { name = "MOD MATRIX", key = MOD, acts = "matrix", matrix = true,
+    show = kind_is("matrix"), slots = {} },
+  { name = "LFO 1", key = MOD, acts = "source", source = true, slots = SOURCES[1],
+    show = function(pg)
+      local s = A.matrix and A.matrix.src or 1
+      if s == 9 then return pg.kind == "envmod" end
+      return pg.lfos ~= nil and (pg.lfos[1] == s or pg.lfos[2] == s)
+    end,
+    pick = function()
+      local s = A.matrix and A.matrix.src or 1
+      return SOURCES[s], A.matrix and A.matrix.src_name(s) or "LFO 1"
+    end })
+end
 
 -- E2-E4: the performance knobs, whatever page is up
 local GLOBALS_FULL = { [2] = { "m_sos", "SOS 1" }, [3] = { "n_sos", "SOS 2" },
@@ -146,26 +234,30 @@ local GLOBALS_FULL = { [2] = { "m_sos", "SOS 1" }, [3] = { "n_sos", "SOS 2" },
 local GLOBALS_LITE = { [2] = { "m_sos", "SOS" }, [3] = { "m_swarm", "SWARM" },
                        [4] = { "mx_out", "OUT" } }
 
--- K5-K10: switches, each an off/on option param, and its lit colour
--- (the third field names it in the popup a press brings up)
-local TOGGLES = {
-  [5] = { "m_lock", C.AMBER, "LOCK 1" },
-  [6] = { "n_lock", C.AMBER, "LOCK 2", swarm2 = true },
-  [7] = { "p_freeze", C.CYAN, "RES FREEZE" }, [8] = { "s_hold", C.BLUE, "DELAY HOLD" },
-  [9] = { "bypass", C.RED, "COLOUR BYPASS" }, [10] = { "mod_bypass", C.MAGENTA, "LFO BYPASS" },
-}
-local GROUP_COLOUR = { C.GREEN, C.CYAN, C.BLUE, C.MAGENTA }
+-- the page keys' colours while their page is up
+local PAGE_COLOUR = { [5] = C.AMBER, [6] = C.GREEN, [7] = C.CYAN, [8] = C.RED,
+                      [13] = C.BLUE, [10] = C.WHITE, [11] = C.WHITE, [12] = C.WHITE }
 
 -- what the script tells us, set by A.setup
 A.status_fn = nil   -- returns cpu %, governor level
 A.dice_fn = nil     -- dice(ids, amount) -> undo list; nil: no dice
 A.matrix = nil      -- the script's MX (pappus.lua): the MOD MATRIX page
+A.mod = nil         -- where modulation has a param, 0-1, or nil
+A.show = nil        -- turn the norns to a page
+A.snap = nil        -- the snapshots
+-- and A.turn_fn, A.temp, A.load, A.clear, A.tempo_locked: see achene.setup in init()
 
 local S = {
   on = false, port = 0, ch = 16, dev = nil,
   pages = {}, page = 1, globals = GLOBALS_FULL,
   sent = {}, raw = {}, n = 0, keys_dirty = false, sent_keys = "", sent_status = "", dirty = true,
   held = {}, pushed = {}, undo = nil, punch = {},
+  swarm = 1,        -- the swarm K5 and K6 go to
+  acts = {},        -- the action each of K1-K4 was pressed for
+  rev = {},         -- REVERSE as it was before K3 turned it full on, per swarm
+  map = nil,        -- MOD held: { t, used, picked }
+  temp = nil,       -- TEMP: { vals = { {id, value}, ... }, latched, t }
+  sent_acts = "", sent_marks = "", sent_map = "",
 }
 A.state = S   -- for tests
 
@@ -183,7 +275,13 @@ end
 local function exists(id) return param(id) ~= nil end
 
 -- value text, pos 0-127, kind
-local function describe(id)
+local function describe(sl)
+  if sl and type(sl) == "table" and sl.v then
+    local text, pos, kind = sl.v.describe()
+    return text, math.floor(util.clamp(pos, 0, 1) * 127 + 0.5), kind
+  end
+  local id = sl
+  if type(sl) == "table" then id = sl[1] end
   local p = param(id)
   if not p then return "--", 0, 2 end
   local text = params:string(id) or ""
@@ -226,12 +324,18 @@ local function sysex(cmd, body)
 end
 
 -- body helpers append to a table and return it, so a message is one table
-local function body_value(t, id)
-  local text, pos, kind = describe(id)
+local function body_value(t, sl)
+  local text, pos, kind = describe(sl)
   push_str(t, text)
   t[#t + 1] = pos
   t[#t + 1] = kind
   return text .. "|" .. pos
+end
+
+-- what to compare to know a slot has changed
+local function raw_of(sl)
+  if sl.v then return sl.v.get() end
+  return exists(sl[1]) and params:get(sl[1]) or nil
 end
 
 local function send_page()
@@ -241,8 +345,13 @@ local function send_page()
   for i = 1, 8 do
     local sl = pg.slots[i]
     push_str(t, sl and sl[2] or "")
-    S.sent[i] = body_value(t, sl and sl[1])
-    S.raw[i] = sl and exists(sl[1]) and params:get(sl[1]) or nil
+    if sl then
+      S.sent[i] = body_value(t, sl)
+      S.raw[i] = raw_of(sl)
+    else
+      push_str(t, ""); t[#t + 1] = 0; t[#t + 1] = 2
+      S.sent[i], S.raw[i] = nil, nil
+    end
   end
   sysex(CMD.PAGE, t)
 end
@@ -251,12 +360,12 @@ local function send_value(i)
   local sl = S.pages[S.page].slots[i]
   -- the raw value first: formatting all eight 25 times a second was most of
   -- an idle tick (0.5 ms on a Pi 3)
-  if not (sl and exists(sl[1])) then return end
-  local v = params:get(sl[1])
-  if v == S.raw[i] then return end
+  if not sl then return end
+  local v = raw_of(sl)
+  if v == nil or v == S.raw[i] then return end
   S.raw[i] = v
   local t = { i }
-  local key = body_value(t, sl and sl[1])
+  local key = body_value(t, sl)
   if key ~= S.sent[i] then
     S.sent[i] = key
     sysex(CMD.VALUE, t)
@@ -289,23 +398,278 @@ local function on(id)
   return exists(id) and params:get(id) == 2
 end
 
+-- ---------------------------------------------------------------------------
+-- what K1-K4 do
+-- ---------------------------------------------------------------------------
+
+-- punch-ins: set while held, put back on release
+local function punch(name, z, sets)
+  if z == 1 then
+    if S.punch[name] then return end
+    local back = {}
+    for _, kv in ipairs(sets) do
+      if exists(kv[1]) then
+        back[#back + 1] = { kv[1], params:get(kv[1]) }
+        params:set(kv[1], kv[2])
+      end
+    end
+    S.punch[name] = back
+  elseif S.punch[name] then
+    for _, kv in ipairs(S.punch[name]) do params:set(kv[1], kv[2]) end
+    S.punch[name] = nil
+  end
+end
+
+-- An action: label, lit() (nil: never), col, fn(z). z is 1 pressed, 0 let go.
+local function tog(id, label, name, col)
+  return { label = label, col = col, lit = function() return on(id) end,
+           fn = function(z)
+             if z ~= 1 or not exists(id) then return end
+             params:set(id, on(id) and 1 or 2)
+             say_switch(name, on(id))
+           end }
+end
+local function held(label, name, col, sets)
+  return { label = label, col = col, lit = function() return S.punch[name] ~= nil end,
+           fn = function(z) punch(name, z, sets); say_switch(name, z == 1) end }
+end
+local function press(label, fn)
+  return { label = label, fn = function(z) if z == 1 then fn() end end }
+end
+
+local function page_ids()
+  local ids = {}
+  for _, sl in ipairs(S.pages[S.page].slots) do
+    if exists(sl[1]) then ids[#ids + 1] = sl[1] end
+    if exists(sl[3]) then ids[#ids + 1] = sl[3] end
+  end
+  return ids
+end
+
+local function dice()
+  if not A.dice_fn then return end
+  local ids = page_ids()
+  if #ids == 0 then say("DICE", "NOT HERE") return end
+  local amount = params:get("dice_amount")
+  S.undo = A.dice_fn(ids, amount)
+  say(S.pages[S.page].name, "DICE " .. math.floor(amount * 100 + 0.5) .. "%")
+end
+
+local function undo()
+  if not S.undo then say("UNDO", "nothing") return end
+  for i = #S.undo, 1, -1 do params:set(S.undo[i][1], S.undo[i][2]) end
+  S.undo = nil
+  say("UNDO", "DICE")
+end
+
+-- K3 on a swarm: the tape turned round (SPEED's sign), or every grain
+-- backwards and back to however many were
+local function swarm_rev(p)
+  local id = p .. "_reverse"
+  return { label = "REV", col = C.RED,
+    lit = function()
+      if on(p .. "_play") then return params:get(p .. "_speed") < 0 end
+      return params:get(id) == 1
+    end,
+    fn = function(z)
+      if z ~= 1 then return end
+      if on(p .. "_play") then
+        local v = -params:get(p .. "_speed")
+        params:set(p .. "_speed", v)
+        say_switch("REVERSE", v < 0)
+      elseif params:get(id) == 1 then
+        params:set(id, S.rev[p] or 0)
+        S.rev[p] = nil
+        say_switch("REVERSE", false)
+      else
+        S.rev[p] = params:get(id)
+        params:set(id, 1)
+        say_switch("REVERSE", true)
+      end
+    end }
+end
+
+local function swarm_acts(w)
+  local p = w == 2 and "n" or "m"
+  return {
+    press("LOAD", function()
+      if A.load then say("LOAD " .. w, "ON NORNS"); A.load(w) end
+    end),
+    { label = "TAPE", col = C.GREEN, lit = function() return on(p .. "_play") end,
+      fn = function(z)
+        if z ~= 1 then return end
+        params:set(p .. "_play", on(p .. "_play") and 1 or 2)
+        say("SWARM " .. w, on(p .. "_play") and "TAPE" or "GRAINS")
+      end },
+    swarm_rev(p),
+    tog(p .. "_lock", "LOCK", "LOCK " .. w, C.AMBER) }
+end
+
+local function pick_source(d)
+  local M = A.matrix
+  if not M then return end
+  M.pick((M.src - 1 + d) % M.NSRC + 1)
+  if S.map then S.map.picked = true
+  elseif S.pages[S.page].source then S.follow = true end
+end
+
+-- load, save and clear a snapshot. Saving and clearing are a hold, as on
+-- the norns: they replace what's there.
+local function snap_hold(label, mode)
+  return { label = label, col = C.RED, lit = function() return S.snapping == mode end,
+    fn = function(z)
+      if z == 1 then
+        S.snapping = mode
+        A.snap.hold(A.snap.state().sel, mode)
+      elseif S.snapping == mode then
+        S.snapping = nil
+        local n = string.format("%03d", A.snap.state().sel)
+        say("SNAPSHOT " .. n, A.snap.release() and (mode == "save" and "SAVED" or "CLEARED")
+                              or "HOLD LONGER")
+      end
+    end }
+end
+
+local LFO_HOLD = tog("mod_hold", "HOLD", "LFO HOLD", C.MAGENTA)
+local LFO_BYP = tog("mod_bypass", "BYP", "LFO BYPASS", C.RED)
+local SRC_PREV = press("SRC -", function() pick_source(-1) end)
+local SRC_NEXT = press("SRC +", function() pick_source(1) end)
+local REV_ALL = held("REV", "REVERSE ALL", C.RED, { { "m_reverse", 1 }, { "n_reverse", 1 } })
+local FREEZE_ALL = held("FREEZE", "FREEZE ALL", C.CYAN,
+                        { { "m_lock", 2 }, { "n_lock", 2 }, { "s_hold", 2 } })
+local DLY_HOLD = tog("s_hold", "HOLD", "DELAY HOLD", C.BLUE)
+
+local ACTS = {
+  swarm1 = swarm_acts(1), swarm2 = swarm_acts(2),
+  reson = { [1] = { label = "STRING", col = C.CYAN, lit = function() return on("p_model") end,
+                    fn = function(z)
+                      if z ~= 1 then return end
+                      params:set("p_model", on("p_model") and 1 or 2)
+                      say("MODEL", params:string("p_model"))
+                    end },
+            [4] = tog("p_freeze", "FREEZE", "RES FREEZE", C.CYAN) },
+  colour = { [4] = tog("bypass", "BYP", "COLOUR BYPASS", C.RED) },
+  space = { [1] = press("CLEAR", function()
+                    if A.clear then A.clear(); say("DELAY", "CLEARED") end
+                  end),
+            [4] = DLY_HOLD },
+  perform = { REV_ALL, FREEZE_ALL,
+              held("ECHO", "DELAY HELD", C.BLUE, { { "s_hold", 2 } }),
+              held("CLEAN", "COLOUR OFF", C.AMBER, { { "bypass", 2 } }) },
+  snap = { [1] = press("LOAD", function()
+                   local sel = A.snap.state().sel
+                   if S.temp then say("SNAPSHOT", "TEMP IS ON")
+                   elseif not A.snap.has(sel) then say("SNAPSHOT", "EMPTY")
+                   else
+                     S.undo = nil
+                     A.snap.recall(sel); A.snap.pulse(sel)
+                     say("SNAPSHOT", string.format("LOAD %03d", sel))
+                   end
+                 end),
+           [3] = snap_hold("CLEAR", "clear"), [4] = snap_hold("SAVE", "save") },
+  signal = { [4] = tog("mx_dim", "DIM", "DIM", C.AMBER) },
+  matrix = { [1] = press("REMOVE", function() A.matrix.remove() end),
+             [2] = { label = "LEARN", col = C.MAGENTA,
+                     lit = function() return A.matrix.learn ~= nil end,
+                     fn = function(z) if z == 1 then A.matrix.arm() end end },
+             [3] = LFO_HOLD, [4] = LFO_BYP },
+  source = { SRC_PREV, SRC_NEXT, LFO_HOLD, LFO_BYP },
+  map = { SRC_PREV, SRC_NEXT },
+  shift = { press("DICE", dice), press("UNDO", undo), REV_ALL, FREEZE_ALL },
+}
+
+local function actions()
+  if S.map then return ACTS.map end
+  if S.held[SHIFT] then return ACTS.shift end
+  local pg = S.pages[S.page]
+  if pg.acts == "swarm" then return ACTS["swarm" .. pg.sw] end
+  return ACTS[pg.acts] or {}
+end
+
+local function send_actions(force)
+  local a, t = actions(), {}
+  for i = 1, 4 do
+    push_str(t, a[i] and a[i].label or "")
+    t[#t + 1] = (a[i] and a[i].lit and a[i].lit()) and 1 or 0
+  end
+  local key = table.concat(t, ",")
+  if force or key ~= S.sent_acts then
+    S.sent_acts = key
+    sysex(CMD.ACTIONS, t)
+  end
+end
+
+local function send_marks(force)
+  local pg, t = S.pages[S.page], {}
+  for i = 1, 8 do
+    local sl = pg.slots[i]
+    local at = sl and sl[1] and A.mod and A.mod(sl[1])
+    t[#t + 1] = (at and 1 or 0) + ((sl and sl[3]) and 2 or 0)
+    t[#t + 1] = at and math.floor(at * 127 + 0.5) or 0
+  end
+  local key = table.concat(t, ",")
+  if force or key ~= S.sent_marks then
+    S.sent_marks = key
+    sysex(CMD.MARKS, t)
+  end
+end
+
+local function send_map(force)
+  local t = { 0 }
+  local M = A.matrix
+  if S.map and M then
+    t[1] = 1
+    push_str(t, M.src_name(M.src))
+    local pg = S.pages[S.page]
+    for i = 1, 8 do
+      local sl = pg.slots[i]
+      local e = sl and sl[1] and M.depth(M.src, sl[1])
+      t[#t + 1] = not e and 0 or (e < 0 and 2 or 1)
+      t[#t + 1] = e and math.floor(math.abs(e) * 100 + 0.5) or 0
+    end
+  end
+  local key = table.concat(t, ",")
+  if force or key ~= S.sent_map then
+    S.sent_map = key
+    sysex(CMD.MAP, t)
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- the keys' lights
+-- ---------------------------------------------------------------------------
+
+-- MOD held: the modules the source already reaches
+local function mapped_keys()
+  local M, out = A.matrix, {}
+  for _, pg in ipairs(S.pages) do
+    if not pg.source and pg.key ~= 10 then   -- PERFORM only repeats others
+      for _, sl in ipairs(pg.slots) do
+        if sl[1] and M.depth(M.src, sl[1]) then out[pg.key] = true; break end
+      end
+    end
+  end
+  return out
+end
+
 local function key_colours()
   local k = {}
   for i = 1, 16 do k[i] = C.OFF end
-  local g = S.pages[S.page].group
+  local acts = actions()
   for i = 1, 4 do
-    k[i] = (g == i) and GROUP_COLOUR[i] or C.DIM
+    local a = acts[i]
+    if a then k[i] = (a.lit and a.lit()) and a.col or C.DIM end
   end
-  for n, tg in pairs(TOGGLES) do
-    if exists(tg[1]) and not (tg.swarm2 and LITE) then
-      k[n] = on(tg[1]) and tg[2] or C.DIM
-    end
+  if S.held[SHIFT] and not S.map and S.undo then k[2] = C.WHITE end
+  local cur = S.pages[S.page].key
+  local mapped = S.map and A.matrix and mapped_keys()
+  for n, col in pairs(PAGE_COLOUR) do
+    if mapped then k[n] = mapped[n] and C.MAGENTA or C.DIM
+    else k[n] = (cur == n) and col or C.DIM end
   end
-  k[11] = C.DIM
-  k[12] = S.undo and C.WHITE or C.OFF
-  k[13] = S.punch.reverse and C.RED or C.DIM
-  k[14] = S.punch.freeze and C.CYAN or C.DIM
-  if A.matrix then k[LEARN] = A.matrix.learn and C.MAGENTA or C.DIM end
+  if not LITE then k[SWARM] = S.swarm == 2 and C.CYAN or C.GREEN end
+  k[TEMP] = S.temp and C.AMBER or C.DIM
+  k[MOD] = (S.map or cur == MOD) and C.MAGENTA or C.DIM
   k[SHIFT] = S.held[SHIFT] and C.WHITE or C.DIM
   return k
 end
@@ -331,15 +695,18 @@ local function send_status(force)
   end
 end
 
--- The MOD MATRIX grid, the five rows norns shows too. Sent whole when it
+-- The MOD MATRIX grid, four rows of it (the norns shows five). Sent whole when it
 -- changes: it is small (under 100 bytes), and a route moving changes rows.
 local function send_matrix(force)
   local M = A.matrix
   if not M then return end
-  local _, rows = M.scroll()
-  local last = math.min(#rows, M.top + M.ROWS - 1)
-  local t = { M.learn or 0, M.col, M.row - M.top + 1, math.min(#rows, 127), M.top }
-  for r = M.top, last do
+  local _, rows = M.cursor()
+  local top = util.clamp(S.mtop or 1, math.max(1, M.row - 3), M.row)
+  top = util.clamp(top, 1, math.max(1, #rows - 3))
+  S.mtop = top
+  local last = math.min(#rows, top + 3)
+  local t = { M.learn or 0, M.col, M.row - top + 1, math.min(#rows, 127), top }
+  for r = top, last do
     local di = rows[r]
     push_str(t, di == 0 and "+ ADD" or M.dest_name(di))
     for s = 1, M.NSRC do
@@ -354,23 +721,30 @@ local function send_matrix(force)
   end
 end
 
+-- the norns shows the page that goes with achene's ("norns follows")
+local function follow(id)
+  local pg = S.pages[S.page]
+  if not (A.show and pg.show and exists("achene_follow")) then return end
+  if params:get("achene_follow") ~= 2 then return end
+  A.show(pg.show, id)
+end
+
 -- 25 times a second: what changed since the last look goes out
 function A.tick()
   -- an unplug is only visible once norns has updated its ports, after the
   -- remove callback returns: look again on the next tick
   if S.rescan then S.rescan = false; A.connect() end
   if not (S.on and S.dev) then return end
-  -- the GRAIN page becomes the TAPE page and back with its swarm's PLAY
+  -- a page that changes with a setting: GRAIN and TAPE, the LFO picked
   local pg = S.pages[S.page]
-  if pg and pg.play then
-    local tape = exists(pg.play) and params:get(pg.play) == 2
-    local want = tape and pg.tape or pg.grain
-    if pg.slots ~= want then
-      pg.slots = want
-      pg.name = tape and pg.tape_name or pg.grain_name
+  if pg.pick then
+    local slots, name = pg.pick()
+    if pg.slots ~= slots then
+      pg.slots, pg.name = slots, name
       S.dirty = true
     end
   end
+  if S.follow then S.follow = nil; follow() end
   -- what MX said in the norns header (FULL, LEARN, a route learnt), as a
   -- popup here too
   local M = A.matrix
@@ -382,6 +756,9 @@ function A.tick()
     S.dirty = false
     send_page()
     if pg.matrix then send_matrix(true) end
+    send_actions(true)
+    send_marks(true)
+    send_map(true)
     send_keys(true)
     send_status(true)
     return
@@ -391,10 +768,14 @@ function A.tick()
   else
     for i = 1, 8 do send_value(i) end
   end
+  if S.map or S.sent_map ~= "0" then send_map(false) end
   -- the keys follow a press here at once, a change on the norns within 0.2 s
   S.n = S.n + 1
+  -- LFOs move all the time: 12 a second is smooth enough, and half the work
+  if S.n % 2 == 0 and not pg.matrix then send_marks(false) end
   if S.keys_dirty or S.n % 5 == 0 then
     S.keys_dirty = false
+    send_actions(false)
     send_keys(false)
   end
 end
@@ -404,72 +785,161 @@ end
 -- ---------------------------------------------------------------------------
 
 local function goto_page(i)
-  S.page = util.clamp(i, 1, #S.pages)
+  i = util.clamp(i, 1, #S.pages)
+  if i ~= S.page then S.follow = true end
+  S.page = i
   S.dirty = true
+  if S.pages[i].sw then S.swarm = S.pages[i].sw end
 end
 
-local function group_key(g)
-  -- first page of the group, or the next one if already in it
+-- a page key: its first page, or the next one when already there. The
+-- swarms' pages are the current swarm's.
+local function page_key(n)
+  local first, after
   local cur = S.pages[S.page]
-  if cur.group == g then
-    local i = S.page % #S.pages + 1
-    while S.pages[i].group ~= g do i = i % #S.pages + 1 end
-    goto_page(i)
-  else
-    for i, pg in ipairs(S.pages) do
-      if pg.group == g then goto_page(i); return end
+  for i, pg in ipairs(S.pages) do
+    if pg.key == n and (not pg.sw or pg.sw == S.swarm) then
+      first = first or i
+      if cur.key == n and i > S.page and not after then after = i end
     end
   end
+  if first then goto_page(after or first) end
+end
+
+-- K9: the other swarm; on a swarm's page, the same page of the other one
+local function swarm_key()
+  if LITE then return end
+  local cur = S.pages[S.page]
+  S.swarm = 3 - S.swarm
+  if cur.sw then
+    local nth = 0
+    for i, pg in ipairs(S.pages) do
+      if pg.sw == cur.sw then
+        nth = nth + 1
+        if i == S.page then break end
+      end
+    end
+    for i, pg in ipairs(S.pages) do
+      if pg.sw == S.swarm then
+        nth = nth - 1
+        if nth == 0 then goto_page(i); break end
+      end
+    end
+  end
+  say("K5 K6", "SWARM " .. S.swarm)
 end
 
 local function turn(id, d, fine)
   local p = param(id)
   if not p then return end
-  if p.controlspec and fine then
-    params:delta(id, d * 0.1)
-  else
-    params:delta(id, d)
+  if id == "clock_tempo" and A.tempo_locked and A.tempo_locked() then
+    say("BPM", "CLOCK IS EXT")
+    return
+  end
+  -- the norns encoders' own steps: whole semitones, round numbers
+  if A.turn_fn then A.turn_fn(id, d, fine)
+  else params:delta(id, (p.controlspec and fine) and d * 0.1 or d) end
+end
+
+-- TEMP: everything as it is now, put back by temp_end. A punch-in held
+-- meanwhile counts as what it will go back to, not as what it sets.
+local function punched(id)
+  for _, b in pairs(S.punch) do
+    for _, kv in ipairs(b) do if kv[1] == id then return kv end end
   end
 end
 
-local function page_ids()
-  local ids = {}
-  for _, sl in ipairs(S.pages[S.page].slots) do
-    if exists(sl[1]) then ids[#ids + 1] = sl[1] end
-  end
-  return ids
-end
-
-local function dice()
-  if not A.dice_fn then return end
-  local amount = params:get("dice_amount")
-  S.undo = A.dice_fn(page_ids(), amount)
-  say(S.pages[S.page].name, "DICE " .. math.floor(amount * 100 + 0.5) .. "%")
-end
-
-local function undo()
-  if not S.undo then say("UNDO", "nothing") return end
-  for i = #S.undo, 1, -1 do params:set(S.undo[i][1], S.undo[i][2]) end
-  S.undo = nil
-  say("UNDO", "DICE")
-end
-
--- punch-ins: set while held, put back on release
-local function punch(name, z, sets)
-  if z == 1 then
-    if S.punch[name] then return end
-    local back = {}
-    for _, kv in ipairs(sets) do
-      if exists(kv[1]) then
-        back[#back + 1] = { kv[1], params:get(kv[1]) }
-        params:set(kv[1], kv[2])
-      end
+local function temp_start()
+  local vals = {}
+  for _, id in ipairs(A.temp and A.temp() or {}) do
+    if exists(id) then
+      local kv = punched(id)
+      vals[#vals + 1] = { id, kv and kv[2] or params:get(id) }
     end
-    S.punch[name] = back
-  elseif S.punch[name] then
-    for _, kv in ipairs(S.punch[name]) do params:set(kv[1], kv[2]) end
-    S.punch[name] = nil
   end
+  S.temp = { vals = vals, t = util.time() }
+end
+
+local function temp_end()
+  local vals = S.temp.vals
+  S.temp = nil
+  S.undo = nil      -- a roll made meanwhile is gone already
+  -- twice: a window's ends push each other, so one pass can leave one short
+  for _ = 1, 2 do
+    for _, v in ipairs(vals) do
+      local kv = punched(v[1])
+      if kv then kv[2] = v[2]
+      elseif params:get(v[1]) ~= v[2] then params:set(v[1], v[2]) end
+    end
+  end
+end
+
+-- held: until let go. Two taps: until the next one.
+local function temp_key(z)
+  local now = util.time()
+  if z == 1 then
+    if S.temp then
+      temp_end()
+      S.temp_tap = nil
+      say_switch("TEMP", false)
+      return
+    end
+    local again = S.temp_tap and now - S.temp_tap < TAP
+    S.temp_tap = nil
+    temp_start()
+    S.temp.latched = again
+    say("TEMP", again and "ON" or "HOLD", 3, 127)
+  elseif S.temp and not S.temp.latched then
+    if now - S.temp.t < TAP then S.temp_tap = now end
+    temp_end()
+    say("TEMP", "BACK")
+  end
+end
+
+-- MOD let go. Something was mapped, or a page turned to: stay there. Only a
+-- source was picked: its page. Neither, and quick: MOD MATRIX and on.
+local function map_end()
+  local m = S.map
+  S.map = nil
+  -- a route turned back to nothing is no route
+  local M = A.matrix
+  for id in pairs(m.ids) do
+    if M.depth(m.ids[id], id) == 0 then M.unroute(m.ids[id], id) end
+  end
+  if m.used then return end
+  if m.picked then
+    for i, pg in ipairs(S.pages) do if pg.source then goto_page(i) end end
+  elseif util.time() - m.t < TAP then
+    page_key(MOD)
+  end
+end
+
+-- a knob turned (or pushed: d nil) with MOD held
+local function map_knob(sl, d, fine, global)
+  local M, id = A.matrix, sl and sl[1]
+  if not id then return end
+  S.map.used = true
+  local who = (M.src == M.NSRC and "ENV" or ("L" .. M.src)) .. " > " .. sl[2]
+  if not d then
+    say(who, M.unroute(M.src, id) and "REMOVED" or "--")
+    S.map.ids[id] = nil
+    return
+  end
+  local e = M.turn(M.src, id, d, fine)
+  if not e then return end
+  S.map.ids[id] = M.src
+  M.pick(M.src)               -- MOD MATRIX opens on it
+  M.follow(M.index_of(id))
+  -- the page's cells show their depth; E2-E4 have none
+  if global then say(who, string.format("%+.0f%%", e * 100), 1, math.floor(e * 63 + 0.5) + 64) end
+end
+
+-- let go of everything held: achene unplugged, restarted, or pappus closing
+local function release_all()
+  for name in pairs(S.punch) do punch(name, 0) end
+  if S.temp then temp_end() end
+  if S.snapping then S.snapping = nil; A.snap.release() end
+  S.map, S.held, S.pushed, S.acts = nil, {}, {}, {}
 end
 
 -- MOD MATRIX on achene's encoders: E5 row, E6 column, E7 the value (as
@@ -490,67 +960,76 @@ end
 local function key(n, z)
   S.held[n] = (z == 1) or nil
   S.keys_dirty = true
-  -- LEARN while held: armed for the source last picked on MOD MATRIX, and
-  -- let go of on release if no knob was turned
-  if n == LEARN and A.matrix then
-    local M = A.matrix
-    if z == 1 then
-      if not M.learn then M.arm() end
-    elseif M.learn then
-      M.arm()
-    end
+  if n <= 4 then
+    -- let go of what was pressed, though SHIFT or the page has changed since
+    local a
+    if z == 1 then a = actions()[n]; S.acts[n] = a
+    else a = S.acts[n]; S.acts[n] = nil end
+    if a then a.fn(z) end
+    return
   end
-  if n == 13 then
-    punch("reverse", z, { { "m_reverse", 1 }, { "n_reverse", 1 } })
-    say_switch("REVERSE ALL", z == 1)
-  elseif n == 14 then
-    punch("freeze", z, { { "m_lock", 2 }, { "n_lock", 2 }, { "s_hold", 2 } })
-    say_switch("FREEZE ALL", z == 1)
+  if n == MOD then
+    if not A.matrix then return end
+    if z == 1 then S.map = { t = util.time(), ids = {} }
+    elseif S.map then map_end() end
+    return
+  elseif n == TEMP then
+    temp_key(z)
+    return
   end
   if z ~= 1 then return end
-  if n <= 4 then
-    group_key(n)
-  elseif TOGGLES[n] then
-    local id = TOGGLES[n][1]
-    if exists(id) and not (TOGGLES[n].swarm2 and LITE) then
-      params:set(id, on(id) and 1 or 2)
-      say_switch(TOGGLES[n][3], on(id))
-    end
-  elseif n == 11 then
-    dice()
-  elseif n == 12 then
-    undo()
-  end
+  if n == SWARM then swarm_key()
+  elseif PAGE_COLOUR[n] then page_key(n) end
+  if S.map and n ~= SHIFT then S.map.used = true end
 end
 
 local function enc(n, d)
   local fine = S.held[SHIFT] or S.pushed[n]
   local M = A.matrix
+  local pg = S.pages[S.page]
   if n == 1 then
     goto_page(S.page + (d > 0 and 1 or -1))
-  elseif M and M.learn and S.held[LEARN] then
-    -- K15 held: the knob's parameter is learnt, not turned
-    local id
-    if n <= 4 then
-      id = S.globals[n] and S.globals[n][1]
-    elseif not S.pages[S.page].matrix then
-      local sl = S.pages[S.page].slots[n - 4]
-      id = sl and sl[1]
-    end
-    if id then M.touch(id) end
-  elseif n <= 4 then
-    local g = S.globals[n]
-    if g then turn(g[1], d, fine); popup(n) end
-  elseif M and S.pages[S.page].matrix then
+    if S.map then S.map.used = true end
+    return
+  end
+  local sl
+  if n <= 4 then sl = S.globals[n] else sl = pg.slots[n - 4] end
+  if S.map then
+    map_knob(sl, d, fine, n <= 4)
+  elseif n > 4 and pg.matrix then
     matrix_enc(n, d)
+  elseif not sl then
+    return
+  elseif sl.v then
+    sl.v.turn(d)
+  elseif M and M.learn then
+    -- armed on the norns, or by LEARN on MOD MATRIX
+    M.touch(sl[1])
+  elseif n <= 4 then
+    turn(sl[1], d, fine)
+    popup(n)
+  elseif S.pushed[n] and sl[3] and not S.held[SHIFT] then
+    -- pushed: the second value, big, since the cell doesn't show it
+    turn(sl[3], d)
+    local text, pos, kind = describe(sl[3])
+    say(sl[4] or sl[2], text, kind, pos)
   else
-    local sl = S.pages[S.page].slots[n - 4]
-    if sl then turn(sl[1], d, fine) end
+    turn(sl[1], d, fine)
+    follow(sl[1])
+    -- a choice too long for its cell
+    local text, pos, kind = describe(sl)
+    if kind == 2 and #text > 6 then say(sl[2], text, kind, pos) end
   end
 end
 
 local function enc_push(n, z)
   S.pushed[n] = (z == 1) or nil
+  if S.map then
+    if z == 1 and n > 1 then
+      map_knob(n <= 4 and S.globals[n] or S.pages[S.page].slots[n - 4], nil)
+    end
+    return
+  end
   -- on MOD MATRIX, SHIFT and a push resets as elsewhere: the route (E7) or
   -- the whole row (E8) goes
   if z == 1 and S.held[SHIFT] and A.matrix and S.pages[S.page].matrix then
@@ -567,6 +1046,7 @@ local function enc_push(n, z)
   if z == 1 and S.held[SHIFT] and n >= 5 then
     local sl = S.pages[S.page].slots[n - 4]
     local p = sl and param(sl[1])
+    if sl and sl[1] == "clock_tempo" and A.tempo_locked and A.tempo_locked() then p = nil end
     if p then
       if p.set_default then p:set_default()
       elseif p.controlspec then params:set(sl[1], p.controlspec.default)
@@ -582,6 +1062,7 @@ function A.handle(port, data)
   if data[1] ~= (0xB0 | (S.ch - 1)) then return false end
   local cc, v = data[2], data[3]
   if cc == CC_HELLO then
+    release_all()   -- it has just started: it holds nothing
     S.dirty = true
   elseif cc > CC_ENC and cc <= CC_ENC + 12 then
     if v ~= 64 then enc(cc - CC_ENC, v - 64) end
@@ -602,7 +1083,11 @@ end
 local function build_pages()
   S.pages = {}
   for _, pg in ipairs(ALL_PAGES) do
-    if not (pg.swarm2 and LITE) then S.pages[#S.pages + 1] = pg end
+    if not (pg.sw == 2 and LITE) then S.pages[#S.pages + 1] = pg end
+    -- on LITE swarm 2's knobs on the shared pages are blanks
+    for i, sl in ipairs(pg.slots) do
+      if sl.sw2 and LITE then pg.slots[i] = { nil, "" } end
+    end
   end
   S.globals = LITE and GLOBALS_LITE or GLOBALS_FULL
   S.page = util.clamp(S.page, 1, #S.pages)
@@ -631,7 +1116,7 @@ A.find_port = find_port
 
 function A.connect()
   if not A.ready then return end
-  local was = S.port
+  local was, was_on = S.port, S.on
   local mode = params:get("achene")
   S.port = params:get("achene_dev")
   if mode == 3 then
@@ -646,6 +1131,7 @@ function A.connect()
   else
     S.on = mode == 2
   end
+  if was_on and not S.on then release_all() end
   S.ch = params:get("achene_ch")
   S.dev = midi.connect(S.port)
   local notes = params:get("mi_dev")
@@ -659,9 +1145,9 @@ function A.connect()
   S.dirty = true
 end
 
--- The three settings belong to the norns and the controller plugged into
+-- These settings belong to the norns and the controller plugged into
 -- it, not to a sound: pappus loads no pset at start, so they are kept in
--- their own file (achene.txt in the script's data folder, "on dev ch") and
+-- their own file (achene.txt in the script's data folder, "on dev ch follow") and
 -- left out of psets, as engine_mode and cpu_budget are.
 local function settings_path()
   return norns and norns.state and norns.state.data and
@@ -671,31 +1157,37 @@ end
 local function load_settings()
   local path = settings_path()
   local f = path and io.open(path, "r")
-  if not f then return 3, 2, 16 end
-  local on, dev, ch = (f:read("l") or ""):match("^(%d+) (%d+) (%d+)")
+  if not f then return 3, 2, 16, 2 end
+  -- the fourth came later: a file without it says 2 (on)
+  local on, dev, ch, fol = (f:read("l") or ""):match("^(%d+) (%d+) (%d+) ?(%d*)")
   f:close()
   on, dev, ch = tonumber(on), tonumber(dev), tonumber(ch)
-  if not (on and dev and ch) then return 3, 2, 16 end
-  return util.clamp(on, 1, 3), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16)
+  if not (on and dev and ch) then return 3, 2, 16, 2 end
+  return util.clamp(on, 1, 3), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16),
+         util.clamp(tonumber(fol) or 2, 1, 2)
 end
 
 local function save_settings()
   local path = settings_path()
   if not path then return end
-  local s = string.format("%d %d %d\n", params:get("achene"),
-                          params:get("achene_dev"), params:get("achene_ch"))
+  local s = string.format("%d %d %d %d\n", params:get("achene"),
+                          params:get("achene_dev"), params:get("achene_ch"),
+                          params:get("achene_follow"))
   if s == S.saved then return end
   local f = io.open(path, "w")
   if f then f:write(s); f:close(); S.saved = s end
 end
 
 function A.add_params()
-  local on, dev, ch = load_settings()
-  S.saved = string.format("%d %d %d\n", on, dev, ch)
+  local on, dev, ch, fol = load_settings()
+  S.saved = string.format("%d %d %d %d\n", on, dev, ch, fol)
   params:add_separator("achene_sep", "ACHENE")
   params:add_option("achene", "achene control", { "off", "on", "auto" }, on)
   params:add_number("achene_dev", "achene device", 1, 16, dev)
   params:add_number("achene_ch", "achene channel", 1, 16, ch)
+  params:add_option("achene_follow", "norns follows achene", { "off", "on" }, fol)
+  params:set_action("achene_follow", function() if A.ready then save_settings() end end)
+  if params.set_save then params:set_save("achene_follow", false) end
   for _, id in ipairs({ "achene", "achene_dev", "achene_ch" }) do
     params:set_action(id, function()
       A.connect()
@@ -709,6 +1201,9 @@ function A.setup(opts)
   A.status_fn = opts.status
   A.dice_fn = opts.dice
   A.matrix = opts.matrix
+  A.turn_fn = opts.turn
+  A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
+  A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap
   build_pages()
   A.ready = true
   -- plugging and unplugging: norns calls midi.add after it has given the new
@@ -738,10 +1233,7 @@ end
 function A.cleanup()
   if S.metro then S.metro:stop() end
   if S.slow then S.slow:stop() end
-  for _, b in pairs(S.punch) do
-    for _, kv in ipairs(b) do params:set(kv[1], kv[2]) end
-  end
-  S.punch = {}
+  release_all()
   -- achene says "pappus stopped" at once, instead of after the heartbeat
   -- has been missing for a few seconds
   if S.on and S.dev then sysex(CMD.BYE, {}) end

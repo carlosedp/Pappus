@@ -63,9 +63,9 @@ tested on a Pi 3 norns. The numbers are in `HARDWARE-RESULTS.md`.
 - **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
   page, with LEARN (arm a source, turn any control).
 - **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
-- **[achene](#achene)** controller support: pages of 8 parameters on its
-  encoders, lit keys, punch-ins, and the mod matrix, found automatically
-  when it's plugged in.
+- **[achene](#achene)** controller support, in an S-4 layout: pages of
+  8 parameters, modulation by holding MOD and turning a knob, TEMP, punch-ins
+  and snapshots. It is found automatically when it's plugged in.
 - The waveform tells you how to get sound in when nothing is recording.
 
 **Fixes that change the sound**
@@ -75,6 +75,9 @@ tested on a Pi 3 norns. The numbers are in `HARDWARE-RESULTS.md`.
   did nothing audible. Expect the delay to sound different.
 - **No clicks from grains** crossing the record head or the loop end.
   Grains that used to land there are moved just clear of it.
+- **Negative modulation amounts work.** Upstream lost the sign, so ENV could
+  open things but never duck them. A patch with a negative amount now moves
+  the other way.
 - MODAL's odd voices are mirrored left for right: the same sound in mono.
 - `PAPPUS_LITE` now works (upstream compared strings by identity).
 
@@ -178,12 +181,14 @@ it. Squares pulse with their source.
 - **Long K2** removes the route under the cursor, or on a name the whole row.
 - **Long K3 on a source** arms LEARN (`L3 LEARN` in the header). The next
   control you turn, on any page, becomes that source's destination, at an
-  amount of 0.25. Long K3 again cancels it.
+  amount of 0.5. Long K3 again cancels it.
 
 The page edits the same routing params as the MODNI pages, so psets,
-snapshots and those pages all agree with it. achene has the same grid (E5
-row, E6 column, E7 amount, E8 destination), and holding its K15 while
-turning a knob learns that knob.
+snapshots and those pages all agree with it. Amounts are gentle near the
+middle: 0.5 moves a parameter through an eighth of its range. A negative
+amount pulls the other way, so ENV can duck. achene has the same grid (E5
+row, E6 column, E7 amount, E8 destination), and there you can hold MOD and
+turn any knob to modulate it.
 
 ## dice
 
@@ -213,26 +218,25 @@ screen as the norns shows them.
    PARAMS > ACHENE > **achene control** starts on **auto**, which takes
    whichever MIDI port achene is in while it's plugged in. **on** with
    **achene device** sets the port by hand; **achene channel** is 16.
-   pappus remembers these three.
+   pappus remembers these.
 
 The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 
 | control | does |
 |---|---|
-| E1 | page: SWARM 1 GRAIN (SWARM 1 TAPE in TAPE mode), SWARM 1 BUFFER, (SWARM 2 ×2 on FULL), RESONATOR, DELAY, COLOUR, SPACE, SIGNAL, MOD |
+| E1 | page |
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
-| E5–E12 | the page's eight parameters; hold an encoder down while turning it for fine steps. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
-| K1–K4 | jump to SWARM, RESONATOR, DELAY / COLOUR, SPACE / SIGNAL / MOD; again: the next page of the group |
-| K5, K6 | LOCK swarm 1, swarm 2 |
-| K7, K8 | resonator FREEZE, delay HOLD |
-| K9, K10 | COLOUR BYPASS, LFO BYPASS |
-| K11, K12 | DICE the page achene shows (by dice amount), UNDO it |
-| K13 | REVERSE every grain while held |
-| K14 | FREEZE while held: both buffers locked and the delay held |
-| K16 | SHIFT: turns are fine; SHIFT + push puts a parameter back to its default |
+| E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
+| K1–K4 | the page's actions, named along the bottom of achene's screen: LOAD, TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
+| K5, K6, K7, K8, K13 | the modules, as on the S-4: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
+| K9 | swarm 1 or 2 |
+| K10, K11, K12 | PERFORM (the main levels, and punch-ins on K1–K4), SNAPSHOTS, SIGNAL |
+| K14 | TEMP: hold it, change anything, let go and it all goes back; two taps latch it |
+| K15 | MOD: hold it and turn a knob to modulate it, that deep; push the knob to remove it; K1/K2 pick the source. A tap opens MOD MATRIX, then the source's page |
+| K16 | SHIFT: turns are fine, a push resets, and K1–K4 are DICE, UNDO, REVERSE ALL and FREEZE ALL on every page |
 
-Each key that switches something says what it did in a popup on achene's
-screen (LOCK 1 ON, FREEZE ALL OFF, DICE 30%, ...).
+The norns follows: it turns to the page achene is on, with its cursor on the
+knob you turn (PARAMS > ACHENE > **norns follows achene**).
 
 The pages live in pappus (`lib/achene.lua`), not on achene: achene sends its
 knobs and keys as CCs, pappus sends back what to draw as SysEx. The protocol

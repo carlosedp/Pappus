@@ -10,7 +10,15 @@
 --   * hello gets a PAGE, KEYS and STATUS; the SysEx is framed and 7-bit
 --   * a turn moves the parameter by its own steps and a VALUE follows
 --   * fine turns (encoder held, or SHIFT) move a control less
---   * E1 pages, K1-K4 jump to a module and step through it
+--   * E1 pages, the S-4's five device keys jump to a module and step through
+--     it, K9 swaps swarms
+--   * push + turn moves a slot's second value, fine where it has none
+--   * K1-K4 do what ACTIONS says, and SHIFT changes what that is
+--   * MARKS says what is modulated and where; MOD held maps by turning, a
+--     push unmaps, and letting go lands where the S-4 would
+--   * TEMP puts everything back, held or latched, around a punch-in too
+--   * the norns follows achene's pages, unless told not to
+--   * SNAPSHOTS saves on a hold only, and won't load an empty slot
 --   * E2-E4 move the globals and send a POPUP
 --   * the switches toggle and light their keys, and say so in a popup
 --   * counts (VOICES) are kind 4, so achene doesn't accelerate them
@@ -21,8 +29,7 @@
 --   * cleanup lets go of a held punch-in, and says BYE
 --   * PLAY = TAPE turns the GRAIN page into the TAPE page, and back
 --   * MOD MATRIX: a PAGE then a MATRIX with the grid; E5-E8 drive the
---     cursor, amount and destination; SHIFT + push removes; K15 held and a
---     knob turned learns that knob; K15 lights while LEARN is armed
+--     cursor, amount and destination; SHIFT + push removes
 --   * LITE: no swarm 2 pages, E3 is SWARM
 --   * the settings outlive the script (achene.txt), not in psets
 
@@ -42,7 +49,7 @@ end
 
 local A = achene
 local S = A.state
-local PORT, CH = 2, 16
+PORT, CH = 2, 16
 local dev = mock.midi_port(PORT)
 
 local function cc(n, v) mock.midi_in(PORT, { 0xB0 | (CH - 1), n, v }) end
@@ -109,10 +116,14 @@ check(#dev.sent == 0, "achene sent while off")
 
 -- --------------------------------------------- every page names real params
 for _, pg in ipairs(S.pages) do
-  check(pg.matrix or #pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
+  check(pg.matrix or pg.key == 11 or #pg.slots == 8, pg.name .. " has " .. #pg.slots .. " slots, not 8")
   for _, sl in ipairs(pg.slots) do
-    local ok = pcall(params.lookup_param, params, sl[1])
-    check(ok, pg.name .. ": no param " .. sl[1])
+    for _, k in ipairs({ 1, 3 }) do
+      if sl[k] then
+        check(pcall(params.lookup_param, params, sl[k]), pg.name .. ": no param " .. sl[k])
+      end
+    end
+    check(not sl[4] or #sl[4] <= 16, pg.name .. ": popup label too long: " .. tostring(sl[4]))
     check(#sl[2] <= 6, pg.name .. ": label too long for a slot: " .. sl[2])
   end
 end
@@ -160,12 +171,13 @@ check(find(msgs, 4) ~= nil, "hello got no STATUS")
 local pg
 if pm then
   pg = page_msg(pm)
-  check(pg.name == "SWARM 1 GRAIN", "first page is " .. tostring(pg.name))
+  check(pg.name == "SWARM 1 BUFFER", "first page is " .. tostring(pg.name))
   check(pg.index == 1 and pg.count == #S.pages, "page index/count wrong")
-  check(pg.slots[1].label == "PITCH", "slot 1 label " .. tostring(pg.slots[1].label))
-  check(pg.slots[1].value == params:string("m_pitch"),
+  check(pg.slots[1].label == "SOS", "slot 1 label " .. tostring(pg.slots[1].label))
+  check(pg.slots[1].value == params:string("m_sos"),
         "slot 1 value '" .. tostring(pg.slots[1].value) .. "' is not what the norns shows")
-  check(pg.slots[7].kind == 0 or pg.slots[7].kind == 1, "REV is not drawn as a level")
+  check(pg.slots[8].kind == 1, "TILT is not drawn as bipolar")
+  check(find(msgs, 8) and find(msgs, 9) and find(msgs, 10), "hello got no ACTIONS, MARKS and MAP")
 end
 
 -- nothing changed: nothing goes out
@@ -173,9 +185,11 @@ A.tick()
 check(#messages() == 0, "an idle tick sent something")
 
 -- -------------------------------------------------------------------- turns
+tap(6); A.tick(); messages()   -- SWARM 1 GRAIN
 local p0 = params:get("m_pitch")
 turn(5, 3)
-check(params:get("m_pitch") ~= p0, "E5 did not move PITCH")
+check(params:get("m_pitch") == p0 + 3, "three detents of PITCH are not three semitones: "
+      .. tostring(params:get("m_pitch")))
 A.tick()
 local vm = find(messages(), 2)
 check(vm ~= nil, "a turn sent no VALUE")
@@ -199,20 +213,63 @@ key(16, 1); turn(6, 1); key(16, 0)
 local shifted = math.abs(params:get_raw("m_size") - r0)
 check(shifted > 0 and shifted < coarse * 0.5, "SHIFT turn not fine")
 
+-- pushed and turned: SPRAY's mode, not SPRAY, with the whole word popped up
+do
+  local v, m = params:get("m_spray"), params:get("m_spray_mode")
+  messages()
+  push(8, 1); turn(8, 1); push(8, 0)
+  check(params:get("m_spray") == v and params:get("m_spray_mode") == m + 1,
+        "push + turn did not move SPRAY's mode alone")
+  local pop = find(messages(), 5)
+  local r = pop and reader(pop.bytes)
+  check(r and r.str() == "SPRAY MODE" and r.str() == "RND MONO", "the mode did not pop up")
+  params:set("m_spray_mode", m)
+end
+
 -- ------------------------------------------------------------------- paging
+S.page = 1; S.dirty = true
 turn(1, 1)
 check(S.page == 2, "E1 did not page forward")
 A.tick()
 pm = find(messages(), 1)
-check(pm and page_msg(pm).name == "SWARM 1 BUFFER", "paging did not send the new PAGE")
+check(pm and page_msg(pm).name == "SWARM 1 GRAIN", "paging did not send the new PAGE")
 turn(1, -5)
 check(S.page == 1, "E1 went below the first page")
-tap(2)
-check(S.pages[S.page].name == "RESONATOR", "K2 did not jump to RESONATOR")
-tap(3); check(S.pages[S.page].name == "DELAY", "K3 did not jump to DELAY")
-tap(3); check(S.pages[S.page].name == "COLOUR", "K3 again did not step to COLOUR")
-tap(3); check(S.pages[S.page].name == "DELAY", "K3 did not wrap within its group")
-tap(1)
+local function at() return S.pages[S.page].name end
+tap(7); check(at() == "RESONATOR", "K7 did not jump to RESONATOR")
+tap(13); check(at() == "DELAY", "K13 did not jump to DELAY")
+tap(13); check(at() == "SPACE", "K13 again did not step to SPACE")
+tap(13); check(at() == "DELAY", "K13 did not wrap within its module")
+tap(8); check(at() == "COLOUR", "K8 did not jump to COLOUR")
+tap(10); check(at() == "PERFORM", "K10 did not jump to PERFORM")
+tap(12); check(at() == "SIGNAL", "K12 did not jump to SIGNAL")
+tap(6); check(at() == "SWARM 1 GRAIN", "K6 did not jump to GRAIN")
+tap(6); check(at() == "SWARM 1 EUCLID", "K6 again did not step to EUCLID")
+tap(9)
+if LITE then
+  check(at() == "SWARM 1 EUCLID" and S.swarm == 1, "K9 found a second swarm on LITE")
+else
+  check(at() == "SWARM 2 EUCLID", "K9 did not go to the same page of swarm 2")
+  tap(5); check(at() == "SWARM 2 BUFFER", "K5 forgot which swarm was up")
+  tap(9); check(at() == "SWARM 1 BUFFER", "K9 did not come back")
+end
+tap(5)
+
+-- the norns follows, with its cursor on the knob turned
+do
+  local function np() return pappus.pages[current_page()] end
+  tap(7); A.tick()
+  check(np().kind == "spettru", "the norns did not follow to RESONATOR")
+  turn(12, 1)
+  check(np().cells[current_cell()].id == "p_wet", "the norns' cursor did not follow WET")
+  params:set("p_wet", 0)
+  params:set("achene_follow", 1)
+  tap(8); A.tick()
+  check(np().kind == "spettru", "the norns followed though told not to")
+  params:set("achene_follow", 2)
+  tap(5); A.tick()
+  check(np().kind == "grain2" and np().sw == 1, "the norns did not follow to SWARM 1 BUFFER")
+end
 
 -- ----------------------------------------------------------------- globals
 local sos0 = params:get("m_sos")
@@ -230,23 +287,23 @@ params:set("m_sos", sos0)
 -- ----------------------------------------------------------------- switches
 A.tick(); messages()
 local lock0 = params:get("m_lock")
-tap(5)
-check(params:get("m_lock") ~= lock0, "K5 did not toggle LOCK 1")
+tap(4)
+check(params:get("m_lock") ~= lock0, "K4 did not toggle LOCK 1")
 do
   local pm5 = find(messages(), 5)
   local r = pm5 and reader(pm5.bytes)
   local label, text = r and r.str(), r and r.str()
   check(label == "LOCK 1" and text == "ON",
-        "K5 popup said " .. tostring(label) .. " " .. tostring(text))
+        "K4 popup said " .. tostring(label) .. " " .. tostring(text))
 end
 A.tick()
 local km = find(messages(), 3)
-check(km and km.bytes[5] == A.COLOURS.AMBER, "K5 not lit when LOCK 1 is on")
-tap(5)
-check(params:get("m_lock") == lock0, "K5 did not toggle back")
+check(km and km.bytes[4] == A.COLOURS.AMBER, "K4 not lit when LOCK 1 is on")
+tap(4)
+check(params:get("m_lock") == lock0, "K4 did not toggle back")
 
 -- counts are kind 4 (whole steps), never accelerated on achene
-turn(1, 1)   -- SWARM 1 BUFFER: VOICES is slot 6
+S.dirty = true   -- SWARM 1 BUFFER: VOICES is slot 6
 A.tick()
 do
   local pm2 = find(messages(), 1)
@@ -254,51 +311,145 @@ do
   check(pg2 and pg2.slots[6].label == "VOICES" and pg2.slots[6].kind == 4,
         "VOICES is not kind 4")
 end
-turn(1, -1)
+
+-- ----------------------------------------------------------------- actions
+local function acts_msg()
+  A.tick(); S.sent_acts = ""; S.keys_dirty = true; A.tick()
+  local r, t = reader((find(messages(), 8) or { bytes = {} }).bytes), {}
+  for i = 1, 4 do t[i] = { r.str(), r.byte() } end
+  return t
+end
+do
+  local a = acts_msg()
+  check(a[1][1] == "LOAD" and a[4][1] == "LOCK" and a[4][2] == 0, "SWARM's actions are wrong")
+  params:set("m_lock", 2)
+  check(acts_msg()[4][2] == 1, "LOCK is not on in ACTIONS")
+  params:set("m_lock", 1)
+  key(16, 1)
+  a = acts_msg()
+  check(a[1][1] == "DICE" and a[2][1] == "UNDO", "SHIFT did not change the actions")
+  key(16, 0)
+  -- REV: full on, and back to what it was
+  params:set("m_reverse", 0.3)
+  tap(3); check(params:get("m_reverse") == 1, "REV did not reverse the grains")
+  tap(3); check(math.abs(params:get("m_reverse") - 0.3) < 1e-9, "REV did not come back")
+  tap(2); check(params:get("m_play") == 2, "TAPE did not switch the swarm to tape")
+  params:set("m_speed", 1.5)
+  tap(3); check(params:get("m_speed") == -1.5, "REV did not turn the tape round")
+  tap(3); tap(2)
+  check(params:get("m_speed") == 1.5 and params:get("m_play") == 1, "TAPE and REV did not come back")
+  params:set("m_speed", 1)
+end
 
 -- --------------------------------------------------------------- punch-ins
 params:set("m_reverse", 0.2)
 messages()
-key(13, 1)
+key(16, 1); key(3, 1); key(16, 0)   -- SHIFT let go first: K3 is still REVERSE ALL
 do
   local pm5 = find(messages(), 5)
   local r = pm5 and reader(pm5.bytes)
-  check(r and r.str() == "REVERSE ALL" and r.str() == "ON", "K13 popup missing")
+  check(r and r.str() == "REVERSE ALL" and r.str() == "ON", "REVERSE ALL popup missing")
 end
-check(params:get("m_reverse") == 1, "K13 held did not reverse everything")
-key(13, 0)
-check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "K13 release did not put REVERSE back")
+check(params:get("m_reverse") == 1, "SHIFT + K3 held did not reverse everything")
+key(3, 0)
+check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "K3 release did not put REVERSE back")
 
 local hold0 = params:get("s_hold")
-key(14, 1)
-check(params:get("m_lock") == 2 and params:get("s_hold") == 2, "K14 held did not freeze")
-key(14, 0)
+tap(10)          -- PERFORM has them without SHIFT
+key(2, 1)
+check(params:get("m_lock") == 2 and params:get("s_hold") == 2, "FREEZE held did not freeze")
+key(2, 0)
 check(params:get("m_lock") == lock0 and params:get("s_hold") == hold0,
-      "K14 release did not unfreeze")
+      "FREEZE release did not unfreeze")
 
 -- ------------------------------------------------------------------- dice
-tap(1)   -- SWARM 1 GRAIN
+tap(6)   -- SWARM 1 GRAIN
 local before, other = {}, params:get("p_wet")
 for _, sl in ipairs(S.pages[S.page].slots) do before[sl[1]] = params:get(sl[1]) end
 params:set("dice_amount", 1)
 math.randomseed(7)
-tap(11)
+key(16, 1); tap(1); key(16, 0)
 local moved = 0
 for id, v in pairs(before) do if params:get(id) ~= v then moved = moved + 1 end end
 check(moved >= 3, "DICE moved only " .. moved .. " params")
 check(params:get("p_wet") == other, "DICE touched a param off the page")
-tap(12)
+key(16, 1); tap(2); key(16, 0)
 for id, v in pairs(before) do
   check(params:get(id) == v, "UNDO did not restore " .. id)
 end
 params:set("dice_amount", 0.3)
 
 -- -------------------------------------------------------- SHIFT+push reset
-turn(1, -20)   -- back to SWARM 1 GRAIN: E6 is SIZE
+tap(8); tap(6)   -- SWARM 1 GRAIN: E6 is SIZE
 local spec = params:lookup_param("m_size").controlspec
 params:set_raw("m_size", 0.9)
 key(16, 1); push(6, 1); push(6, 0); key(16, 0)
 check(math.abs(params:get("m_size") - spec.default) < 1e-6, "SHIFT + push did not reset SIZE")
+
+-- -------------------------------------------------------------------- TEMP
+do
+  local v0 = params:get("m_size")
+  params:set("m_win_start", 0.2); params:set("m_win_end", 0.4)
+  key(14, 1)
+  turn(6, 20)
+  params:set("m_win_start", 0.8)            -- pushes the end up
+  check(params:get("m_size") ~= v0, "nothing turned during TEMP")
+  mock.advance_time(1)
+  key(14, 0)
+  check(params:get("m_size") == v0, "TEMP did not put SIZE back")
+  check(math.abs(params:get("m_win_start") - 0.2) < 1e-9
+        and math.abs(params:get("m_win_end") - 0.4) < 1e-9, "TEMP did not put the window back")
+  params:set("m_win_start", 0); params:set("m_win_end", 1)
+  -- two taps latch it, a third ends it
+  tap(14); mock.advance_time(0.1); tap(14)
+  check(S.temp and S.temp.latched, "two taps did not latch TEMP")
+  turn(6, 20)
+  mock.advance_time(1)
+  check(params:get("m_size") ~= v0, "latched TEMP let go by itself")
+  tap(14)
+  check(S.temp == nil and params:get("m_size") == v0, "a tap did not end a latched TEMP")
+  mock.advance_time(1)
+  -- a punch-in held across TEMP's start is not what TEMP goes back to
+  params:set("m_reverse", 0.2)
+  key(16, 1); key(3, 1)
+  key(14, 1); mock.advance_time(1)
+  key(3, 0); key(16, 0)
+  key(14, 0)
+  check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "TEMP kept a punch-in's REVERSE")
+  -- and one still held when TEMP ends stays in, then goes back
+  key(14, 1); mock.advance_time(1)
+  key(16, 1); key(3, 1)
+  key(14, 0)
+  check(params:get("m_reverse") == 1, "TEMP's end took a held punch-in away")
+  key(3, 0); key(16, 0)
+  check(math.abs(params:get("m_reverse") - 0.2) < 1e-9, "the punch-in did not go back after TEMP")
+  params:set("m_reverse", 0)
+end
+
+-- --------------------------------------------------------------- SNAPSHOTS
+do
+  tap(11)
+  local st = snap_state()
+  st.sel = 1
+  turn(5, 6); check(st.sel == 7, "E5 did not move the slot")
+  turn(6, 1); check(st.sel == 22, "E6 did not move a row")
+  local had = snap_occupied(22)
+  scene_table()[22] = nil
+  local size = params:get("m_size")
+  tap(1)
+  check(params:get("m_size") == size and st.last ~= 22, "LOAD loaded an empty slot")
+  tap(4)
+  check(not snap_occupied(22), "a tap on SAVE saved")
+  key(4, 1); mock.advance_time(0.7); key(4, 0)
+  check(snap_occupied(22), "a hold on SAVE did not save")
+  tap(3)
+  check(snap_occupied(22), "a tap on CLEAR cleared")
+  key(3, 1); mock.advance_time(0.7); key(3, 0)
+  check(not snap_occupied(22), "a hold on CLEAR did not clear")
+  params:set("m_lock", 1)
+  st.sel = 1
+  tap(6)
+end
 
 -- ------------------------------------------------------- shared notes port
 params:set("mi_mode", 2)
@@ -310,7 +461,7 @@ local function lit()          -- live voices, as the engine was last told
   for _, v in ipairs(mock.calls.last["gates"] or {}) do if v > 0 then n = n + 1 end end
   return n
 end
-mock.midi_in(1, { 0xB0 | 15, 41, 127 })          -- K1 on achene's channel
+mock.midi_in(1, { 0xB0 | 15, 46, 127 })          -- K6 on achene's channel
 mock.midi_in(1, { 0xB0 | 15, 5, 65 })            -- E5
 mock.midi.send({ type = "note_on", note = 60, vel = 100, ch = 1 })
 voices = lit()
@@ -332,7 +483,8 @@ check(#dev.sent == 0, "achene sent while switched off")
 params:set("achene", 2)
 
 -- -------------------------------------------------------------------- TAPE
-S.page = 1
+S.page = 2
+S.dirty = true
 A.tick(); messages()
 params:set("m_play", 2)
 A.tick()
@@ -355,7 +507,7 @@ local function matrix_msg(m)
   local r = reader(m.bytes)
   local t = { learn = r.byte(), col = r.byte(), cursor = r.byte(),
               total = r.byte(), top = r.byte(), rows = {} }
-  for i = 1, math.min(5, t.total - t.top + 1) do
+  for i = 1, math.min(4, t.total - t.top + 1) do
     local row = { name = r.str(), amt = {} }
     for s = 1, 9 do row.amt[s] = r.byte() end
     t.rows[i] = row
@@ -366,7 +518,6 @@ do
   local mp
   for i, pg in ipairs(S.pages) do if pg.matrix then mp = i end end
   check(mp ~= nil, "achene has no MOD MATRIX page")
-  check(S.pages[mp + 1] and S.pages[mp + 1].name == "SIGNAL", "MOD MATRIX is not before SIGNAL")
   S.page = mp; S.dirty = true
   A.tick()
   local msgs = messages()
@@ -391,32 +542,87 @@ do
   -- SHIFT + push E7 removes the route
   key(16, 1); push(7, 1); push(7, 0); key(16, 0)
   check(params:get("lfo1_d1") == 1, "SHIFT + push E7 did not remove the route")
-  -- K15 held, a knob on RESONATOR turned: learnt for LFO 1, at 0.25
-  S.page = mp; turn(6, -9); turn(6, 2)     -- LFO 2
-  tap(2)                                   -- RESONATOR
+  -- more rows than four: the window follows the cursor
+  for i = 1, 6 do turn(5, 50); turn(8, 1) end
+  A.tick()
+  t = matrix_msg(find(messages(), 7) or { bytes = {} })
+  check(t.total == 7 and t.top == 3 and t.cursor == 4, "MATRIX's window did not follow the cursor: "
+        .. t.total .. " " .. t.top .. " " .. t.cursor)
+  for i = 1, 6 do turn(5, -50); key(16, 1); push(8, 1); push(8, 0); key(16, 0) end
+
+  -- MOD held: how far a knob is turned is the depth
+  local function map_msg()
+    local m = find(messages(), 10)
+    if not m then return nil end
+    local r = reader(m.bytes)
+    local o = { on = r.byte() == 1 }
+    if o.on then o.name = r.str(); for i = 1, 8 do o[i] = { r.byte(), r.byte() } end end
+    return o
+  end
+  MX.pick(2)
+  tap(7)                                   -- RESONATOR
+  A.tick(); messages()
   local wet = params:get("p_wet")
   key(15, 1)
-  check(MX.learn == 2, "K15 did not arm LEARN for LFO 2")
   A.tick()
+  local m = map_msg()
+  check(m and m.on and m.name == "LFO 2" and m[8][1] == 0, "MOD held sent no MAP for LFO 2")
+  turn(12, 10)
+  check(params:get("lfo2_d1") == MX.index_of("p_wet"), "MOD + WET did not route LFO 2 to it")
+  check(math.abs(MX.depth(2, "p_wet") - 0.2) < 1e-6, "ten detents are not a depth of 20 %: "
+        .. tostring(MX.depth(2, "p_wet")))
+  check(params:get("p_wet") == wet, "the mapped knob also turned WET")
+  A.tick()
+  m = map_msg()
+  check(m and m[8][1] == 1 and m[8][2] == 20, "MAP does not show the depth")
   local k = {}
+  S.keys_dirty = true; A.tick()
   for v in S.sent_keys:gmatch("%d+") do k[#k + 1] = tonumber(v) end
-  check(k[15] == A.COLOURS.MAGENTA, "K15 is not lit magenta while LEARN is armed: " .. S.sent_keys)
-  turn(12, 3)                              -- WET
-  key(15, 0)
-  check(params:get("lfo2_d1") == MX.index_of("p_wet"), "K15 + WET did not learn F.WET")
-  check(params:get("lfo2_a1") == 0.25, "a learnt route did not start at 0.25")
+  check(k[7] == A.COLOURS.MAGENTA and k[8] == A.COLOURS.DIM and k[15] == A.COLOURS.MAGENTA,
+        "MOD held does not light the modules LFO 2 reaches: " .. S.sent_keys)
+  turn(12, -20)
+  check(math.abs(MX.depth(2, "p_wet") + 0.2) < 1e-6, "a depth does not go negative")
+  mock.advance_time(1); key(15, 0)
+  check(at() == "RESONATOR", "letting go of MOD after mapping turned the page")
+  check(S.map == nil, "MOD let go is still mapping")
+  -- what is modulated is marked, where it is
+  mock.metros[2].event(); mock.advance_time(0.2); mock.metros[2].event()
+  S.sent_marks = ""; A.tick(); A.tick()
+  local mk = find(messages(), 9)
+  check(mk and mk.bytes[15] == 1 and mk.bytes[1] == 2, "MARKS is wrong: " .. table.concat(mk and mk.bytes or {}, ","))
+  -- a push takes it away
+  key(15, 1); push(12, 1); push(12, 0); mock.advance_time(1); key(15, 0)
+  check(params:get("lfo2_d1") == 1 and params:get("lfo2_a1") == 0, "MOD + push did not remove the route")
+  -- turned back to nothing: no route left behind
+  key(15, 1); turn(12, 3); turn(12, -3); key(15, 0)
+  check(params:get("lfo2_d1") == 1, "a depth turned back to 0 kept its slot")
+  -- a third route: FULL, nothing lost
+  key(15, 1); turn(5, 5); turn(7, 5); turn(12, 5); key(15, 0)
+  check(params:get("lfo2_d1") == MX.index_of("p_freq") and params:get("lfo2_d2") == MX.index_of("p_bright"),
+        "a third route on LFO 2 replaced one")
+  key(15, 1); push(5, 1); push(7, 1); key(15, 0)
+  push(5, 0); push(7, 0)
+  -- a tap: MOD MATRIX, then the source's page; a source picked: its page
+  mock.advance_time(1)
+  tap(15); check(at() == "MOD MATRIX", "a tap on MOD did not go to MOD MATRIX")
+  tap(15); A.tick(); check(at() == "LFO 2", "MOD again did not go to LFO 2: " .. at())
+  tap(2); A.tick(); check(at() == "LFO 3" and S.pages[S.page].slots[1][1] == "lfo3_rate",
+                          "SRC + did not go to LFO 3")
+  tap(7)
+  key(15, 1); tap(1); mock.advance_time(1); key(15, 0); A.tick()
+  check(at() == "LFO 2", "a source picked with MOD held did not open its page")
+  -- LEARN, as armed on the norns, takes achene's knobs too
+  MX.pick(4); MX.arm(); tap(7); turn(12, 1)
+  check(params:get("lfo4_d1") == MX.index_of("p_wet") and params:get("lfo4_a1") == MX.LEARN_AMT,
+        "LEARN did not take achene's knob")
   check(params:get("p_wet") == wet, "the learnt knob also turned WET")
-  check(MX.learn == nil, "LEARN still armed after K15 let go")
-  -- K15 let go without a turn: LEARN off again
-  key(15, 1); key(15, 0)
-  check(MX.learn == nil, "K15 tapped left LEARN armed")
+  params:set("lfo4_d1", 1); params:set("lfo4_a1", 0)
   -- the header's word comes over as a popup
   A.tick(); messages()
   MX.say("L3 FULL")
   A.tick()
   local pp = find(messages(), 5)
   check(pp and reader(pp.bytes).str() == "MOD MATRIX", "MX.say did not pop up on achene")
-  params:set("lfo2_d1", 1); params:set("lfo2_a1", 0)
   S.page = 1; S.dirty = true
 end
 
@@ -426,14 +632,18 @@ do
   local f = io.open(SETTINGS, "r")
   local line = f and f:read("l")
   if f then f:close() end
-  check(line == "2 5 16", "achene.txt says " .. tostring(line) .. ", not 2 5 16")
+  check(line == "2 5 16 2", "achene.txt says " .. tostring(line) .. ", not 2 5 16 2")
 end
 -- ----------------------------------------------------------------- cleanup
 params:set("m_reverse", 0.4)
-key(13, 1)
+PORT = 5   -- where the settings test left achene
+tap(10); key(1, 1)
+check(params:get("m_reverse") == 1, "REVERSE ALL is not in before cleanup")
+key(14, 1); params:set("m_size", 0.9)
 mock.midi_port(5).sent = {}
 cleanup()
 check(math.abs(params:get("m_reverse") - 0.4) < 1e-9, "cleanup left REVERSE punched in")
+check(params:get("m_size") ~= 0.9, "cleanup left TEMP's changes in")
 do
   local sent = mock.midi_port(5).sent
   local last = sent[#sent]
@@ -442,12 +652,12 @@ end
 
 -- -------------------------------------------------------------------- LITE
 local n2 = 0
-for _, pg in ipairs(S.pages) do if pg.swarm2 then n2 = n2 + 1 end end
+for _, pg in ipairs(S.pages) do if pg.sw == 2 then n2 = n2 + 1 end end
 if LITE then
   check(n2 == 0, "LITE has swarm 2 pages")
   check(S.globals[3][1] == "m_swarm", "LITE's E3 is not SWARM")
 else
-  check(n2 == 2, "FULL is missing swarm 2 pages")
+  check(n2 == 3, "FULL is missing swarm 2 pages")
 end
 
 -- a second load of the script picks them up

@@ -5,22 +5,25 @@
 -- values read on the norns, and the key colours. The pages live in pappus
 -- (lib/achene.lua there), so this script never needs to change with them.
 --
--- On the norns: PARAMS > ACHENE: achene control on, achene device = this
--- controller's MIDI port, channel = cfg.ch below (16).
+-- On the norns: PARAMS > ACHENE: achene control auto (or on, with achene
+-- device = this controller's MIDI port), channel = cfg.ch below (16).
 --
 -- E1        page                E2-E4   SOS 1, SOS 2 (LITE: SWARM), OUT
--- E5-E12    the page's parameters, as drawn; hold the knob down to turn fine
--- K1-K4     SWARM, RESONATOR, DELAY/COLOUR, SPACE/SIGNAL/MOD (again: next)
--- K5 LOCK 1  K6 LOCK 2  K7 RES FREEZE  K8 DELAY HOLD
--- K9 COLOUR BYPASS  K10 LFO BYPASS  K11 DICE the page  K12 UNDO
--- K13 REVERSE while held  K14 FREEZE while held  K16 SHIFT (fine; push resets)
--- K15 LEARN: hold, turn a knob: it becomes the MOD MATRIX source's target
+-- E5-E12    the page's parameters, as drawn; push and turn: the second value
+--           (marked with a dot by the name), or fine where there is none
+-- K1-K4     what the bottom of the screen says
+-- K5 MATERIAL  K6 GRAIN  K7 RESONATOR  K8 COLOUR  K13 SPACE (again: next)
+-- K9 SWARM 1/2  K10 PERFORM  K11 SNAPSHOTS  K12 SIGNAL
+-- K14 TEMP: held, changes go back on release (two taps: stays on)
+-- K15 MOD: held, a turned knob is modulated that deep, a pushed one no more;
+--     tapped, MOD MATRIX, then the source's page
+-- K16 SHIFT: fine; push resets; K1-K4 are DICE, UNDO, REVERSE, FREEZE
 -- MOD MATRIX page: E5 row, E6 column, E7 amount, E8 destination;
 --   SHIFT + push E7 removes the route, E8 the row
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "1.3.0"
+local VERSION = "2.0.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -29,7 +32,7 @@ cfg = {
 
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP, CMD_BYE = 1, 2, 3, 4, 5, 6
-local CMD_MATRIX = 7
+local CMD_MATRIX, CMD_ACTIONS, CMD_MARKS, CMD_MAP = 7, 8, 9, 10
 -- pappus sends STATUS every second: this long without a word, it's gone
 local QUIET = 3.5
 
@@ -50,6 +53,9 @@ local PALETTE = {
 local S = {
   page = nil,             -- {index, count, name, slots = {{label, value, pos, kind}}}
   matrix = nil,           -- MOD MATRIX's grid, when that is the page (see CMD_MATRIX)
+  acts = {},              -- K1-K4: {{label, on}}
+  marks = {},             -- per slot: {flags, pos} (see CMD_MARKS)
+  map = nil,              -- MOD held: {name, amt = {8 percents, nil: no route}}
   keys = {},
   cpu = nil, gov = 0, lite = false,
   popup = nil, popup_until = 0,
@@ -92,18 +98,56 @@ local function bar(x, y, w, pos, kind)
   if kind == 1 then screen_line(x + 1 + inner // 2, y - 1, x + 1 + inner // 2, y + 4, 1) end
 end
 
+-- A cell: name, value, bar. A dot after the name says push + turn has a
+-- second value; a tick through the bar is where modulation has it now. With
+-- MOD held the value and bar are the source's depth instead.
+local ROW_Y = {10, 32}
 local function cell(i, sl, now)
   local col, row = (i - 1) % 4, (i - 1) // 4
-  local x, y = col * 32, 12 + row * 24
-  local label = fit(sl.label, 30)
+  local x, y = col * 32, ROW_Y[row + 1]
+  local mk = S.marks[i] or {0, 0}
+  local label = fit(sl.label, 28)
+  local w = screen_text_width(label)
   if S.touched == i and now < S.touched_until then
-    screen_rect(x, y - 1, screen_text_width(label) + 1, 9, 1, true)
+    screen_rect(x, y, w + 1, 8, 1, true)
     screen_text(x + 1, y, label, 0)
   else
     screen_text(x, y, label)
   end
+  if mk[1] & 2 ~= 0 then screen_rect(x + w + 1, y + 2, 2, 2, 1, true) end
+  if S.map then
+    local pc = S.map.amt[i]
+    if not pc then
+      screen_text(x, y + 8, "--")
+    else
+      screen_text(x, y + 8, (pc > 0 and "+" or "") .. pc .. "%")
+      bar(x, y + 17, 29, 63.5 + pc * 0.635, 1)
+    end
+    return
+  end
   screen_text(x, y + 8, fit(sl.value, 31))
   bar(x, y + 17, 29, sl.pos, sl.kind)
+  if mk[1] & 1 ~= 0 then
+    if sl.kind >= 2 then
+      screen_rect(x + 27, y + 18, 2, 2, 1, true)   -- no bar to ride on
+    else
+      local tx = x + 1 + math.floor(mk[2] / 127 * 26 + 0.5)
+      screen_line(tx, y + 16, tx, y + 21, -1)
+    end
+  end
+end
+
+-- K1-K4, named over the keys: boxed, filled while on
+local function draw_actions()
+  for i = 1, 4 do
+    local a = S.acts[i]
+    if a and a.label ~= "" then
+      local x = (i - 1) * 32
+      local t = fit(a.label, 29)
+      screen_rect(x, 55, 31, 9, 1, a.on)
+      screen_text(x + (32 - screen_text_width(t)) // 2, 56, t, a.on and 0 or 1)
+    end
+  end
 end
 
 -- MOD MATRIX: the sources across (LFOs 1-8, E the envelope follower), the
@@ -159,10 +203,10 @@ local function draw_matrix(m, now)
     end
   end
   -- more rows than fit: a scroll mark
-  if m.total > 5 then
-    local h = 64 - MX_Y0
-    local th = math.max(3, h * 5 // m.total)
-    local ty = MX_Y0 + (h - th) * (m.top - 1) // math.max(1, m.total - 5)
+  if m.total > 4 then
+    local h = 54 - MX_Y0
+    local th = math.max(3, h * 4 // m.total)
+    local ty = MX_Y0 + (h - th) * (m.top - 1) // math.max(1, m.total - 4)
     screen_line(127, ty, 127, ty + th - 1, 1)
   end
 end
@@ -205,7 +249,13 @@ local function redraw()
     return
   end
   local pg = S.page
-  screen_text(0, 0, fit(pg.name, 76))
+  if S.map then
+    local t = "MOD " .. S.map.name
+    screen_rect(0, 0, screen_text_width(t) + 2, 8, 1, true)
+    screen_text(1, 0, t, 0)
+  else
+    screen_text(0, 0, fit(pg.name, 76))
+  end
   local st = pg.index .. "/" .. pg.count
   if S.cpu then
     st = st .. "  " .. S.cpu .. "%"
@@ -220,6 +270,7 @@ local function redraw()
       if pg.slots[i] and pg.slots[i].label ~= "" then cell(i, pg.slots[i], now) end
     end
   end
+  draw_actions()
   if S.popup and now < S.popup_until then draw_popup() end
   screen_refresh()
 end
@@ -230,6 +281,7 @@ local leds
 -- metro starts asking for a page again, since there is none.
 local function lose(why)
   S.page, S.popup, S.lost, S.cpu, S.matrix = nil, nil, why, nil, nil
+  S.acts, S.marks, S.map = {}, {}, nil
   S.keys = {}
   leds()
   S.dirty = true
@@ -314,12 +366,26 @@ function event_sysex(b, port)
   elseif cmd == CMD_MATRIX then
     local m = {learn = r.byte(), col = r.byte(), cursor = r.byte(),
                total = r.byte(), top = r.byte(), rows = {}}
-    for i = 1, math.min(5, m.total - m.top + 1) do
+    for i = 1, math.min(4, m.total - m.top + 1) do
       local row = {name = r.str(), amt = {}}
       for s = 1, 9 do row.amt[s] = r.byte() end
       m.rows[i] = row
     end
     S.matrix = m
+  elseif cmd == CMD_ACTIONS then
+    for i = 1, 4 do S.acts[i] = {label = r.str(), on = r.byte() == 1} end
+  elseif cmd == CMD_MARKS then
+    for i = 1, 8 do S.marks[i] = {r.byte(), r.byte()} end
+  elseif cmd == CMD_MAP then
+    if r.byte() == 1 then
+      S.map = {name = r.str(), amt = {}}
+      for i = 1, 8 do
+        local sign, pc = r.byte(), r.byte()
+        S.map.amt[i] = sign > 0 and (sign == 2 and -pc or pc) or nil
+      end
+    else
+      S.map = nil
+    end
   elseif cmd == CMD_POPUP then
     S.popup = {label = r.str(), value = r.str(), pos = r.byte(), kind = r.byte()}
     S.popup_until = get_time() + 1.0

@@ -165,9 +165,8 @@ position to control rate: that smears dense 1× clouds (measured).
    down. It is a view of the existing slot params (`lfoN_dK/aK`,
    `env_dK/aK`), not new state; the global `MX` holds the cursor and the
    logic, `draw_matrix` the picture. LEARN (`MX.learn`) is fed by
-   `MX.touch(id)` from the cell encoder path, and from achene's knobs while
-   its K15 is held. achene gets the grid as SysEx 07 MATRIX (the five rows
-   shown, `MX.scroll`); `A.matrix` is MX, passed in `achene.setup`. Header
+   `MX.touch(id)` from the cell encoder path, and from achene's knobs.
+   achene gets the grid as SysEx 07 MATRIX (four rows, its own window); `A.matrix` is MX, passed in `achene.setup`. Header
    words (`MX.say`) reach achene as popups via `MX.said`. Tests:
    `test/matrix_test.lua`, the matrix parts of `achene_test`/`achene_sim`.
 
@@ -175,6 +174,16 @@ position to control rate: that smears dense 1× clouds (measured).
    a clock and eight row nodes (above), so unused rows cost nothing and
    voice stealing pauses nodes. Measured with `norns_bench.py HOST nodes`
    (each node paused alone on the device) - see `HARDWARE-RESULTS.md`.
+
+14. **achene in the S-4's layout** (2026-12-23, its script 2.0.0;
+   desktop-tested only so far). K5-K8 and K13 are the modules, K1-K4 the
+   page's actions, named on the screen (`ACTS` in `lib/achene.lua`, SysEx
+   08), K9 the swarm, K14 TEMP, K15 MOD, K16 SHIFT. A slot's third field is
+   its second value (push + turn). SysEx 09 MARKS carries the live modulation
+   (`mod_pos`), 0A MAP the depths while MOD is held (`MX.turn`, in percent of
+   the range, cube-rooted into the amount param). `page_show` makes the norns
+   follow. `release_all` puts back whatever is held on unplug, restart and
+   cleanup. Turns go through pappus's own `bump`, as the norns encoders do.
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),
@@ -188,6 +197,8 @@ and with everything up the governor holds it at about 75%.
   multitap).
 - **`PAPPUS_LITE` never worked** in sclang: `Array.includes` compares
   strings by identity. Now `includesEqual`.
+- **Negative modulation amounts acted as positive ones**: `mod_route` cubed
+  with `amt * amt * abs(amt)`. Now `amt^3`; `matrix_test` checks it.
 - Clicks from grains crossing the record seam or the loop end (fixed, above).
 
 ### Intentional sound changes vs upstream
@@ -307,8 +318,8 @@ reporting.
   norns has cleared the params (a flood of "invalid paramset index"). The
   REPL also runs each line as its own chunk: wrap multi-line code in one
   `do ... end` line, or `local`s are gone on the next line.
-- **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features against
-  pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
+- **Feature roadmap:** `S4-FEATURES.md`, a checklist of S-4 features (from
+  Torso's manual, v2.2.0) against pappus with status, Pi 3 cost, effort and a suggested order. Tick items off
   there as they land.
 - Ideas not done: snapshot *blending* (forum request; upstream removed its
   parameter morph); motion recording (S-4); plain non-granular playback for

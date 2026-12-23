@@ -55,6 +55,24 @@ check(MX.cursor() == pitch, "E3 on + ADD did not pick PITCH (" .. tostring(MX.cu
 -- a pending row is not a route yet
 check(params:get("lfo1_d1") == 1, "picking a row already routed something")
 
+-- a negative amount pulls the other way: ENV at -0.8 takes WET down (it used
+-- to push it up as +0.8 does, the sign lost in the cube)
+do
+  params:set("p_wet", 0.5)
+  params:set("env_d1", MX.index_of("p_wet"))
+  local function at(a)
+    params:set("env_a1", a)
+    for _ = 1, 3 do
+      mock.polls.amp_out_l.callback(1)
+      mock.advance_time(0.1); mock.metros[2].event()
+    end
+    return pval("p_wet")
+  end
+  check(at(0.8) > 0.5, "a positive amount did not raise WET")
+  check(at(-0.8) < 0.5, "a negative amount did not lower WET")
+  params:set("env_a1", 0); params:set("env_d1", 1); params:set("p_wet", 0)
+end
+
 -- ------------------------------------------------- amounts, slots, FULL
 enc(2, 1)                        -- LFO 1
 enc(3, 5)
@@ -164,7 +182,7 @@ enc(3, 1)
 if want then
   check(MX.learn == nil, "LEARN is still armed after a turn")
   check(params:get("lfo3_d1") == want, "LEARN did not route LFO 3 to " .. tostring(c.id))
-  check(params:get("lfo3_a1") == 0.25, "a learned route did not start at 0.25")
+  check(params:get("lfo3_a1") == MX.LEARN_AMT, "a learned route did not start at MX.LEARN_AMT")
 else
   fails[#fails + 1] = "the RESONATOR page's first cell (" .. tostring(c.id) .. ") is not a destination"
 end

@@ -839,6 +839,31 @@ function goto_page_index(i)
   return false
 end
 
+-- achene turned to a module, or turned a knob: show the page it belongs to,
+-- with the cursor on that knob's cell when the page has it, so the norns is
+-- the picture and achene the eight values. match(pg) picks the page.
+function page_show(match, id)
+  if sample_picking then return end
+  local pg = PAGES[page]
+  if not match(pg) then
+    local to
+    for i, p in ipairs(PAGES) do
+      if match(p) and page_reachable(i) then to = i; break end
+    end
+    if not to then return end
+    local from = page
+    leave_page()
+    goto_page_index(to)
+    wipe_start(to > from and 1 or -1, 0)
+    pg = PAGES[page]
+  end
+  if not id then return end
+  for i = 1, #pg.cells do
+    local c = cell_at(pg, i)
+    if c and (c.id == id or c.alt == id or c.mode == id) then sel[page] = i; return end
+  end
+end
+
 -- Can you actually get to that page? On LITE two of them are not in either
 -- lane (see the LANE note above), so the answer is no and the tests that sweep
 -- every page have to be able to ask - a walk that silently stayed where it was
@@ -2619,7 +2644,10 @@ function MX.arm()
 end
 
 -- a control was turned somewhere: while LEARN is armed it becomes the
--- source's destination (with an amount of a quarter, so it's heard)
+-- source's destination (at MX.LEARN_AMT: amounts are cubed in mod_apply, so
+-- a half moves it through an eighth of its range; a quarter, as this was,
+-- moved it through 1.6 % and read as LEARN having done nothing)
+MX.LEARN_AMT = 0.5
 function MX.touch(id)
   if not MX.learn or not id then return end
   local di = MX.index_of(id)
@@ -2628,11 +2656,61 @@ function MX.touch(id)
   MX.learn = nil
   local a = MX.connect(s, di)
   if not a then return end
-  if params:get(a) == 0 then params:set(a, 0.25) end
+  if params:get(a) == 0 then params:set(a, MX.LEARN_AMT) end
   MX.src, MX.col = s, s
   MX.keep[di] = nil
   MX.follow(di)
   MX.say(((s == MX.NSRC) and "ENV" or ("L" .. s)) .. " > " .. MX.dest_name(di), 1.5)
+end
+
+-- MAPPING, achene's MOD key held: how far a knob is turned IS the depth.
+-- Counted in what is heard - the fraction of the parameter's range the
+-- source moves it through - and cube-rooted into the amount param, so the
+-- first detents of a new route are not swallowed by the cube in mod_apply.
+function MX.depth(s, id)
+  local di = MX.index_of(id)
+  local a = di and MX.route(s, di)
+  if not a then return nil end
+  local v = params:get(a)
+  return v * v * v
+end
+
+-- returns the new depth; nil if id can't be modulated or s has no free slot
+-- (then MX.say has said why)
+function MX.turn(s, id, d, fine)
+  local di = MX.index_of(id)
+  if not di then MX.say("NO MOD HERE"); return nil end
+  local a = MX.connect(s, di)
+  if not a then return nil end
+  local e = (MX.depth(s, id) or 0) + (d * (fine and 0.002 or 0.02))
+  e = util.clamp(util.round(e, 0.002), -1, 1)
+  params:set(a, (e < 0 and -1 or 1) * (math.abs(e) ^ (1 / 3)))
+  MX.keep[di] = nil
+  return e
+end
+
+function MX.unroute(s, id)
+  local di = MX.index_of(id)
+  if not di then return false end
+  local a, dp = MX.route(s, di)
+  if not a then return false end
+  params:set(a, 0)
+  params:set(dp, 1)
+  return true
+end
+
+function MX.src_name(s) return MX.NAME[s] end
+function MX.pick(s)
+  MX.src = util.clamp(s, 1, MX.NSRC)
+  MX.col = MX.src
+end
+
+-- where modulation has a parameter right now, 0..1 across its range; nil if
+-- nothing is routed to it. achene draws it as a tick on the knob's bar, as
+-- draw_cells does here.
+function mod_pos(id)
+  if not mod_assigned[id] then return nil end
+  return util.clamp(frac(id) + (mod_delta[id] or 0), 0, 1)
 end
 
 -- how far source s is swinging right now, 0..1, for the cells' pulse
@@ -2648,7 +2726,7 @@ local function mod_route(di, amt, val)
   local id = MOD_DESTS[di].id
   mod_seen[id] = true
   if amt ~= 0 then
-    mod_acc[id] = (mod_acc[id] or 0) + (val * amt * amt * math.abs(amt))
+    mod_acc[id] = (mod_acc[id] or 0) + (val * amt * amt * amt)
   end
 end
 
@@ -4067,6 +4145,20 @@ end
 
 local SIDS
 
+-- everything TEMP on achene puts back: what a snapshot stores, and the sources
+function temp_ids()
+  local out = { "m_src", "n_src" }
+  for _, id in ipairs(SIDS) do out[#out + 1] = id end
+  return out
+end
+
+-- everything TEMP on achene puts back: what a snapshot stores, and the sources
+function temp_ids()
+  local out = { "m_src", "n_src" }
+  for _, id in ipairs(SIDS) do out[#out + 1] = id end
+  return out
+end
+
 local function scene_capture()
   local sc = { p = {}, g = {}, g2 = {}, g3 = {}, t = {} }
   for _, id in ipairs(SIDS) do sc.p[id] = params:get(id) end
@@ -4914,6 +5006,15 @@ function init()
     status = function() return cpu, gov_level end,
     dice = function(ids, amount) return dice_roll(ids, amount) end,
     matrix = MX,
+    turn = bump,
+    mod = mod_pos,
+    show = page_show,
+    temp = temp_ids,
+    load = pick_sample,
+    clear = function() engine.delayclear(1) end,
+    tempo_locked = clock_external,
+    snap = { state = snap_state, recall = snap_recall, pulse = snap_pulse,
+             has = snap_occupied, hold = snap_hold_start, release = snap_hold_end },
   })
 
   -- MIDI clock already works: norns' clock source handles it and every

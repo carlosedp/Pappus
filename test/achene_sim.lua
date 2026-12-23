@@ -62,21 +62,26 @@ hist[#hist + 1] = "BF 100 127"
 
 -- pappus answers with the page
 check("pappus answered", rt() > 0)
-check("the first page", has("SWARM 1 GRAIN") and has("1/"), screen())
+check("the first page", has("SWARM 1 BUFFER") and has("1/"), screen())
+check("its labels", has("SOS") and has("BUFFR") and has("TILT"), screen())
+check("K1-K4 named at the bottom", has("LOAD") and has("TAPE") and has("LOCK"), screen())
+snap("achene_buffer")
+key(6)
+rt()
+check("K6: SWARM 1 GRAIN", has("SWARM 1 GRAIN") and has("PITCH") and has("SPRAY"), screen())
 snap("achene_page")
-check("its labels", has("PITCH") and has("SIZE") and has("SWARM"), screen())
 check("the status", has("%"), screen())
 tick(150)
 check("no more hellos once answered", not midi():find("BF 100", 1, true))
 
 -- E5 turns PITCH
-local before = cell_text(0, 20)
+local before = cell_text(0, 18)
 enc(5, 3)
 m = midi()
 check("E5 three right is CC 5 at 67", m == "BF 5 67", m)
 hist[#hist + 1] = m
 rt()
-local after = cell_text(0, 20)
+local after = cell_text(0, 18)
 check("PITCH's value changes on the screen", before and after and before ~= after,
   tostring(before) .. " -> " .. tostring(after))
 check("its label is lit while touched", screen():find("[1]~PITCH", 1, true) ~= nil, screen())
@@ -88,27 +93,49 @@ check("a spin of 100 is 63 + 37", m == "BF 6 127 | BF 6 101", m)
 hist[#hist + 1] = "BF 6 127"
 hist[#hist + 1] = "BF 6 101"
 
+-- pushed and turned: the second value, its whole name in a popup
+push(8, 1)
+enc(8, 1)
+push(8, 0)
+rt()
+check("push + E8: SPRAY MODE", has("SPRAY MODE") and has("RND MONO"), screen())
+tick(60)
+
 -- E1: the next page
 enc(1, 1)
 rt()
-check("E1: SWARM 1 BUFFER", has("SWARM 1 BUFFER") and has("BUFFR"), screen())
+check("E1: SWARM 1 EUCLID", has("SWARM 1 EUCLID") and has("PHASE"), screen())
 
--- K5: LOCK 1 lights amber, and a popup says so
-key(5)
+-- K4: LOCK 1 lights amber, and a popup says so
+key(4)
 rt()
-check("K5 pops up LOCK 1 ON", has("LOCK 1") and has("ON"), screen())
+check("K4 pops up LOCK 1 ON", has("LOCK 1") and has("ON"), screen())
 snap("achene_lock")
-check("K5 lights LOCK 1 amber", leds[5][1] > 200 and leds[5][3] == 0,
-  table.concat(leds[5], ","))
-key(5)
+check("K4 lights LOCK 1 amber", leds[4][1] > 200 and leds[4][3] == 0,
+  table.concat(leds[4], ","))
+tick(60)
+show()
+check("its name is lit at the bottom", screen():find("[1]~LOCK", 1, true) or screen():find("~LOCK", 1, true), screen())
+key(4)
 rt()
-check("K5 again: dim", leds[5][1] < 40, table.concat(leds[5], ","))
+check("K4 again: dim", leds[4][1] < 40, table.concat(leds[4], ","))
 
--- K2: RESONATOR, its key lit
-key(2)
+-- SHIFT: the bottom row changes while it's held
+key(16, 1)
 rt()
-check("K2: RESONATOR", has("RESONATOR") and has("FREQ"), screen())
-check("K2 lit, K1 dim", leds[2][3] > 100 and leds[1][1] < 40)
+check("SHIFT: DICE and UNDO", has("DICE") and has("UNDO") and has("FREEZE"), screen())
+tick(60)
+show()
+snap("achene_shift")
+key(16, 0)
+rt()
+check("and back", has("LOCK") and not has("DICE"), screen())
+
+-- K7: RESONATOR, its key lit
+key(7)
+rt()
+check("K7: RESONATOR", has("RESONATOR") and has("FREQ"), screen())
+check("K7 lit, K6 dim", leds[7][3] > 100 and leds[6][1] < 40)
 
 -- E2: SOS in a popup
 enc(2, 4)
@@ -121,7 +148,7 @@ check("and the popup goes", not has("SOS"), screen())
 
 -- a change made on the norns shows up here
 rt("SET p_wet 0.5")
-local wet = cell_text(96, 44)
+local wet = cell_text(96, 40)
 check("a norns-side change reaches the screen", wet == "0.50", tostring(wet))
 
 -- acceleration: fast turns go further, slow ones and fine ones don't.
@@ -163,11 +190,10 @@ event_midi(0x41, 0x01, 0x02, "usb")
 tick(2)
 check("stray SysEx changes nothing", has("RESONATOR"), screen())
 
--- MOD MATRIX: K4 twice from RESONATOR reaches it (SPACE, then MOD MATRIX)
-key(4)
-key(4)
+-- MOD MATRIX: a tap on K15
+key(15)
 rt()
-check("K4 twice: MOD MATRIX", has("MOD MATRIX") and has("+ ADD"), screen())
+check("K15 tapped: MOD MATRIX", has("MOD MATRIX") and has("+ ADD") and has("REMOVE"), screen())
 -- E8 picks a destination for a new row, E6 the first LFO, E7 the amount
 enc(6, -9)   -- the names column, wherever the cursor was
 enc(8, 1)
@@ -175,22 +201,32 @@ enc(6, 1)
 enc(7, 50)
 enc(5, 1)    -- down to + ADD
 enc(8, 9)    -- a second row
-enc(6, 8)    -- ENV
+enc(6, 9)    -- ENV
 enc(7, -30)
 enc(5, -1)
 rt()
 check("a row named for its destination", has("G1.PITCH"), screen())
 check("no slots drawn on the grid page", not has("FREQ"), screen())
 snap("achene_matrix")
--- K15 held and a knob turned on another page: that knob is learnt
-key(2)
-key(15, 1)
-enc(12, 1)   -- RESONATOR WET
-key(15, 0)
-key(4)
-key(4)
+-- K15 held and a knob turned on another page: modulated, that deep
+enc(6, -8)   -- LFO 1
+key(7)
 rt()
-check("K15 + a turn learns it", has("F.WET"), screen())
+key(15, 1)
+enc(12, 10)   -- RESONATOR WET
+rt()
+check("MOD held says which source", has("MOD LFO 1"), screen())
+check("and how deep", cell_text(96, 40) == "+20%", tostring(cell_text(96, 40)))
+tick(60)
+show()
+snap("achene_map")
+key(15, 0)
+rt()
+check("let go: the values again", not has("MOD LFO 1") and has("RESONATOR"), screen())
+snap("achene_marks")
+key(15)
+rt()
+check("the route is on the grid", has("F.WET"), screen())
 -- SHIFT + push E8 removes the row under the cursor
 key(16, 1)
 push(8, 1)
@@ -199,7 +235,7 @@ key(16, 0)
 enc(5, -5)
 rt()
 check("SHIFT + push E8 removes a row", has("G1.PITCH") and not has("F.WET"), screen())
-key(2)
+key(7)
 rt()
 
 -- pappus gone quiet (norns off, unplugged, busy): its STATUS heartbeat comes
