@@ -196,6 +196,36 @@ check(MX.learn == nil, "a second long K3 did not cancel LEARN")
 -- a full page draws, and the MODNI pages see the same params
 check(draw() > 0, "the page with routes drew nothing")
 
+-- a destination's number is what psets and snapshots hold: these never move,
+-- whatever the pages look like
+for i, id in pairs({ [2] = "m_pitch",
+  [3] = "m_scale",
+  [4] = "m_rate",
+  [7] = "m_contour",
+  [11] = "m_spray",
+  [19] = "m_win_end",
+  [27] = "n_rate",
+  [35] = "n_sos",
+  [43] = "n_vspread",
+  [51] = "p_structure",
+  [59] = "s_in1",
+  [67] = "s_feedback",
+  [75] = "crush",
+  [83] = "k_wow",
+  [91] = "mx_limit",
+  [99] = "m_speed",
+  [108] = "macro8" }) do
+  check(MX.index_of(id) == i, id .. " is destination " .. tostring(MX.index_of(id)) .. ", not " .. i)
+end
+-- and every control on the modules' pages is in the list
+for _, pg in ipairs(pappus.pages) do
+  if ({ grain = 1, grain2 = 1, spettru = 1, delay = 1, shader = 1, space = 1, hallat = 1 })[pg.kind] then
+    for _, c in ipairs(pg.cells) do
+      check(MX.index_of(c.id), c.id .. " can't be modulated: add it to the END of MOD_LIST")
+    end
+  end
+end
+
 if #fails > 0 then
   for _, f in ipairs(fails) do print("  FAIL " .. f) end
   print("MATRIX TEST FAILED (" .. #fails .. ")")

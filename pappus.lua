@@ -448,7 +448,6 @@ local PAGES = {
     dots = { 1, 4 },
     sw = 1,
     kind = "grain",
-    modpre = "G1.",
     toggle = "m_lock",
     rows = 2,
     cells = {
@@ -479,7 +478,6 @@ local PAGES = {
     dots = { 2, 4 },
     sw = 1,
     kind = "grain2",
-    modpre = "G1.",
     toggle = "m_lock",
     rows = 2,
     cells = {
@@ -501,7 +499,6 @@ local PAGES = {
     dots = { 3, 4 },
     sw = 2,
     kind = "grain",
-    modpre = "G2.",
     toggle = "n_lock",
     rows = 2,
     cells = {
@@ -541,7 +538,6 @@ local PAGES = {
     dots = { 4, 4 },
     sw = 2,
     kind = "grain2",
-    modpre = "G2.",
     toggle = "n_lock",
     rows = 2,
     cells = {
@@ -2246,34 +2242,51 @@ local mod_last = 0
 -- recomputation. That is why SIZE, RATE and the tap layout are not here:
 -- they need update_timing, which rebuilds the tap tables and is far too
 -- expensive to run sixty times a second.
--- Every parameter on a page is a destination, and the list is BUILT from the
--- pages rather than hand-maintained, so a control cannot be added to the UI
--- and quietly stay unmodulatable. Names come from the cell labels, prefixed by
--- page, so what you pick here matches what you see there.
+-- Every parameter on a module's page is a destination; matrix_test fails when
+-- one is missing.
 --
 -- MODNI's and SKENI's own pages are excluded: a modulator that can modulate
 -- its own rate or amount feeds back, and a morph knob that drives parameters
 -- which are themselves destinations recurses.
-local MOD_PREFIX = {
-  grain = "G.", grain2 = "G.", spettru = "F.", delay = "D.",
-  shader = "C.", hallat = "S.",
-}
-
--- reachable from the params menu but not from any cell
-local MOD_EXTRA = {
-  { id = "m_lock",    name = "G1.LOCK" },
-  { id = "n_lock",    name = "G2.LOCK" },
-  { id = "s_hold",    name = "S.HOLD" },
-  { id = "bypass",    name = "K.BYP" },
-  { id = "mx_dim",    name = "H.DIM" },
-  { id = "m_speed",   name = "G1.SPEED" },
-  { id = "n_speed",   name = "G2.SPEED" },
-  -- the macros are destinations too: an LFO on a macro moves all it moves.
-  -- New ones go at the END: psets store these by number.
-  { id = "macro1", name = "MACRO 1" }, { id = "macro2", name = "MACRO 2" },
-  { id = "macro3", name = "MACRO 3" }, { id = "macro4", name = "MACRO 4" },
-  { id = "macro5", name = "MACRO 5" }, { id = "macro6", name = "MACRO 6" },
-  { id = "macro7", name = "MACRO 7" }, { id = "macro8", name = "MACRO 8" },
+--
+-- WRITTEN OUT, AND ONLY EVER ADDED TO AT THE END. Psets and snapshots store a
+-- destination as its NUMBER in this list. It used to be collected from PAGES,
+-- so moving a cell on a page renumbered it, and saved modulation came back on
+-- other controls. A page can change now and this doesn't. Each is the param's
+-- id, a space, and its name.
+local MOD_LIST = {
+  "m_pitch G1.PITCH", "m_scale G1.PITCH.M", "m_rate G1.RATE",
+  "m_rate_free G1.RATE.A", "m_size G1.SIZE", "m_contour G1.SHAPE",
+  "m_reverse G1.SHAPE.A", "m_scan G1.SLIDE", "m_scan_mode G1.SLIDE.M",
+  "m_spray G1.SPRAY", "m_spray_mode G1.SPRAY.M", "m_sos G1.SOS",
+  "m_tilt G1.SOS.A", "m_swarm G1.SWARM", "m_swarm_mode G1.SWARM.M",
+  "m_buflen G1.BUFFR", "m_win_start G1.WIN.ST", "m_win_end G1.WIN.EN",
+  "m_voices G1.VOICES", "m_vspread G1.V.SPRD", "m_euclid G1.EUCLID",
+  "m_elen G1.LEN", "m_strum G1.PHASE", "n_pitch G2.PITCH",
+  "n_rate_div G2.RATE", "n_rate G2.RATE.A", "n_size G2.SIZE",
+  "n_contour G2.SHAPE", "n_reverse G2.SHAPE.A", "n_scan G2.SLIDE",
+  "n_scan_mode G2.SLIDE.M", "n_spray G2.SPRAY", "n_spray_mode G2.SPRAY.M",
+  "n_sos G2.SOS", "n_tilt G2.SOS.A", "n_swarm G2.SWARM",
+  "n_swarm_mode G2.SWARM.M", "n_buflen G2.BUFFR", "n_win_start G2.WIN.ST",
+  "n_win_end G2.WIN.EN", "n_voices G2.VOICES", "n_vspread G2.V.SPRD",
+  "n_euclid G2.EUCLID", "n_elen G2.LEN", "n_strum G2.PHASE", "p_in1 F.DRY IN",
+  "p_in2 F.DRY IN.A", "p_freq F.FREQ", "p_freqmode F.FREQ.M",
+  "p_structure F.STRUCT", "p_model F.STRUCT.M", "p_bright F.BRIGHT",
+  "p_damp F.DAMP", "p_pos F.POSN", "p_grain F.GRAIN", "p_grain_type F.GRAIN.M",
+  "p_wet F.WET", "s_in1 D.DRY IN", "s_in2 D.DRY IN.A", "s_euclid D.EUCLID",
+  "s_steps D.EUCLID.M", "s_rate D.RATE", "s_link D.RATE.M",
+  "s_spread D.SPREAD", "s_pspread D.SPREAD.M", "s_feedback D.FEEDBK",
+  "s_tilt D.TILT", "s_tilt_mode D.TILT.M", "s_diffuse D.DIFFUS", "s_wet D.WET",
+  "k_in1 C.DRY IN", "k_in2 C.DRY IN.A", "drive C.DRIVE", "crush C.CRUSH",
+  "crush_mode C.CRUSH.M", "loss C.LOSS", "noise C.NOISE",
+  "noise_type C.NOISE.M", "noise_decay C.N.DEC", "noise_dyn C.N.DEC.A",
+  "noise_tone C.N.TONE", "k_wow C.WOW", "o_in1 S.DRY IN", "o_in2 S.DRY IN.A",
+  "mx_comp S.COMP", "r_verb S.VERB", "r_decay S.VERB.A", "r_shimmer S.SHINE",
+  "r_shimmer_mode S.SHINE.M", "mx_limit S.LIMIT", "mx_out S.LEVEL",
+  "clock_tempo S.BPM", "m_lock G1.LOCK", "n_lock G2.LOCK", "s_hold S.HOLD",
+  "bypass K.BYP", "mx_dim H.DIM", "m_speed G1.SPEED", "n_speed G2.SPEED",
+  "macro1 MACRO 1", "macro2 MACRO 2", "macro3 MACRO 3", "macro4 MACRO 4",
+  "macro5 MACRO 5", "macro6 MACRO 6", "macro7 MACRO 7", "macro8 MACRO 8",
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -2287,25 +2300,9 @@ local MOD_OVERRIDE = {
 }
 
 local MOD_DESTS = { { name = "OFF" } }
-do
-  local seen = {}
-  local function add(id, name)
-    if id and not seen[id] then
-      seen[id] = true
-      MOD_DESTS[#MOD_DESTS + 1] = { id = id, name = name }
-    end
-  end
-  for _, pg in ipairs(PAGES) do
-    local pre = pg.modpre or MOD_PREFIX[pg.kind]
-    if pre then
-      for _, c in ipairs(pg.cells) do
-        add(c.id, pre .. c.label)
-        add(c.mode, pre .. c.label .. ".M")
-        add(c.alt, pre .. c.label .. ".A")
-      end
-    end
-  end
-  for _, e in ipairs(MOD_EXTRA) do add(e.id, e.name) end
+for i, l in ipairs(MOD_LIST) do
+  local id, name = l:match("^(%S+) (.+)$")
+  MOD_DESTS[i + 1] = { id = id, name = name }
 end
 
 local MOD_NAMES = {}
