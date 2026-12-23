@@ -571,6 +571,19 @@ do
   check(snap_occupied(22), "a hold on SAVE did not save")
   tap(3)
   check(snap_occupied(22), "a tap on CLEAR cleared")
+  -- NAME is to read, LAUNCH is a choice, and LOAD says what it did
+  snap_set_name(22, "dawn"); turn(7, 5)
+  check(snap_name(22) == "dawn", "turning NAME changed it")
+  turn(8, 1); check(params:get("snap_launch") > 1, "E8 did not move LAUNCH")
+  params:set("snap_launch", 3)
+  local beats, sleep = clock.get_beats, clock.sleep
+  clock.get_beats = function() return 1 end
+  clock.get_beat_sec = function() return 0.5 end
+  clock.sleep = function() coroutine.yield() end
+  tap(1); check(st.next == 22, "LOAD did not wait for the bar")
+  tap(1); check(st.next == nil, "LOAD again did not call it off")
+  clock.get_beats, clock.sleep = beats, sleep
+  params:set("snap_launch", 1)
   key(3, 1); mock.advance_time(0.7); key(3, 0)
   check(not snap_occupied(22), "a hold on CLEAR did not clear")
   params:set("m_lock", 1)

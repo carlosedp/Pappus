@@ -142,7 +142,7 @@ do
   local names, where = {}, {}
   for _, ap in ipairs(achene.state.pages) do
     for i, sl in ipairs(ap.slots) do
-      if sl[1] and ap.acts ~= "signal" then
+      if sl[1] and ap.acts ~= "signal" and not sl[1]:find("_in%d$") then
         names[sl[1]] = sl[2]
         where[ap.name .. "/" .. sl[1]] = i
       end
@@ -160,12 +160,44 @@ do
   end
   check(n > 40, "only " .. n .. " names compared")
   for kind, name in pairs({ grain = "SWARM 1 GRAIN", spettru = "RESONATOR", delay = "DELAY",
-                            shader = "COLOUR", hallat = "SPACE", perform = "PERFORM" }) do
+                            shader = "COLOUR", space = "SPACE", perform = "PERFORM" }) do
     local _, pg = page_of(kind)
     for i, c in ipairs(pg.cells) do
       local at = where[name .. "/" .. c.id]
       check(not at or at == i, name .. ": " .. c.id .. " is " .. i .. " on the norns, " .. tostring(at) .. " on achene")
     end
+  end
+end
+
+-- SPACE: K3 freezes, and the picture stands still
+goto_kind("space")
+params:set("r_verb", 0.6); params:set("r_decay", 0.4); params:set("r_shimmer", 0.5)
+local function picture()
+  frame()
+  local t = {}
+  for _, o in ipairs(ops) do
+    if o.op == "rect" and o.args[2] < 49 and o.args[2] > 8 then t[#t + 1] = table.concat(o.args, ",") end
+  end
+  return table.concat(t, " ")
+end
+local function run(n) for _ = 1, n do mock.advance_time(0.04); mock.metros[1].event() end end
+local p0 = picture(); run(12)
+check(p0 ~= picture(), "SPACE's picture does not move")
+key(3, 1); mock.advance_time(0.6); key(3, 0)
+check(params:get("r_freeze") == 2 and mock.calls.last["rfreeze"][1] == 1, "K3 did not freeze the reverb")
+run(2); p0 = picture(); run(12)
+check(p0 == picture(), "a frozen SPACE moves")
+check(has(frame(), "|FREEZE|"), "the header does not say FREEZE")
+params:set("r_freeze", 1)
+
+-- the pages follow the sound, on both
+do
+  local n, a = {}, {}
+  for i, pg in ipairs(pappus.pages) do n[pg.name] = i end
+  for i, pg in ipairs(achene.state.pages) do a[pg.name] = i end
+  for _, o in ipairs({ n, a }) do
+    check(o.RESONATOR < o.DELAY and o.DELAY < o.COLOUR and o.COLOUR < o.SPACE
+          and o.SPACE < o.SIGNAL, "the pages are not in the sound's order")
   end
 end
 

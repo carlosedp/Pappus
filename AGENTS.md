@@ -213,6 +213,25 @@ position to control rate: that smears dense 1× clouds (measured).
    `draw_perform`. Names are the norns', the order is achene's (owner's
    choice), and `screen_test` compares them. It also reads the draw calls back.
 
+18. **SPACE page, SIGNAL's feeds, FREEZE** (2026-12-23; desktop-tested only so
+   far). The pages follow the sound's order on both devices (owner's choice).
+   `r_freeze` (engine `rfreeze`) mutes the tank's input and stops its decay,
+   with its size left alone; `freeze_test.py` checks it.
+
+19. **Snapshot launch** (2026-12-23; desktop-tested only so far). `snap_recall`
+   decides (`snap_launch`: FADE, QUICK, NEXT BAR), `snap_load` does it. NEXT BAR
+   waits in `snap.next`, one wait at a time, starts the duck `SNAP_LEAD` before
+   the bar and sends `sync` on it. Names are `scenes[n].name`, typed in norns'
+   `textentry` (K1 + K3 on SNAPSHOTS; K1 + K2 is LAUNCH). `mi_prog` is Program
+   Change. `key()` drops a release whose press it never saw: the file picker
+   and the name editor leave one behind. `test/launch_test.lua` has a clock
+   that really waits; the mock's `sleep` runs straight through.
+
+   **Destination numbers:** psets and snapshots store a modulation destination
+   as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
+   renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its
+   END; `matrix_test` checks.
+
    Update `achene/MANUAL.md` and its images with every change to achene or to
    what its pages show (owner's request).
 
@@ -292,11 +311,12 @@ The suite (from the repo root):
 | `python3 test/defload.py` | every node loads in scsynth with 64 wire buffers, FULL and LITE. |
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
+| `python3 test/freeze_test.py` | the reverb's FREEZE holds the tail's level, SHINE up too, and lets nothing new in. |
 | `python3 test/tape_test.py` | TAPE: pitch at each speed, level against the dry input, no clicks at the loop point or the record head (a 3.003 s buffer leaves a seam there), and a chirp plays backwards at negative speed. |
 | `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
 | `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |
 | `test/achene_sim.sh` | the achene script in achene's simulator, round trip through pappus in the mock (`test/achene_bridge.lua`). Needs an achene checkout (`ACHENE=`, default `../achene`). |
-| `for t in test/*_test.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. Uses `test/mock_norns.lua`. |
+| `for t in test/*_test.lua test/run_script.lua; do lua $t; done` | Lua tests; also run with `PAPPUS_LITE=1`. One at a time: they share the mock's data folder. Uses `test/mock_norns.lua`. |
 
 - The ~24 older NRT harnesses (`sos_test.py` etc.) target the pre-split single
   def. They stop with a note unless `PAPPUS_SINGLE_DEF_REF=f95080f` is set, and

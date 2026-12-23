@@ -405,6 +405,7 @@ goto_page(PG[11])
 settle(20, 0.3, true); shot("12 SNAPSHOTS empty")
 params:set("drive", 0.2)
 -- the hold, caught mid-gesture: the square fills WITH the finger
+mock.grid.key(16, 1, 1)                       -- column 16's top half arms SAVE
 mock.grid.key(5, 3, 1)
 for q = 1, 4 do
   mock.advance_time(0.14)
@@ -420,8 +421,19 @@ settle(20, 0.3, true)
 mock.grid.key(9, 5, 1)
 mock.advance_time(0.25); settle(1, 0.3, true); shot("12 SNAPSHOTS abandoning")
 mock.grid.key(9, 5, 0)
+mock.grid.key(16, 1, 0)
 settle(3, 0.3, true); shot("12 SNAPSHOTS abandoned")
 settle(20, 0.3, true); shot("12 SNAPSHOTS one saved")
+do
+  local st = snap_state()
+  st.sel = 35
+  snap_set_name(35, "slow dawn"); settle(1, 0.3, true); shot("12 SNAPSHOTS named")
+  k1_down = true; settle(1, 0.3, true); shot("12 SNAPSHOTS K1 held"); k1_down = false
+  local beats = clock.get_beats
+  clock.get_beats = function() return 0.2 end
+  st.next = 35; settle(1, 0.3, true); shot("12 SNAPSHOTS waiting for the bar")
+  st.next, clock.get_beats = nil, beats
+end
 
 -- SIGNAL: the routing wireframe, which is the page TRIQ turned into
 goto_page(PG[10])
@@ -440,6 +452,19 @@ settle(14, 0.4, true); shot("10 SIGNAL GR1 direct to out")
 params:set("p_in1", 0.9); params:set("p_in2", 0.5)
 params:set("k_in1", 0.7); params:set("o_in2", 0.6)
 for q = 1, 3 do settle(2, 0.4, true); shot("10 SIGNAL flow " .. q) end
+
+-- SPACE
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "space" then goto_page(i) end end
+  params:set("r_verb", 0.3); params:set("r_decay", 0.2)
+  settle(30, 0.3, true); shot("8 SPACE short")
+  params:set("r_verb", 0.8); params:set("r_decay", 0.6); params:set("r_shimmer", 0.6)
+  settle(30, 0.3, true); shot("8 SPACE long, SHINE")
+  params:set("r_freeze", 2); settle(30, 0.05, true); shot("8 SPACE frozen")
+  params:set("r_freeze", 1); params:set("r_verb", 0); params:set("r_shimmer", 0)
+  settle(30, 0.3, true); shot("8 SPACE off")
+  params:set("r_decay", 0)
+end
 
 -- PERFORM: the macros as they come, and one being mapped
 do

@@ -303,7 +303,7 @@ Engine_Pappus : CroneEngine {
 			\nspraymode, \nelen, \nephase, \nswarm, \nswarmmode, \nlock,
 			\nsos, \nbuflen, \nwinstart, \nwinend, \nstrum, \ntilt, \nsrc,
 			\pdamp, \pbright, \pstruct, \ppos, \pmodel, \pgrain, \pgraintype,
-			\pwet, \kwow, \rverb, \rtime, \rshimmer, \rshimmersemi,
+			\pwet, \kwow, \rverb, \rtime, \rfreeze, \rshimmer, \rshimmersemi,
 			\pin1, \pin2, \sin1, \sin2, \kin1, \kin2, \oin1, \oin2,
 			\mcomp, \fade, \run, \scycle, \sfb, \stilt, \stiltxover,
 			\sdiffuse, \swet, \shold, \drive, \crush, \crushmode, \loss,
@@ -313,7 +313,7 @@ Engine_Pappus : CroneEngine {
 			var ints = #[\mcontour, \mscanmode, \mspraymode, \mswarmmode,
 				\mlock, \msrc, \ncontour, \nscanmode, \nspraymode, \nswarmmode,
 				\nlock, \nsrc, \mplay, \nplay, \pmodel, \pgraintype, \run, \shold,
-				\crushmode, \noisetype, \bypass];
+				\rfreeze, \crushmode, \noisetype, \bypass];
 			this.addCommand(name, if(ints.includes(name)) { "i" } { "f" },
 				{ arg msg; this.prSet(name, msg[1]) });
 		});

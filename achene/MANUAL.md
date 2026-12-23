@@ -179,7 +179,8 @@ A value too wide for its cell loses its unit first: "0.25 beats" shows as
 
 ## The pages
 
-E1 steps through every page. Each module has a key; pressing it again goes
+E1 steps through every page, the modules in the order the sound goes through
+them: swarms, RESONATOR, DELAY, COLOUR, SPACE. Each module has a key; pressing it again goes
 to its next page. A key is lit in its colour while its module is up.
 
 | key | pages                                       | colour  |
@@ -209,7 +210,9 @@ they aren't there on [LITE](#lite).
 
 Names are the norns' own, and a control sits in the same place on both
 screens. Where the norns' pages have a cell achene's haven't (DRY IN, SOS), it
-stands where achene has something the norns reaches another way.
+stands where achene has something the norns reaches another way. SPACE's COMP,
+LIMIT, LEVEL and BPM are on the norns' SIGNAL page, and it turns there when you
+move one.
 
 ### SWARM 1 BUFFER
 
@@ -278,19 +281,6 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E11 | GRAIN | grit that rides on how loud the grains are | its type |
 | E12 | WET | how much of the resonator you hear |  |
 
-### COLOUR
-
-| knob | name | what it does | push + turn |
-| --- | --- | --- | --- |
-| E5 | DRIVE | saturation |  |
-| E6 | CRUSH | bit and sample-rate reduction | BIT CRUSH, REDUX or both |
-| E7 | LOSS | a lossy codec breaking down: swirling holes, then the bandwidth collapses |  |
-| E8 | WOW | tape drift: subtle for most of the knob, seasick at the top |  |
-| E9 | NOISE | added noise | its type |
-| E10 | N.DEC | how long the noise takes to die away | NOISE DYN, as on the norns |
-| E11 | N.TONE | the noise's tone |  |
-| E12 | COMP | the master compressor |  |
-
 ### DELAY
 
 | knob | name | what it does | push + turn |
@@ -304,12 +294,25 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E11 | WET | how much of the delay you hear |  |
 | E12 | VERB | reverb amount, as on SPACE |  |
 
+### COLOUR
+
+| knob | name | what it does | push + turn |
+| --- | --- | --- | --- |
+| E5 | DRIVE | saturation |  |
+| E6 | CRUSH | bit and sample-rate reduction | BIT CRUSH, REDUX or both |
+| E7 | LOSS | a lossy codec breaking down: swirling holes, then the bandwidth collapses |  |
+| E8 | WOW | tape drift: subtle for most of the knob, seasick at the top |  |
+| E9 | NOISE | added noise | its type |
+| E10 | N.DEC | how long the noise takes to die away | NOISE DYN, as on the norns |
+| E11 | N.TONE | the noise's tone |  |
+| E12 | COMP | the master compressor |  |
+
 ### SPACE
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
 | E5 | VERB | reverb amount |  |
-| E6 | TIME | reverb size and decay together; the top of its travel freezes the tail |  |
+| E6 | TIME | reverb size and decay together; the top of its travel freezes the tail (K4 FREEZE holds it wherever TIME is) |  |
 | E7 | SHINE | shimmer: part of the tail is pitched up and fed back in | the interval |
 | E8 | COMP | the master compressor |  |
 | E9 | LIMIT | the limiter's ceiling |  |
@@ -326,8 +329,8 @@ parameters as you like. See [Macros](#macros).
 
 ### SIGNAL
 
-How much of each swarm goes into each module (the DRY IN cells on the
-norns' module pages, and SIGNAL's own). Setting one to 0 makes that swarm
+How much of each swarm goes into each module: the top row of the norns'
+SIGNAL page, and DRY IN on its module pages. Setting one to 0 makes that swarm
 skip the module.
 
 | knob | name  | what it does                                                 |
@@ -351,7 +354,8 @@ LOCK 1 ON, DELAY HOLD OFF.
 | a swarm's | **LOAD** a file: pick it on the norns | **TAPE** or grains | **REV**: the tape, or every grain, backwards | **LOCK** the buffer |
 | RESONATOR | **STRING** or MODAL | | | **FREEZE** what's ringing |
 | COLOUR | | | | **BYP**: bypass |
-| DELAY, SPACE | **CLEAR** the delay | | | **HOLD** what's in the delay |
+| DELAY | **CLEAR** the delay | | | **HOLD** what's in the delay |
+| SPACE | | | | **FREEZE** the reverb's tail; nothing new gets in |
 | PERFORM, while held | **REV**: every grain backwards | **FREEZE** both buffers and the delay | **HOLD** the delay | **CLEAN**: COLOUR off |
 | PERFORM (K10) held, any page | pick button 1 to map | button 2 | button 3 | button 4 |
 | PERFORM and SHIFT held | map the page's switches: whichever of K1–K4 has one | | | |
@@ -501,7 +505,15 @@ achene's LOAD refuses to, but the norns' doesn't.
 **K11** has pappus's 120 snapshots. **E5** goes through them one at a time,
 **E6** a row at a time. A star after the number means the slot is in use.
 
-- **K1 LOAD** fades out, changes everything and fades back in.
+**E7** shows the slot's name, if it has one. Names are typed on the norns:
+hold K1 and press K3 on its SNAPSHOTS page.
+
+- **K1 LOAD** brings the slot in the way **E8 LAUNCH** says:
+  - **FADE**: a second out, everything changes, a second back in.
+  - **QUICK**: the same with a gap of about a quarter of a second.
+  - **NEXT BAR**: waits, and comes in on the next bar (four beats), with the
+    grain clocks lined up to it. Until then, LOAD on another slot takes its
+    place, and LOAD on the same one calls it off.
 - **K4 SAVE** and **K3 CLEAR** replace what's in the slot, so hold them for
   more than half a second. Let go sooner and nothing happens.
 

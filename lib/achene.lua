@@ -105,7 +105,7 @@ local C = { OFF = 0, DIM = 1, WHITE = 2, AMBER = 3, RED = 4, GREEN = 5,
             BLUE = 6, CYAN = 7, MAGENTA = 8 }
 A.COLOURS = C
 
--- The pages. key: the key that reaches it. sw: whose swarm it is (2 only on
+-- The pages, in the order the sound goes through them. key: the key that reaches it. sw: whose swarm it is (2 only on
 -- FULL). show: which norns page goes with it, for "norns follows". A slot is
 -- { param, label, second param, its name }: the second is under push + turn.
 -- A slot with `v` instead is not a param (SNAPSHOTS). pick(): the slots and
@@ -183,6 +183,12 @@ local function snap_slot(label, by)
     end } }
 end
 
+-- the slot's name, to read: it is typed on the norns
+local SNAP_NAME = { label = "NAME", [2] = "NAME", v = {
+  get = function() return A.snap.name(A.snap.state().sel) or "" end,
+  describe = function() return A.snap.name(A.snap.state().sel) or "-", 0, 4 end,
+  turn = function() end } }
+
 -- PERFORM's slots: the eight macro knobs, a new table when one is renamed,
 -- which is how A.tick knows to send the page again
 local MACRO_SLOTS, MACRO_REV = nil, nil
@@ -212,19 +218,22 @@ do
     { "p_bright", "BRIGHT" }, { "p_damp", "DAMP" }, { "p_pos", "POSN" },
     { "p_model", "MODEL" }, { "p_grain", "GRAIN", "p_grain_type", "GRAIN TYPE" },
     { "p_wet", "WET" } } },
+  { name = "DELAY", key = 13, acts = "delay", show = kind_is("delay"), slots = {
+    { "s_rate", "RATE", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FEEDBK" },
+    { "s_spread", "SPREAD", "s_pspread", "PITCH SPREAD" },
+    { "s_euclid", "EUCLID", "s_steps", "STEPS" },
+    { "s_tilt", "TILT", "s_tilt_mode", "TILT BAND" },
+    { "s_diffuse", "DIFFUS" }, { "s_wet", "WET" }, { "r_verb", "VERB" } } },
   { name = "COLOUR", key = 8, acts = "colour", show = kind_is("shader"), slots = {
     { "drive", "DRIVE" }, { "crush", "CRUSH", "crush_mode", "CRUSH MODE" },
     { "loss", "LOSS" }, { "k_wow", "WOW" },
     { "noise", "NOISE", "noise_type", "NOISE TYPE" },
     { "noise_decay", "N.DEC", "noise_dyn", "NOISE DYN" },
     { "noise_tone", "N.TONE" }, { "mx_comp", "COMP" } } },
-  { name = "DELAY", key = 13, acts = "space", show = kind_is("delay"), slots = {
-    { "s_rate", "RATE", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FEEDBK" },
-    { "s_spread", "SPREAD", "s_pspread", "PITCH SPREAD" },
-    { "s_euclid", "EUCLID", "s_steps", "STEPS" },
-    { "s_tilt", "TILT", "s_tilt_mode", "TILT BAND" },
-    { "s_diffuse", "DIFFUS" }, { "s_wet", "WET" }, { "r_verb", "VERB" } } },
-  { name = "SPACE", key = 13, acts = "space", show = kind_is("hallat"), slots = {
+  { name = "SPACE", key = 13, acts = "verb", show = kind_is("space"),
+    -- the way out's knobs are on the norns' SIGNAL page
+    show_for = { mx_comp = kind_is("hallat"), mx_limit = kind_is("hallat"),
+                 mx_out = kind_is("hallat"), clock_tempo = kind_is("hallat") }, slots = {
     { "r_verb", "VERB" }, { "r_decay", "TIME" },
     { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" },
     { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "LEVEL" },
@@ -233,7 +242,8 @@ do
   { name = "PERFORM", key = PERFORM, acts = "perform", show = kind_is("perform"),
     slots = {}, pick = function() return macro_slots(), "PERFORM" end },
   { name = "SNAPSHOTS", key = 11, acts = "snap", show = kind_is("ritratt"),
-    slots = { snap_slot("SLOT", 1), snap_slot("ROW", SNAP_W) } },
+    slots = { snap_slot("SLOT", 1), snap_slot("ROW", SNAP_W), SNAP_NAME,
+              { "snap_launch", "LAUNCH" } } },
   { name = "SIGNAL", key = 12, acts = "signal", show = kind_is("hallat"), slots = {
     { "p_in1", "RES 1" }, { "p_in2", "RES 2", sw2 = true }, { "s_in1", "DLY 1" },
     { "s_in2", "DLY 2", sw2 = true }, { "k_in1", "COL 1" }, { "k_in2", "COL 2", sw2 = true },
@@ -627,10 +637,11 @@ local ACTS = {
                     end },
             [4] = tog("p_freeze", "FREEZE", "RES FREEZE", C.CYAN) },
   colour = { [4] = tog("bypass", "BYP", "COLOUR BYPASS", C.RED) },
-  space = { [1] = press("CLEAR", function()
+  delay = { [1] = press("CLEAR", function()
                     if A.clear then A.clear(); say("DELAY", "CLEARED") end
                   end),
             [4] = DLY_HOLD },
+  verb = { [4] = tog("r_freeze", "FREEZE", "VERB FREEZE", C.BLUE) },
   perform = macro_acts(false),
   pickmacro = macro_acts(true),
   snap = { [1] = press("LOAD", function()
@@ -639,8 +650,9 @@ local ACTS = {
                    elseif not A.snap.has(sel) then say("SNAPSHOT", "EMPTY")
                    else
                      S.undo = nil
-                     A.snap.recall(sel); A.snap.pulse(sel)
-                     say("SNAPSHOT", string.format("LOAD %03d", sel))
+                     local did = A.snap.recall(sel)
+                     if did == "LOAD" then A.snap.pulse(sel) end
+                     say("SNAPSHOT " .. string.format("%03d", sel), did or "BUSY")
                    end
                  end),
            [3] = snap_hold("CLEAR", "clear"), [4] = snap_hold("SAVE", "save") },
@@ -865,7 +877,7 @@ local function follow(id)
   local pg = S.pages[S.page]
   if not (A.show and pg.show and exists("achene_follow")) then return end
   if params:get("achene_follow") ~= 2 then return end
-  A.show(pg.show, id)
+  A.show(id and pg.show_for and pg.show_for[id] or pg.show, id)
 end
 
 -- 25 times a second: what changed since the last look goes out

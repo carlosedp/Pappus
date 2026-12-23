@@ -921,10 +921,15 @@ defs: { arg e;
 		var ramt = Lag.kr(\rverb.kr(0), lagt).clip(0, 1) * actk.value;
 		var rtl = Lag.kr(\rtime.kr(0), lagt).clip(0, 1);
 		var rsize = 1 + (rtl * 2);
-		var rdecay = 0.3 + (rtl.pow(1.6) * 11.7) + (rtl.pow(20) * 9988);
+		var rdecay = 0.3 + (rtl.pow(1.6) * 11.7) + (rtl.pow(20) * 9988)
+			+ (\rfreeze.kr(0) * 9988);
 		var rdamp = 11000 - (rtl * 8000);
 		var shimmerfb = InFeedback.ar(\bfb.kr(0), 1);
-		var rin = ((outsig[0] + outsig[1]) * 0.5) + shimmerfb;
+		// FREEZE: nothing new goes into the tank, SHINE's return included (it
+		// would pile up), and what is in it stops decaying. Its size stays
+		// where TIME has it, so the tail holds without its pitch bending.
+		var rfrz = Lag.kr(\rfreeze.kr(0), 0.05).clip(0, 1);
+		var rin = (((outsig[0] + outsig[1]) * 0.5) + shimmerfb) * (1 - rfrz);
 		var rtankc, rwet;
 		rtankc = [[0.0297, 0.0411, 0.0532], [0.0371, 0.0437, 0.0613]]
 			.collect({ arg lens;

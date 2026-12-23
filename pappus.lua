@@ -613,6 +613,21 @@ local PAGES = {
       { id = "k_in1", alt = "k_in2", label = "DRY IN", dual = true },
     },
   },
+  {
+    -- the reverb, last in the chain and so last of the modules. One row of
+    -- cells: the picture has the other's room.
+    name = "SPACE",
+    kind = "space",
+    toggle = "r_freeze",
+    rows = 1,
+    cells = {
+      -- E2 is wet/dry. TIME is size and decay together, frozen at the top of
+      -- its travel; SHINE the shimmer, with its interval on its mode.
+      { id = "r_verb",    label = "VERB" },
+      { id = "r_decay",   label = "TIME" },
+      { id = "r_shimmer", label = "SHINE", mode = "r_shimmer_mode" },
+    },
+  },
   { name = "MODNI_LFO_PAGES" },   -- placeholder, expanded below
   {
     name = "MODNI ENV",
@@ -645,18 +660,15 @@ local PAGES = {
     toggle = "mx_dim",
     rows = 2,
     cells = {
-      -- VERB, after COMP: a compressor holds the DRY mix together, and does
-      -- not know a reverb tail from a transient, so it runs first and VERB
-      -- gets whatever it leaves behind. E2 is wet/dry, E3 is TIME - size and
-      -- decay together, frozen at the top of its travel - and SHIMMER is the
-      -- shimmer send, with its interval (an octave, a fifth, or the current
-      -- SCALE's own fifth) on its mode.
-      { id = "r_verb",    label = "VERB", alt = "r_decay" },
-      -- SIGNAL is the routing page now, not a mixer. The per-module faders
-      -- are gone: how loud a module is in the mix is decided by how much is
-      -- fed into it, which is one idea instead of two that fight.
-      { id = "o_in1", alt = "o_in2", label = "DRY IN", dual = true },
-      { id = "r_shimmer", label = "SHINE", mode = "r_shimmer_mode" },
+      -- SIGNAL is the routing page, not a mixer: how loud a module is in the
+      -- mix is decided by how much is fed into it, which is one idea instead
+      -- of two that fight. The top row is every feed, GRAINSWARM 1 on E2 and
+      -- 2 on E3, ringed in the picture above; the module pages have their own
+      -- as DRY IN. The bottom row is the way out.
+      { id = "p_in1", alt = "p_in2", label = "RES", dual = true },
+      { id = "s_in1", alt = "s_in2", label = "DLY", dual = true },
+      { id = "k_in1", alt = "k_in2", label = "COL", dual = true },
+      { id = "o_in1", alt = "o_in2", label = "DIRECT", dual = true },
       { id = "mx_comp",  label = "COMP"  },
       { id = "mx_limit", label = "LIMIT" },
       { id = "mx_out",   label = "LEVEL" },
@@ -1362,10 +1374,17 @@ function midi_connect()
   midi_dev.event = function(data)
     -- achene on the same port: its messages are its own, never notes
     if achene.handle(n, data) then return end
-    if params:get("mi_mode") == 1 then return end
     local ch = params:get("mi_ch")
     local msg = midi.to_msg(data)
     if ch > 1 and msg.ch ~= (ch - 1) then return end
+    if msg.type == "program_change" then
+      -- an empty slot is a clean sheet, which is too much for a stray number
+      if params:get("mi_prog") == 2 and snap_occupied(msg.val + 1) then
+        snap_recall(msg.val + 1, true)
+      end
+      return
+    end
+    if params:get("mi_mode") == 1 then return end
     if msg.type == "note_on" then
       midi_note_on(msg.note, msg.vel)
     elseif msg.type == "note_off" then
@@ -2281,12 +2300,13 @@ local MOD_LIST = {
   "crush_mode C.CRUSH.M", "loss C.LOSS", "noise C.NOISE",
   "noise_type C.NOISE.M", "noise_decay C.N.DEC", "noise_dyn C.N.DEC.A",
   "noise_tone C.N.TONE", "k_wow C.WOW", "o_in1 S.DRY IN", "o_in2 S.DRY IN.A",
-  "mx_comp S.COMP", "r_verb S.VERB", "r_decay S.VERB.A", "r_shimmer S.SHINE",
+  "mx_comp S.COMP", "r_verb S.VERB", "r_decay S.TIME", "r_shimmer S.SHINE",
   "r_shimmer_mode S.SHINE.M", "mx_limit S.LIMIT", "mx_out S.LEVEL",
   "clock_tempo S.BPM", "m_lock G1.LOCK", "n_lock G2.LOCK", "s_hold S.HOLD",
   "bypass K.BYP", "mx_dim H.DIM", "m_speed G1.SPEED", "n_speed G2.SPEED",
   "macro1 MACRO 1", "macro2 MACRO 2", "macro3 MACRO 3", "macro4 MACRO 4",
   "macro5 MACRO 5", "macro6 MACRO 6", "macro7 MACRO 7", "macro8 MACRO 8",
+  "r_freeze R.FREEZE",
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -3627,7 +3647,7 @@ local function add_params()
     controlspec.new(0, 1, "lin", 0, 0, ""))
   params:set_action("r_verb", function(x) engine.rverb(x) end)
 
-  -- TIME is E3 on the VERB cell: size and decay together, one knob because
+  -- TIME: size and decay together, one knob because
   -- turning a tank up usually means "bigger AND longer" as a single move.
   -- Pushed to the top it goes past "huge, long tail" into FROZEN - the tank's
   -- feedback holds instead of decaying, a shimmer-tank freeze rather than a
@@ -3635,6 +3655,12 @@ local function add_params()
   params:add_control("r_decay", "verb time",
     controlspec.new(0, 1, "lin", 0, 0, ""))
   params:set_action("r_decay", function(x) engine.rtime(x) end)
+
+  -- FREEZE holds the tail as it is and lets nothing new in. Not the same as
+  -- TIME at the top, which goes on taking sound in and changes the tank's
+  -- size, and so the tail's pitch, on the way there.
+  params:add_option("r_freeze", "verb freeze", { "off", "on" }, 1)
+  params:set_action("r_freeze", function(x) engine.rfreeze(x - 1) end)
 
   -- SHIMMER: some of the tail is pitch shifted up and returned to the tank,
   -- so a held chord grows an ascending ghost instead of only decaying - the
@@ -3688,6 +3714,17 @@ local function add_params()
       "9", "10", "11", "12", "13", "14", "15", "16" }, 1)
 
   params:add_option("mi_vel", "velocity to level", { "off", "on" }, 2)
+
+  -- programs 1-120 are the slots. Off by default: plenty of gear sends a
+  -- Program Change nobody asked for when it changes its own patch.
+  params:add_option("mi_prog", "program change", { "off", "snapshots" }, 1)
+
+  params:add_separator("snapshots", "SNAPSHOTS")
+  params:add_option("snap_launch", "launch", { "FADE", "QUICK", "NEXT BAR" }, 1)
+  -- a slot that was waiting for the bar isn't any more
+  params:set_action("snap_launch", function(x)
+    if x ~= 3 then snap_state().next = nil end
+  end)
 
   macros.add_params()
   achene.add_params()
@@ -4173,7 +4210,7 @@ local scenes = {}
 -- params menu. Built from PAGES so it cannot drift out of step with the UI.
 local SCENE_EXTRA = {
   "m_scale", "m_rate_free", "m_euclid", "m_elen", "noise_dyn", "s_steps", "s_link",
-  "m_lock", "s_hold", "p_freeze", "bypass", "mx_dim",
+  "m_lock", "s_hold", "p_freeze", "r_freeze", "bypass", "mx_dim",
   "env_d1", "env_d2", "mod_bypass",
   "n_euclid", "n_elen", "n_lock",
   "m_play", "m_speed", "m_tsync", "m_tpitch", "m_txfade",
@@ -4596,6 +4633,7 @@ function snap_store(n)
     engine.snapwrite(4, snap_wav2(n, true), d2)
     sc.wav2, sc.wav2r = w2, snap_wav2(n, true)
   end
+  sc.name = scenes[n] and scenes[n].name        -- saving over a slot keeps its name
   scenes[n] = sc
   snap.want[n] = 1
   snap_wake()
@@ -4668,13 +4706,62 @@ end
 -- fade is what makes it a transition rather than a jump, and the silence in
 -- the middle is what makes the arrival read as arrival.
 --
--- Each side of the duck is a full second, and there is a short pad of true
+-- With LAUNCH at FADE, each side of the duck is a full second, and there is a short pad of true
 -- silence either side of the swap - long enough for the engine's own fade
 -- Lag (60ms) to actually finish moving before anything changes underneath
 -- it. No blending of the two snapshots themselves: everything still flips
 -- at once, in the dark. Just a longer, cleaner dark.
-function snap_recall(n)
+--
+-- LAUNCH (snap_launch) picks how long the dark is. QUICK and NEXT BAR skip
+-- both ramps: the engine's own 60 ms fade is the whole duck, about a quarter
+-- of a second with the swap in it. NEXT BAR puts that quarter second at the
+-- END of the bar, so the new snapshot is open on the downbeat - and lines the
+-- grain clocks up with it. Until then the slot waits in snap.next: another
+-- slot takes its place, the same one again calls it off (`keep`, for Program
+-- Change, doesn't: sequencers repeat themselves).
+--
+-- Returns what it did, for achene's popup; nil while a load is under way.
+SNAP_BAR = 4                 -- beats
+SNAP_LEAD = 0.3              -- seconds of duck before the bar
+function snap_recall(n, keep)
+  local mode = params:get("snap_launch")
+  if mode == 3 and clock and clock.get_beats then
+    if snap.next == n then
+      if not keep then snap.next = nil; return "CANCELLED" end
+      return "NEXT BAR"
+    end
+    local waiting = snap.next ~= nil
+    snap.next = n
+    if waiting then return "NEXT BAR" end      -- the wait under way takes this one
+    local tok = {}
+    snap.tok = tok
+    clock.run(function()
+      -- A load still under way holds the queue rather than losing it: the
+      -- slot goes to the bar after.
+      local bar
+      repeat
+        local now = clock.get_beats()
+        bar = (math.floor(now / SNAP_BAR) + 1) * SNAP_BAR
+        local lead = SNAP_LEAD / clock.get_beat_sec()
+        while bar - lead < now do bar = bar + SNAP_BAR end
+        clock.sleep((bar - lead - now) * clock.get_beat_sec())
+        if snap.tok ~= tok or not snap.next then return end
+      until not snap.busy
+      local want = snap.next
+      snap.next = nil
+      snap_pulse(want)
+      snap_load(want, true, bar)
+    end)
+    return "NEXT BAR"
+  end
   if snap.busy then return end
+  snap.next = nil
+  snap_load(n, mode ~= 1)
+  return "LOAD"
+end
+
+-- `bar`: the beat to be open again on, if there is one
+function snap_load(n, quick, bar)
   local sc = scenes[n]
   snap.busy = true
   snap.last = n
@@ -4715,7 +4802,7 @@ function snap_recall(n)
   clock.run(function()
     -- OUT, over a full second, in steps fine enough to read as a filter
     -- closing rather than a staircase.
-    local steps = 60
+    local steps = quick and 0 or 60
     for k = 1, steps do
       engine.fade(1 - (k / steps))
       clock.sleep(1.0 / steps)
@@ -4727,7 +4814,7 @@ function snap_recall(n)
     -- has actually settled is what the clicks were: the tail end of the OLD
     -- signal, still faintly live, hitting a hard parameter/buffer change.
     -- This pause is silence's turn to actually finish.
-    clock.sleep(0.15)
+    clock.sleep(quick and 0.09 or 0.15)
 
     -- everything, in silence: the audio in both buffers, every parameter,
     -- both chords, the taps and the stored waveform pictures
@@ -4758,7 +4845,12 @@ function snap_recall(n)
     -- And the same margin before opening back up, so the new snapshot is
     -- fully in place - buffers read, parameters applied - before anything
     -- is audible again.
-    clock.sleep(0.15)
+    local pad = quick and 0.12 or 0.15
+    if bar then
+      pad = math.max(pad, (bar - clock.get_beats()) * clock.get_beat_sec())
+    end
+    clock.sleep(pad)
+    if bar then engine.sync(1) end
 
     for k = 1, steps do
       engine.fade(k / steps)
@@ -4767,6 +4859,34 @@ function snap_recall(n)
     engine.fade(1)
     snap.busy = false
   end)
+end
+
+-- A slot's name, or nil. It lives with the snapshot, so clearing the slot
+-- clears it.
+function snap_name(n)
+  local sc = scenes[n]
+  return sc and sc.name or nil
+end
+
+SNAP_NAME_MAX = 12           -- what fits beside the page's name in the header
+function snap_set_name(n, name)
+  if not scenes[n] then return end
+  name = (name or ""):gsub("^%s+", ""):sub(1, SNAP_NAME_MAX):gsub("%s+$", "")
+  scenes[n].name = name ~= "" and name or nil
+  snap_save_table()
+end
+
+function snap_name_edit(n)
+  if not scenes[n] then return end              -- nothing there to name
+  local ok, te = pcall(require, "textentry")
+  if not ok then return end
+  sample_picking = true                         -- the editor has the screen
+  te.enter(function(txt)
+    sample_picking = false
+    -- the releases of the keys that opened it went to the editor
+    k1_down, dice_keys = false, {}
+    if txt then snap_set_name(n, txt) end
+  end, snap_name(n) or "", "NAME " .. string.format("%03d", n))
 end
 
 -- The stored scenes, for the test suite. `scenes` is reassigned wholesale
@@ -4780,6 +4900,7 @@ function snap_clear(n)
   -- data folder fills up with audio nothing points at
   local sc = scenes[n]
   scenes[n] = nil
+  if snap.next == n then snap.next = nil end    -- or the bar would load an empty slot
   snap.want[n] = 0
   snap_wake()
   for _, w in ipairs({ sc.wav, sc.wavr, sc.wav2, sc.wav2r }) do
@@ -5086,7 +5207,7 @@ function init()
     clear = function() engine.delayclear(1) end,
     tempo_locked = clock_external,
     snap = { state = snap_state, recall = snap_recall, pulse = snap_pulse,
-             has = snap_occupied, hold = snap_hold_start, release = snap_hold_end },
+             has = snap_occupied, name = snap_name, hold = snap_hold_start, release = snap_hold_end },
   })
 
   -- MIDI clock already works: norns' clock source handles it and every
@@ -5341,12 +5462,19 @@ function key(n, z)
   if k1_down or dice_keys[n] then
     if z == 1 then
       dice_keys[n] = true
-      if n == 3 then dice_page() else dice_undo() end
+      if PAGES[page].kind == "ritratt" then
+        -- nothing to roll here, so the pair is the slot's name and LAUNCH
+        if n == 3 then snap_name_edit(snap_state().sel)
+        else params:set("snap_launch", (params:get("snap_launch") % 3) + 1) end
+      elseif n == 3 then dice_page() else dice_undo() end
     else
       dice_keys[n] = nil
     end
     return
   end
+  -- A release whose press went somewhere else - the key that closed the file
+  -- picker or the name editor - is not a short press here.
+  if z == 0 and not k_down[n] then return end
   k_down[n] = (z == 1)
 
   if z == 1 and n == 3 and PAGES[page].kind == "ritratt" and not k_down[2] then
@@ -5513,11 +5641,11 @@ end
 -- chance). Left alone, because a roll should never cost you the session:
 -- output level, limiter and DIM, BUFFR (the loop), SOURCE, LOCK, HOLD,
 -- FREEZE, BYPASS, the sample files, and every modulation routing.
-DICE_SKIP = { macro9 = true, macro10 = true, macro11 = true, macro12 = true,
+DICE_SKIP = { snap_launch = true, macro9 = true, macro10 = true, macro11 = true, macro12 = true,
   mx_out = true, mx_limit = true, mx_dim = true, m_buflen = true,
   n_buflen = true, m_src = true, n_src = true, bypass = true, m_lock = true,
   n_lock = true, m_sample = true, n_sample = true, s_hold = true,
-  p_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
+  p_freeze = true, r_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
   mod_bypass = true }
 dice_last = nil              -- { page = n, vals = { {id, value}, ... } }
 dice_flash = nil             -- { text = "...", t = until }
@@ -5699,6 +5827,7 @@ function draw_swarm_badge(w, top, h)
 end
 
 function cell_geom(pg)
+  if pg.rows == 1 then return 13, { 51 } end
   return 13, { 37, 51 }
 end
 
@@ -7239,6 +7368,57 @@ function MX.scroll()
   return di, rows
 end
 
+-- SPACE: the tail, from the sound that made it on the left to where it has
+-- died away on the right. TIME is how far it reaches, VERB how bright it is,
+-- what comes out how tall. SHINE throws sparks off the top of it, that climb.
+-- Frozen, by K3 or by TIME at its top, it reaches all the way across and
+-- stands still. SPC.t is the picture's own clock, so that it can stop.
+SPC = { t = 0, at = 0 }
+function draw_space()
+  local h = 41
+  local cy = WAVE_TOP + math.floor(h / 2)
+  local verb, time, shine = pval("r_verb"), pval("r_decay"), pval("r_shimmer")
+  local frozen = pval("r_freeze") == 2
+  local still = frozen or time > 0.97
+  if not still then SPC.t = SPC.t + util.clamp(filt_t - SPC.at, 0, 0.2) end
+  SPC.at = filt_t
+  local reach = 7 + ((time ^ 1.4) * 95)
+  local live = still and 0.8 or (0.4 + (0.6 * math.min(out_amp_disp * 2.4, 1)))
+
+  screen.aa(0)
+  local lev
+  for i = 0, 31 do
+    local x = (i * 4) + 1
+    local e = still and 1 or math.exp(-x / reach)
+    local wob = 0.74 + (0.26 * math.sin((i * 1.7) - (SPC.t * 2.6)))
+    local hh = math.max(math.floor((cy - WAVE_TOP - 2) * e * wob * live), 0)
+    -- brightness falls with the tail too; a new path only where it changes
+    local want = (verb <= 0.001) and 2
+      or util.clamp(math.floor(3 + ((4 + (8 * verb)) * e)), 2, 15)
+    if want ~= lev then
+      if lev then screen.fill() end
+      screen.level(want)
+      lev = want
+    end
+    screen.rect(x, cy - hh, 2, (hh * 2) + 1)
+  end
+  screen.fill()
+
+  if shine > 0.01 and verb > 0.001 then
+    screen.level(util.clamp(math.floor(5 + (shine * 10)), 5, 15))
+    for i = 0, 15 do
+      local up = ((SPC.t * 0.35) + (i * 0.618)) % 1
+      local x = (i * 8) + 3
+      local e = still and 1 or math.exp(-x / reach)
+      if e > 0.08 and (i % 4) < 1 + (shine * 3) then
+        local base = (cy - WAVE_TOP) * e * live
+        screen.rect(x, util.clamp(cy - base - (up * 14 * (0.4 + shine)), WAVE_TOP, cy), 1, 1)
+      end
+    end
+    screen.fill()
+  end
+end
+
 -- PERFORM: what the selected macro moves, in two columns: the name, and a bar
 -- from the middle, the outline how far it goes, the fill how far it is now.
 -- Under them the four buttons, solid while in, framed when selected.
@@ -7764,7 +7944,11 @@ function draw_ritratt()
   -- this page says what the keys do
   screen.level(6)
   screen.move(2, 62)
-  screen.text("K2 LOAD   K3 SAVE   BOTH CLEAR")
+  if k1_down then
+    screen.text("K2 LAUNCH " .. params:string("snap_launch") .. "   K3 NAME")
+  else
+    screen.text("K2 LOAD   K3 SAVE   BOTH CLEAR")
+  end
 
   -- TWO PATHS FOR A HUNDRED AND TWENTY SQUARES.
   --
@@ -7786,7 +7970,7 @@ function draw_ritratt()
       local f = st.fill[i] or 0
       local pu = st.pulse[i] or 0
       local occ = snap_occupied(i)
-      if f > 0.02 or pu > 0 or i == st.sel or i == st.last then
+      if f > 0.02 or pu > 0 or i == st.sel or i == st.last or i == st.next then
         if pass == 0 then
           busy_n = busy_n + 1
           rit_busy[busy_n] = i
@@ -7851,6 +8035,12 @@ function draw_ritratt()
     if i == st.last and occ and f <= 0.02 then
       screen.level(12)
       screen.rect(x + 1, y + 1, gw - 4, gh - 4)
+      screen.fill()
+    end
+    -- waiting for the bar: blinks with the beat
+    if i == st.next and clock.get_beats() % 1 < 0.5 then
+      screen.level(15)
+      screen.rect(x, y, gw - 2, gh - 2)
       screen.fill()
     end
     if i == st.sel then
@@ -8260,6 +8450,7 @@ function redraw()
   -- clipped to whatever gap is left, and dropped entirely if there is none.
   local tog = pg.toggle and params:get(pg.toggle) == 2
   local TOGNAME = { m_lock = "LOCK", s_hold = "HOLD", p_freeze = "FREEZE",
+                    r_freeze = "FREEZE",
                     bypass = "BYPASS", mod_hold = "LFO HOLD", mx_dim = "DIM" }
 
   local title = tog and TOGNAME[pg.toggle] or pg.name
@@ -8296,8 +8487,11 @@ function redraw()
     local st = snap_state()
     local save_held, clear_held = snap_mods(st)
     mid = (save_held and "SAVE") or (clear_held and "CLEAR")
+      or (st.next and string.format("BAR>%03d", st.next))
+      or snap_name(st.sel)
       or (snap_occupied(st.sel) and "SAVED" or "NEW")
-    midlevel = (save_held or clear_held) and 15 or 5
+    midlevel = (save_held or clear_held or st.next) and 15
+      or (snap_name(st.sel) and 10) or 5
   elseif c and c.mode then
     mid, midlevel = params:string(c.mode), 6
   elseif c and c.alt and not c.dual then
@@ -8376,6 +8570,8 @@ function redraw()
     draw_spettru()
   elseif k == "delay" then
     draw_stillel()
+  elseif k == "space" then
+    draw_space()
   elseif k == "perform" then
     draw_perform()
   elseif k == "matrix" then
@@ -8692,6 +8888,7 @@ function grid_redraw()
         local lv = snap_occupied(i) and 8 or 1
         if i == st.last then lv = 15 end
         if i == st.sel then lv = math.max(lv, 4) end
+        if i == st.next then lv = (clock.get_beats() % 1 < 0.5) and 15 or 3 end
         gled(x, y, lv)
       end
       if nn >= 16 then

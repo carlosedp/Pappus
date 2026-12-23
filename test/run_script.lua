@@ -67,10 +67,12 @@ end)
 
 -- every page's long-K3 toggle, then put them all back: a latched toggle left
 -- behind looks exactly like a broken feature in whatever step runs next
-local TOGGLES = { "m_lock", "p_freeze", "s_hold", "bypass", "mod_hold",
+local TOGGLES = { "m_lock", "p_freeze", "r_freeze", "s_hold", "bypass", "mod_hold",
                   "mx_dim", "mod_bypass" }
 local function clear_toggles()
   for _, id in ipairs(TOGGLES) do params:set(id, 1) end
+  -- the sweeps turn the macros up too, and those go on moving things
+  for i = 1, 12 do params:set("macro" .. i, 0) end
 end
 
 step("long K3 on every page", function()

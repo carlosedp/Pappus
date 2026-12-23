@@ -32,8 +32,8 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
 Then came more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest: the macros, achene's status line and moving lights, and the marks and values
-on the norns screen. The numbers are in
+except the newest: snapshot launch, the macros, achene's status line and moving lights, and the norns' SPACE
+page, marks and values. The numbers are in
 `HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
@@ -67,6 +67,8 @@ on the norns screen. The numbers are in
 - **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
 - **[Macros](#macros)**: eight knobs and four buttons on a PERFORM page, each
   moving as many parameters as you like, on top of their settings.
+- **[Snapshots](#snapshots)** can come in quickly or on the next bar, have
+  names, and answer to MIDI Program Change.
 - **[achene](#achene)** controller support: a key for each module, pages of
   8 parameters, modulation by holding MOD and turning a knob, TEMP, punch-ins
   and snapshots. It is found automatically when it's plugged in.
@@ -74,6 +76,10 @@ on the norns screen. The numbers are in
   marks after each page's name say what the two swarms' buffers are doing: a
   hollow square, no input; a dot, recording; two bars, held (LOCK, or SOS
   full); a triangle, playing a file.
+- **SPACE**, a page for the reverb after COLOUR: VERB, TIME and SHINE, and
+  K3 held freezes the tail. **SIGNAL** has every feed on its top row (RES, DLY,
+  COL, DIRECT: E2 is swarm 1, E3 swarm 2) and COMP, LIMIT, LEVEL and BPM
+  below. The pages are in the order the sound goes through them.
 - A control moved from elsewhere (MIDI, a grid, achene) shows its new value in
   place of its name for a second.
 
@@ -234,6 +240,30 @@ The page lists what the selected one moves.
 PARAMS > MACROS has all twelve, to put on a MIDI controller with PMAP, and
 their names. Snapshots leave macros alone. The mappings are remembered, and
 saved with psets.
+
+## snapshots
+
+The SNAPSHOTS page (after PERFORM) and a grid hold 120 slots, each
+with every setting, both chords and the sound in both buffers. K2 held loads
+the slot under the cursor, K3 held saves, both held clear it. On a grid a press
+loads; hold column 16's top half to save, its bottom half to clear.
+
+**LAUNCH** is how a slot comes in. Hold K1 and press K2 to change it, or use
+PARAMS > SNAPSHOTS > launch:
+
+| LAUNCH | |
+|---|---|
+| FADE | a second out, everything changes, a second back in |
+| QUICK | the same with a gap of about a quarter of a second |
+| NEXT BAR | waits, and comes in on the next bar (four beats), with the grain clocks lined up to it. The slot blinks meanwhile. Load another one and it takes its place; load the same one again to call it off |
+
+Hold K1 and press K3 to give the slot a **name** (12 letters), shown at the top
+of the page. It stays when you save over the slot, and goes when you clear it.
+
+**Program Change**: with PARAMS > MIDI > program change on *snapshots*, programs
+1–120 load slots 1–120 the way LAUNCH says, on the MIDI port and channel set
+there. (Gear that counts programs from 0 sends 0 for slot 1.) Empty slots are
+ignored. It's off by default, and works with notes off too.
 
 ## achene
 

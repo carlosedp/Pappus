@@ -475,6 +475,8 @@ function M.install(engine_sc_path)
         msg.type, msg.note, msg.vel = "note_off", d[2], d[3]
       elseif t == 0xb0 then
         msg.type, msg.cc, msg.val = "cc", d[2], d[3]
+      elseif t == 0xc0 then
+        msg.type, msg.val = "program_change", d[2]
       else
         msg.type = "other"
       end
