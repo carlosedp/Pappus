@@ -471,7 +471,8 @@ A macro can be modulated: hold K15 (MOD) and turn its knob, and one LFO moves
 everything it moves.
 
 **On the norns**, PERFORM is the page after SIGNAL. It lists what the
-selected macro moves. Hold K3 to map it, turn controls on any page, and hold
+selected macro moves. E1 goes on from the knobs to the four buttons; there E2
+to the right holds one in, and to the left lets it go. Hold K3 to map it, turn controls on any page, and hold
 K3 again when done. While mapping, a held K2 takes the selected control off,
 or on PERFORM clears the macro. PARAMS > MACROS has their names (up to 8
 characters), and all twelve can be put on any MIDI controller with norns'

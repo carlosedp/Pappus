@@ -451,7 +451,11 @@ do
   settle(4, 0.3, true); shot("11 PERFORM many")
   macros.clear(1); macro_arm(1)
   settle(4, 0.3, true); shot("11 PERFORM mapping")
-  macro_arm(1); macros.defaults(); params:set("macro1", 0); params:set("macro7", 0)
+  macros.defaults(); macro_arm(1)
+  goto_page_index(current_page())
+  while current_cell() < 10 do enc(1, 1) end
+  enc(2, 1); settle(4, 0.3, true); shot("11 PERFORM button in"); enc(2, -1)
+  macros.defaults(); params:set("macro1", 0); params:set("macro7", 0)
 end
 
 -- the PAPPUS scene, at the end of the lane

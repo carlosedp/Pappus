@@ -726,14 +726,6 @@ local function send_map(force)
   end
 end
 
--- what a swarm's buffer is doing (LEVELS)
-local function swarm_state(p)
-  local src = params:get(p .. "_src")
-  if src == 5 then return 4 end
-  if pval(p .. "_lock") == 2 or (src > 1 and pval(p .. "_sos") >= 1) then return 3 end
-  return src > 1 and 2 or 1
-end
-
 local function send_levels(force)
   local t = {}
   for n = 2, 4 do
@@ -741,8 +733,8 @@ local function send_levels(force)
     local at = A.mod and A.mod(id) or params:get_raw(id)
     t[n - 1] = math.floor(util.clamp(at, 0, 1) * 127 + 0.5)
   end
-  t[4] = swarm_state("m")
-  t[5] = LITE and 0 or swarm_state("n")
+  t[4] = A.swarm(1)
+  t[5] = LITE and 0 or A.swarm(2)
   local key = table.concat(t, ",")
   if force or key ~= S.sent_levels then
     S.sent_levels = key
@@ -1402,7 +1394,7 @@ function A.setup(opts)
   A.dice_fn = opts.dice
   A.matrix, A.macros = opts.matrix, opts.macros
   A.turn_fn = opts.turn
-  A.input, A.beat = opts.input, opts.beat
+  A.input, A.beat, A.swarm = opts.input, opts.beat, opts.swarm
   A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
   A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap
   build_pages()

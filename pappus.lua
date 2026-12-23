@@ -680,6 +680,12 @@ local PAGES = {
       { id = "macro6", label = "MAC 6", bipolar = true, macro = 6 },
       { id = "macro7", label = "MAC 7", bipolar = true, macro = 7 },
       { id = "macro8", label = "MAC 8", bipolar = true, macro = 8 },
+      -- the four buttons: E1 reaches them after the knobs, E2 turned right
+      -- holds one in, left lets it go. draw_perform draws them, in the band.
+      { id = "macro9", label = "BTN 1", macro = 9 },
+      { id = "macro10", label = "BTN 2", macro = 10 },
+      { id = "macro11", label = "BTN 3", macro = 11 },
+      { id = "macro12", label = "BTN 4", macro = 12 },
     },
   },
   {
@@ -5071,6 +5077,7 @@ function init()
     turn = bump,
     mod = mod_pos,
     input = function() return in_peak end,
+    swarm = swarm_state,
     beat = function() return clock.get_beats and clock.get_beats() % 1 < 0.2 end,
     show = page_show,
     temp = temp_ids,
@@ -5505,7 +5512,8 @@ end
 -- chance). Left alone, because a roll should never cost you the session:
 -- output level, limiter and DIM, BUFFR (the loop), SOURCE, LOCK, HOLD,
 -- FREEZE, BYPASS, the sample files, and every modulation routing.
-DICE_SKIP = { mx_out = true, mx_limit = true, mx_dim = true, m_buflen = true,
+DICE_SKIP = { macro9 = true, macro10 = true, macro11 = true, macro12 = true,
+  mx_out = true, mx_limit = true, mx_dim = true, m_buflen = true,
   n_buflen = true, m_src = true, n_src = true, bypass = true, m_lock = true,
   n_lock = true, m_sample = true, n_sample = true, s_hold = true,
   p_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
@@ -5649,12 +5657,9 @@ function draw_swarm_badge(w, top, h)
   screen.rect(x0 + 0.5, top + 0.5, SWB_W - 1, h - 1)
   screen.stroke()
 
-  -- A small G above the numeral. The pages are numbered 1..4 and the
-  -- granulators 1..2, so a bare "2" sitting under a header reading
-  -- GRAINSWARM 3 is a puzzle. The G says which axis the number is on.
-  screen.level(5)
-  screen.move(x0 + 3, top + 7)
-  screen.text("G")
+  -- Above the numeral, what this swarm's buffer is doing (draw_state): the
+  -- one thing about a swarm worth seeing whichever cell is selected.
+  draw_state(x0 + 3, top + 2, swarm_state(w))
 
   -- The numeral, drawn as a filled seven-segment digit rather than as text.
   -- screen.text has no size control on norns, and "1" and "2" at the default
@@ -5738,7 +5743,44 @@ function magna_cell_x(pg, i)
   return first + mid + 32, 32
 end
 
+-- A cell something else moved - MIDI, the grid, achene's second values - says
+-- its new value in place of its name for a moment. The selected one doesn't:
+-- the header has it. Many at once is a snapshot or a roll, and then the bars
+-- are enough. CV: the page, each cell's last value, and until when it shows.
+CV = { page = nil, last = {}, till = {} }
+function cells_moved(pg)
+  local fresh = CV.page ~= pg
+  if fresh then CV.page, CV.last, CV.till = pg, {}, {} end
+  local n, moved = 0, nil
+  for i = 1, #pg.cells do
+    local c = cell_at(pg, i)
+    if c then
+      local v = params:get(c.id)
+      if c.dual then v = v + (params:get(c.alt) * 1000) end
+      -- by id too: a TAPE page's cells are others in the same places
+      if CV.last[c.id] ~= nil and CV.last[c.id] ~= v then n, moved = n + 1, c.id end
+      CV.last[c.id] = v
+    end
+  end
+  if n == 1 then CV.till[moved] = util.time() + 1 end
+end
+
+-- a value cut to a cell: the unit goes first, then letters
+function cell_short(pg, c, w)
+  local t
+  if c.dual then
+    t = string.format("%d/%d", util.round(params:get(c.id) * 100), util.round(params:get(c.alt) * 100))
+  else
+    t = cell_value(pg, c) or ""
+  end
+  if screen.text_extents(t) > w then
+    t = t:match("^(%S+) ") or t:match("^([%-%+%d%.]+)%a+$") or t
+  end
+  return t
+end
+
 function draw_cells(pg)
+  cells_moved(pg)
   local ch, rows = cell_geom(pg)
   local active = sel[page]
   -- A page can ask for fewer, wider columns. Four 32-pixel cells is as much as
@@ -5783,7 +5825,7 @@ function draw_cells(pg)
       -- bar and the frame all drop, so it reads as unavailable rather than
       -- as merely unselected
       local dim = (cell.id == "clock_tempo") and clock_external()
-      local ink = dim and 2 or (on and 0 or 4)
+      local ink = dim and 2 or (on and 0 or 7)
       screen.level(ink)
       screen.move(x + 3, y + 6)
       -- Shave the label to the cell rather than let it run into its
@@ -5801,6 +5843,14 @@ function draw_cells(pg)
       -- as a stray character on the end of the word. In front it reads as
       -- what it is: this parameter belongs to something else.
       local lab = cell.label
+      -- a modulation slot in use is called what it modulates
+      local dest = cell.mode and cell.mode:match("_d%d$") and params:get(cell.mode) or 1
+      if dest > 1 then lab = MX.dest_name(dest) end
+      local till = not on and CV.till[cell.id]
+      if till and util.time() < till then
+        lab = cell_short(pg, cell, CELL_W - 4)
+        screen.level(15)
+      end
       -- BPM says EXT on its own line while something else owns the tempo.
       -- "BPM EXT" is a couple of pixels wider than a 32-pixel cell, which is
       -- why the truncation below may run into an EMPTY neighbouring slot: a
@@ -6309,10 +6359,19 @@ function draw_waveform()
   -- selection, in which case the header is already saying it and two copies
   -- of the same three words stacked on top of each other is worse than one.
   local si = params:get(swid(w, "src"))
+  -- Words over the trace go on a black plate: grey on grey, with grains
+  -- passing behind, was readable only when there was nothing to read it over.
+  local function plate(t, y, lv)
+    local tw = screen.text_extents(t)
+    screen.level(0)
+    screen.rect(126 - tw - 2, y - 6, tw + 3, 8)
+    screen.fill()
+    screen.level(lv)
+    screen.move(126, y)
+    screen.text_right(t)
+  end
   if sel[page] ~= 0 then
-    screen.level((si == 1) and 15 or 6)
-    screen.move(126, WAVE_TOP + 7)
-    screen.text_right(src_label(si))
+    plate(src_label(si), WAVE_TOP + 7, (si == 1) and 15 or 8)
   end
 
   -- ...and what to DO about it, in the two states new users got stuck in
@@ -6321,20 +6380,14 @@ function draw_waveform()
   -- waveform itself, cell zero - is not something anyone guesses. With a
   -- source on but SOS at zero and the buffer unlocked, what you hear is the
   -- dry input passing through: the grains are faded all the way out. Both
-  -- hints are dim, one line, and gone the moment the state is left.
+  -- hints are one line, and gone the moment the state is left.
   -- K3's lock, said in the bottom corner on a black plate so it reads over
   -- the trace. Only the toggle: SOS pinned at max is not something K3
   -- releases, so it doesn't get told to.
   if lock_on or tape then
     local t = (tape and "TAPE" or "") .. ((tape and lock_on) and "  " or "")
       .. (lock_on and "LOCKED K3" or "")
-    local tw = screen.text_extents(t)
-    screen.level(0)
-    screen.rect(126 - tw - 2, WAVE_TOP + WAVE_H - 8, tw + 3, 8)
-    screen.fill()
-    screen.level(15)
-    screen.move(126, WAVE_TOP + WAVE_H - 2)
-    screen.text_right(t)
+    plate(t, WAVE_TOP + WAVE_H - 2, 15)
   end
 
   -- (Not while locked: a locked buffer plays whatever it holds - a loaded
@@ -6350,10 +6403,9 @@ function draw_waveform()
   elseif params:get(swid(w, "sos")) <= 0 then
     hint = "RAISE SOS FOR GRAINS"
   end
+  -- at the bottom, or over the LOCKED and TAPE tag when that is there
   if hint then
-    screen.level(4)
-    screen.move(126, WAVE_TOP + 15)
-    screen.text_right(hint)
+    plate(hint, WAVE_TOP + WAVE_H - ((lock_on or tape) and 10 or 2), 8)
   end
 
   -- LOCK and SOS used to print here too, in exactly the same pixels as the
@@ -7182,31 +7234,51 @@ function MX.scroll()
   return di, rows
 end
 
--- PERFORM: what the selected macro moves. Two columns of four: the name, and
--- under it a bar from the middle, the outline how far it goes, the fill how
--- far it is now.
+-- PERFORM: what the selected macro moves, in two columns: the name, and a bar
+-- from the middle, the outline how far it goes, the fill how far it is now.
+-- Under them the four buttons, solid while in, framed when selected.
 function draw_perform()
-  local i = util.clamp(sel[page], 1, macros.KNOBS)
+  local i = util.clamp(sel[page], 1, macros.N)
+  local by = WAVE_TOP + WAVE_H - 9
+  for b = 1, macros.N - macros.KNOBS do
+    local m = macros.KNOBS + b
+    local x = (b - 1) * 32
+    local lit = pval(macros.IDS[m]) == 1
+    screen.level(lit and 15 or (m == i and 15 or 4))
+    if lit then
+      screen.rect(x + 1, by, 30, 8)
+      screen.fill()
+    else
+      screen.rect(x + 1.5, by + 0.5, 29, 7)
+      screen.stroke()
+    end
+    local t = macros.label(m)
+    while screen.text_extents(t) > 27 do t = t:sub(1, -2) end
+    screen.level(lit and 0 or (m == i and 15 or 7))
+    screen.move(x + 16 - screen.text_extents(t) / 2, by + 6)
+    screen.text(t)
+  end
+
   local maps = macros.map[i]
   if #maps == 0 then
     local a = macros.armed and "TURN A CONTROL" or "NOTHING MAPPED"
     local b = macros.armed and "ON ANY PAGE. HOLD K3: DONE" or "HOLD K3 TO MAP"
-    screen.level(macros.armed and 15 or 5)
-    screen.move(64 - screen.text_extents(a) / 2, 21)
+    screen.level(macros.armed and 15 or 7)
+    screen.move(64 - screen.text_extents(a) / 2, WAVE_TOP + 8)
     screen.text(a)
-    screen.level(4)
-    screen.move(64 - screen.text_extents(b) / 2, 30)
+    screen.level(6)
+    screen.move(64 - screen.text_extents(b) / 2, WAVE_TOP + 16)
     screen.text(b)
     return
   end
   local v = pval(macros.IDS[i])
-  for k = 1, math.min(#maps, 6) do
+  for k = 1, math.min(#maps, 4) do
     local m = maps[k]
     local x, y = ((k - 1) % 2) * 64, WAVE_TOP + 1 + ((k - 1) // 2) * 9
-    screen.level((k == 6 and #maps > 6) and 4 or 9)
+    screen.level(9)
     screen.move(x + 1, y + 6)
-    if k == 6 and #maps > 6 then
-      screen.text("+" .. (#maps - 5) .. " MORE")
+    if k == 4 and #maps > 4 then
+      screen.text("+" .. (#maps - 3) .. " MORE")
       return
     end
     local name = macros.text(m.id)
@@ -7685,7 +7757,7 @@ function draw_ritratt()
 
   -- the gestures, because there is no grid on some rigs and nothing else on
   -- this page says what the keys do
-  screen.level(2)
+  screen.level(6)
   screen.move(2, 62)
   screen.text("K2 LOAD   K3 SAVE   BOTH CLEAR")
 
@@ -7703,13 +7775,13 @@ function draw_ritratt()
   -- more than a handful of those at once.
   local busy_n = 0
   for pass = 0, 1 do
-    screen.level((pass == 1) and 4 or 2)
+    screen.level((pass == 1) and 9 or 3)
     local any = false
     for i = 1, 120 do
       local f = st.fill[i] or 0
       local pu = st.pulse[i] or 0
       local occ = snap_occupied(i)
-      if f > 0.02 or pu > 0 or i == st.sel then
+      if f > 0.02 or pu > 0 or i == st.sel or i == st.last then
         if pass == 0 then
           busy_n = busy_n + 1
           rit_busy[busy_n] = i
@@ -7766,9 +7838,15 @@ function draw_ritratt()
     end
     if f < 0.98 then
       screen.level(util.clamp(
-        math.floor((occ and 4 or 2) + (pu * 9) + 0.5), 1, 15))
+        math.floor((occ and 9 or 3) + (pu * 9) + 0.5), 1, 15))
       screen.rect(x + 0.5, y + 0.5, gw - 3, gh - 3)
       screen.stroke()
+    end
+    -- the one last loaded or saved: solid
+    if i == st.last and occ and f <= 0.02 then
+      screen.level(12)
+      screen.rect(x + 1, y + 1, gw - 4, gh - 4)
+      screen.fill()
     end
     if i == st.sel then
       screen.level(15)
@@ -8001,53 +8079,12 @@ do
   end
 end
 
-function redraw()
-  local pg = PAGES[page]
-  local c = cell_at(pg, sel[page])
-
-  screen.clear()
-  screen.aa(0)
-  screen.line_width(1)
-
-  -- The wipe. One translate in, one out - everything between is drawn in page
-  -- coordinates and knows nothing about it.
-  local wx, wy = wipe_offset()
-  if wx ~= 0 or wy ~= 0 then screen.translate(wx, wy) end
-
-  -- The scene owns the whole screen: no header, no cells, nothing to read. It
-  -- still goes through the wipe, so it slides in from the edge like every
-  -- other page rather than cutting.
-  if pg.kind == "pappus" then
-    draw_pappus()
-    if wx ~= 0 or wy ~= 0 then screen.translate(-wx, -wy) end
-    screen.update()
-    return
-  end
-
-  -- Header: page name at the left, the selected cell's value at the right, its
-  -- mode in between. All three are measured before anything is drawn, because
-  -- fixed positions collide as soon as a name or a mode gets long - "BAQBAQ
-  -- 1/2" ran straight into "POSITION". The middle is what gives way: it is
-  -- clipped to whatever gap is left, and dropped entirely if there is none.
-  local tog = pg.toggle and params:get(pg.toggle) == 2
-  local TOGNAME = { m_lock = "LOCK", s_hold = "HOLD", p_freeze = "FREEZE",
-                    bypass = "BYPASS", mod_hold = "LFO HOLD", mx_dim = "DIM" }
-
-  local title = tog and TOGNAME[pg.toggle] or pg.name
-
+-- What a cell's value reads as: in the header when it is selected, and on the
+-- cell itself for a moment when something else moves it (draw_cells).
+function cell_value(pg, c)
   local value
-  if pg.kind == "ritratt" then
-    -- the slot the cursor is on, and whether it has audio in it
-    local st = snap_state()
-    value = string.format("%03d", st.sel)
-    if scenes[st.sel] and scenes[st.sel].wav then value = value .. " *" end
-  elseif pg.kind == "matrix" then
-    value = MX.info()
-  elseif not c then
-    -- cell zero on a GRAINSWARM page is the waveform, and its value is the
-    -- source. Everywhere else a page with no cell simply has no value.
-    local vw = grain_vis_page(pg)
-    value = vw and src_label(params:get(swid(vw, "src"))) or ""
+  if c.macro and c.macro > macros.KNOBS then
+    value = (params:get(c.id) == 1) and "IN" or "OUT"
   elseif c.id == "m_scan" then
     value = scan_label()
   elseif c.id == "s_rate" then
@@ -8158,6 +8195,86 @@ function redraw()
   else
     value = params:string(c.id)
   end
+  return value
+end
+
+-- a swarm's buffer, for the marks in the header, on the badge and on achene:
+-- 1 no input, 2 recording, 3 held (LOCK, or SOS full), 4 playing a file
+function swarm_state(w)
+  local src = params:get(swid(w, "src"))
+  if src == 5 then return 4 end
+  if pval(swid(w, "lock")) == 2 or (src > 1 and pval(swid(w, "sos")) >= 1) then return 3 end
+  return src > 1 and 2 or 1
+end
+
+-- its mark, 5 x 5: a hollow square, a dot, two bars, a triangle. The same four
+-- achene draws.
+function draw_state(x, y, st)
+  screen.level(st == 1 and 8 or (st == 2 and 15 or 10))
+  if st == 1 then
+    screen.rect(x + 0.5, y + 0.5, 4, 4)
+    screen.stroke()
+    return
+  elseif st == 2 then
+    screen.rect(x + 1, y, 3, 5); screen.rect(x, y + 1, 5, 3)
+  elseif st == 3 then
+    screen.rect(x, y, 2, 5); screen.rect(x + 3, y, 2, 5)
+  else
+    for i = 0, 2 do screen.rect(x + i * 2, y + i, 2, 5 - 2 * i) end
+  end
+  screen.fill()
+end
+
+function redraw()
+  local pg = PAGES[page]
+  local c = cell_at(pg, sel[page])
+
+  screen.clear()
+  screen.aa(0)
+  screen.line_width(1)
+
+  -- The wipe. One translate in, one out - everything between is drawn in page
+  -- coordinates and knows nothing about it.
+  local wx, wy = wipe_offset()
+  if wx ~= 0 or wy ~= 0 then screen.translate(wx, wy) end
+
+  -- The scene owns the whole screen: no header, no cells, nothing to read. It
+  -- still goes through the wipe, so it slides in from the edge like every
+  -- other page rather than cutting.
+  if pg.kind == "pappus" then
+    draw_pappus()
+    if wx ~= 0 or wy ~= 0 then screen.translate(-wx, -wy) end
+    screen.update()
+    return
+  end
+
+  -- Header: page name at the left, the selected cell's value at the right, its
+  -- mode in between. All three are measured before anything is drawn, because
+  -- fixed positions collide as soon as a name or a mode gets long - "BAQBAQ
+  -- 1/2" ran straight into "POSITION". The middle is what gives way: it is
+  -- clipped to whatever gap is left, and dropped entirely if there is none.
+  local tog = pg.toggle and params:get(pg.toggle) == 2
+  local TOGNAME = { m_lock = "LOCK", s_hold = "HOLD", p_freeze = "FREEZE",
+                    bypass = "BYPASS", mod_hold = "LFO HOLD", mx_dim = "DIM" }
+
+  local title = tog and TOGNAME[pg.toggle] or pg.name
+
+  local value
+  if pg.kind == "ritratt" then
+    -- the slot the cursor is on, and whether it has audio in it
+    local st = snap_state()
+    value = string.format("%03d", st.sel)
+    if scenes[st.sel] and scenes[st.sel].wav then value = value .. " *" end
+  elseif pg.kind == "matrix" then
+    value = MX.info()
+  elseif not c then
+    -- cell zero on a GRAINSWARM page is the waveform, and its value is the
+    -- source. Everywhere else a page with no cell simply has no value.
+    local vw = grain_vis_page(pg)
+    value = vw and src_label(params:get(swid(vw, "src"))) or ""
+  else
+    value = cell_value(pg, c)
+  end
 
   local mid, midlevel
   if dice_flash and util.time() < dice_flash.t then
@@ -8192,6 +8309,7 @@ function redraw()
   -- short form used only when it is needed: once you are on the page its name
   -- is the redundant part, the mode is not.
   local tx = 1
+  local k = pg.kind
   -- PAGE DOTS. "1/4" is a fraction you have to read; four dots with one lit
   -- is a position you can see. They cost the same four pixels a character
   -- would, and they are measured into the layout below like part of the name,
@@ -8221,6 +8339,17 @@ function redraw()
       screen.fill()
     end
   end
+  -- What both swarms' buffers are doing, after the name, where it fits. A
+  -- GRAINSWARM page has its own on the badge instead.
+  if k ~= "grain" and k ~= "grain2" then
+    local n = LITE and 1 or 2
+    local x = tx + screen.text_extents(title) + dotw + 4
+    local stop = mid and (right - screen.text_extents(mid)) or (right + 4)
+    if x + (n * 7) <= stop then
+      for w = 1, n do draw_state(x + ((w - 1) * 7), 2, swarm_state(w)) end
+    end
+  end
+
   screen.level(15)
   screen.move(127, 7)
   screen.text_right(value)
@@ -8231,7 +8360,6 @@ function redraw()
     screen.text_right(mid)
   end
 
-  local k = pg.kind
   if k == "grain2" and EUCLID_CELLS[cell_at(pg, sel[page]) and
       cell_at(pg, sel[page]).id] then
     draw_euclid()

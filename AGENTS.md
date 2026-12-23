@@ -200,11 +200,17 @@ position to control rate: that smears dense 1× clouds (measured).
 
 16. **achene's status line and lights** (2026-12-23, its script 2.2.0;
    desktop-tested only so far). SysEx 0B LEVELS: E2-E4's positions and each
-   swarm's state (`swarm_state`). POPUP is drawn over the top line, never over
+   swarm's state (`swarm_state` in pappus.lua). POPUP is drawn over the top line, never over
    the page. KEYS carries colour + 16 x brightness; `read_lights` makes K9
    beat, K5 follow the input (`in_peak`) and K15 the source, in few steps so
    messages stay rare. Depths (`MX.turn`, `macros.turn`) are 1 % a detent,
    0.2 % fine; achene accelerates them, on choices too.
+
+17. **norns screens** (2026-12-23; desktop-tested only so far). `cell_value` is
+   what the header shows for a cell; `cells_moved`/`cell_short` put it on a
+   cell that something else moved, for a second. `swarm_state`/`draw_state`
+   are the buffer marks. PERFORM's buttons are cells 9-12, drawn by
+   `draw_perform`. `test/screen_test.lua` reads the draw calls back.
 
    Update `achene/MANUAL.md` and its images with every change to achene or to
    what its pages show (owner's request).

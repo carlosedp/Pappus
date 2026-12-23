@@ -32,7 +32,8 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
 Then came more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest: the macros, and achene's status line and moving lights. The numbers are in
+except the newest: the macros, achene's status line and moving lights, and the marks and values
+on the norns screen. The numbers are in
 `HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
@@ -69,7 +70,12 @@ except the newest: the macros, and achene's status line and moving lights. The n
 - **[achene](#achene)** controller support: a key for each module, pages of
   8 parameters, modulation by holding MOD and turning a knob, TEMP, punch-ins
   and snapshots. It is found automatically when it's plugged in.
-- The waveform tells you how to get sound in when nothing is recording.
+- The waveform tells you how to get sound in when nothing is recording. Small
+  marks after each page's name say what the two swarms' buffers are doing: a
+  hollow square, no input; a dot, recording; two bars, held (LOCK, or SOS
+  full); a triangle, playing a file.
+- A control moved from elsewhere (MIDI, a grid, achene) shows its new value in
+  place of its name for a second.
 
 **Fixes that change the sound**
 
@@ -221,8 +227,9 @@ The page lists what the selected one moves.
   PERFORM to clear it.
 - An LFO or the envelope can modulate a macro (MACRO 1–8 are destinations).
 - Four **buttons** work the same way, all the way in while held. They start as
-  REV, FREEZE, HOLD and CLEAN. They are on achene's K1–K4, and achene is
-  also where they're mapped.
+  REV, FREEZE, HOLD and CLEAN. E1 reaches them after the eight knobs: E2
+  right holds one in, left lets it go, and K3 maps it like the others. On
+  achene they are K1–K4.
 
 PARAMS > MACROS has all twelve, to put on a MIDI controller with PMAP, and
 their names. Snapshots leave macros alone. The mappings are remembered, and

@@ -125,13 +125,13 @@ Ideas from going through every screen as rendered on the desktop
 |     | where  | what is weak now | idea | effort |
 | --- | ------ | ---------------- | ---- | ------ |
 | [ ] | both   | Names and order differ: RATE / TIME, FEEDBK / FDBK, POSN / POS, LEVEL / OUT, and the cells sit in other places | One name and one order for each parameter on both | M |
-| [ ] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light. **Done on achene** (top line); the norns is left | S |
-| [ ] | norns  | The names of cells that aren't selected are very dim | Raise their level; check on the real screen | S |
-| [ ] | norns  | Only the selected cell shows its value | The value in place of the name for a moment on any control that moves, from achene, MIDI or a macro too | S |
-| [ ] | norns  | The waveform's hints (RAISE SOS FOR GRAINS) are drawn over the waveform and the grains | Their own line, or only while the band is empty | S |
-| [ ] | norns  | SNAPSHOTS: 120 slots, near invisible when empty, and only a number for each | Brighter slots, the last one loaded marked, names | M |
-| [ ] | norns  | MODNI pages don't say what DEST A and B are until selected | The destinations' names beside the waves | S |
-| [ ] | norns  | PERFORM doesn't show the four buttons, or let them be mapped | A row for them, and a way to select them | S |
+| [x] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light. **Done on achene** (top line); the norns is left **Done on the norns too**: after the page's name, and on a GRAINSWARM page above its numeral. | S |
+| [x] | norns  | The names of cells that aren't selected are very dim | Raise their level; check on the real screen **Done:** 4 to 7 of 15. | S |
+| [x] | norns  | Only the selected cell shows its value | The value in place of the name for a moment on any control that moves, from achene, MIDI or a macro too **Done**, for one second; several moving at once (a snapshot) don't. A macro moves no setting, so it doesn't count. | S |
+| [x] | norns  | The waveform's hints (RAISE SOS FOR GRAINS) are drawn over the waveform and the grains | Their own line, or only while the band is empty **Done:** on a black plate at the bottom. | S |
+| [ ] | norns  | SNAPSHOTS: 120 slots, near invisible when empty, and only a number for each | Brighter slots, the last one loaded marked (**done**). Left: names, with quick launch | M |
+| [x] | norns  | MODNI pages don't say what DEST A and B are until selected | The destinations' names beside the waves **Done:** a slot in use has its destination's name in place of DEST A. | S |
+| [x] | norns  | PERFORM doesn't show the four buttons, or let them be mapped | A row for them, and a way to select them **Done:** E1 goes on to them, E2 holds one in, K3 maps it. | S |
 | [x] | achene | A popup covers most of the page, the neighbours of the knob included | One line at the top or bottom, with the value large only where it is needed **Done:** it takes the top line's place for a second. | S |
 | [ ] | achene | Every page is eight numbers; the pictures are only on the norns | A picture for the pages that need one: the buffer with its window and playhead, the euclid steps, the LFO's wave, the delay's taps | L |
 | [x] | achene | SOS 1, SOS 2 and OUT can't be seen without turning them | Three small bars in the top line, in place of the page count **Done:** upright bars. | S |
@@ -148,7 +148,8 @@ Ideas from going through every screen as rendered on the desktop
 3. ~~**Macros + assignable punch-ins.**~~ Done 2026-12-23, not yet tried on
    the hardware.
 4. **Screens, layout and feedback** (above): the small ones,
-   achene's first (under way), then the norns', before steps 5 and
+   on both (done 2026-12-23, not yet tried on the hardware) and
+   one name and order for each parameter, before steps 5 and
    6 add more to every screen. achene's pictures can come later.
 5. **Quick, quantised snapshot launch**, and Program Change.
 6. **Loop recording** (REC / OVERDUB).
