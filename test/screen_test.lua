@@ -248,8 +248,10 @@ do
   end
   local function near(a, b) return math.abs(a - b) < 0.0051 end
   check(near(turn(2, 1, 0.2, 10), 0.2), "DJ turned slowly went to " .. params:get("mx_dj"))
-  check(turn(2, 1, 0.04, 20) > 0.8, "DJ turned quickly only got to " .. params:get("mx_dj"))
-  check(turn(2, -1, 0.04, 20) < -0.8, "DJ turned quickly left only got to " .. params:get("mx_dj"))
+  local r, l = turn(2, 1, 0.04, 15), turn(2, -1, 0.04, 15)
+  if os.getenv("DJ_DEBUG") then print("DJ, 15 quick steps:", r, l) end
+  check(r > 0.5 and r < 0.8, "DJ turned quickly went to " .. r)
+  check(l < -0.5 and l > -0.8, "DJ turned quickly left went to " .. l)
   local at = params:get("mx_dj")
   now = now + 0.04; enc(2, 1)
   check(near(params:get("mx_dj"), at + 0.02), "DJ turned back jumped to " .. params:get("mx_dj"))

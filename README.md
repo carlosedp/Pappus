@@ -235,7 +235,7 @@ The curve on the page is the filter as it is now, modulation included.
 **DJ**, the last cell on SPACE, filters everything that comes out, the reverb's
 tail too. To the left of the middle a lowpass closes (down to 90 Hz), to the
 right a highpass opens (up to 7 kHz). In the middle it is off. Turn it
-quickly and it goes much further, on both devices. Dice leaves it alone.
+quickly and it goes further, on both devices. Dice leaves it alone.
 
 Both can be modulated or mapped to a macro (FL.CUTOFF and so on, S.DJ).
 

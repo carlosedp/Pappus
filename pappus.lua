@@ -2990,9 +2990,9 @@ end
 
 -- DJ is a knob to be thrown: turned quickly, it goes further. The speed is in
 -- steps a second, smoothed over the last turns: up to 8 nothing changes, and
--- from there each step grows, up to 6 times. achene has already stretched its
--- own fast turns, so one turn never becomes more than 8 steps (0.16 of the
--- knob) here. A pause or a turn back starts slow again.
+-- from there each step grows, up to 3 times. achene has already stretched its
+-- own fast turns, so one turn never becomes more than 4 steps (0.08 of the
+-- knob) here, unless it came as more. A pause or a turn back starts slow again.
 function FLT.fast(d)
   local now, v = util.time(), FLT.speed or 0
   local dt = now - (FLT.turned or 0)
@@ -3000,8 +3000,8 @@ function FLT.fast(d)
   if dt > 0.15 or v * d < 0 then FLT.speed = 0; return d end
   v = (0.6 * v) + (0.4 * d / math.max(dt, 0.01))
   FLT.speed = v
-  local by = math.abs(d) * util.clamp(1 + ((math.abs(v) - 8) / 6), 1, 6)
-  by = math.min(by, math.max(8, math.abs(d)))
+  local by = math.abs(d) * util.clamp(1 + ((math.abs(v) - 8) / 12), 1, 3)
+  by = math.min(by, math.max(4, math.abs(d)))
   return (d < 0) and -by or by
 end
 

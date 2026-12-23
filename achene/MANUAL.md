@@ -144,7 +144,7 @@ a detent. Turn slowly and each detent is one step. A pause or a turn back
 starts slow again. Choices (MODEL, SRC, ...), switches and counts (VOICES)
 always move one step a detent, so a fast turn can't skip past what you
 wanted. Fine turns (a pushed knob, or SHIFT) are never accelerated. **DJ** goes
-further still, so a quick turn throws it to either end; pappus does that part
+a little further still; pappus does that part
 itself, so the setting below doesn't turn it off. To turn
 acceleration off, see [Settings](#settings).
 
