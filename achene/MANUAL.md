@@ -71,7 +71,11 @@ The settings are in **PARAMS > EDIT > ACHENE**:
 | achene control | **auto** (the default): on while an achene is plugged in. **on**: always, on **achene device**. **off** |
 | achene device  | the MIDI slot (**SYSTEM > DEVICES > MIDI**). On auto it follows achene by itself        |
 | achene channel | **16**, unless you changed `cfg.ch` in the script                                     |
-| norns follows achene | **on** (the default): the norns turns to the page achene is on, its cursor on the knob you turn. **off**: each keeps its own page |
+| pages follow | **both** (the default): turn the page on either and the other goes along, and the norns' cursor goes to the knob you turn. **norns follows** or **achene follows**: one way only. **off**: each keeps its own page |
+
+While you hold a key or an encoder on achene, it doesn't change page under your
+hand: it catches up with the norns when you let go. The norns' PAPPUS page has
+no match on achene, which stays where it is.
 
 auto recognises achene by the name the norns shows for it in SYSTEM > DEVICES
 > MIDI, which has "achene" in it. Use **on** and set **achene device** by

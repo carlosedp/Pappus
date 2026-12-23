@@ -227,6 +227,11 @@ position to control rate: that smears dense 1× clouds (measured).
    and the name editor leave one behind. `test/launch_test.lua` has a clock
    that really waits; the mock's `sleep` runs straight through.
 
+20. **Pages follow both ways** (2026-12-23; desktop-tested only so far).
+   `achene_follow`: off, both, norns, achene (1 and 2 keep old files' meaning).
+   `follow_norns` in `lib/achene.lua` compares the norns' page each tick with
+   `S.npage`, so only a page turned on the norns moves achene.
+
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its

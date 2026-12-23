@@ -302,8 +302,9 @@ achene's top line also shows whether each swarm is recording, held, playing a
 file or has no input. K9 blinks on the beat, K5 glows with the input level
 (red: clipping), and K15 swings with the modulation source.
 
-The norns follows: it turns to the page achene is on, with its cursor on the
-knob you turn (PARAMS > ACHENE > **norns follows achene**).
+The two show the same page: turn it on one and the other goes along, and the
+norns' cursor goes to the knob you turn on achene. PARAMS > ACHENE > **pages
+follow** makes it one way only, or turns it off.
 
 The pages live in pappus (`lib/achene.lua`), not on achene: achene sends its
 knobs and keys as CCs, pappus sends back what to draw as SysEx. The protocol

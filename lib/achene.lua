@@ -281,6 +281,7 @@ A.matrix = nil      -- the script's MX (pappus.lua): the MOD MATRIX page
 A.macros = nil      -- the script's macros (lib/macros.lua): PERFORM
 A.mod = nil         -- where modulation has a param, 0-1, or nil
 A.show = nil        -- turn the norns to a page
+A.at = nil          -- the page the norns is on: its number and the page
 A.snap = nil        -- the snapshots
 -- and A.turn_fn, A.temp, A.load, A.clear, A.tempo_locked: see achene.setup in init()
 
@@ -872,12 +873,50 @@ local function send_matrix(force)
   end
 end
 
--- the norns shows the page that goes with achene's ("norns follows")
+-- PAGES FOLLOW (achene_follow): 1 off, 2 both, 3 the norns follows achene,
+-- 4 achene follows the norns. 1 and 2 are what off and on were in achene.txt
+-- when only the norns could follow.
+local function follows(only)
+  local f = exists("achene_follow") and params:get("achene_follow")
+  return f == 2 or f == only
+end
+
+-- the norns shows the page that goes with achene's
 local function follow(id)
   local pg = S.pages[S.page]
-  if not (A.show and pg.show and exists("achene_follow")) then return end
-  if params:get("achene_follow") ~= 2 then return end
+  if not (A.show and pg.show and follows(3)) then return end
   A.show(id and pg.show_for and pg.show_for[id] or pg.show, id)
+  S.npage = A.at and A.at()       -- achene's doing: nothing to follow back
+end
+
+-- ...and achene the module that goes with the norns'. Looked at every tick
+-- rather than called from the script, which turns pages in several places.
+-- Only a page turned THERE counts: S.npage is the last one seen, or the one
+-- follow() went to. It waits while anything on achene is held, so knobs don't
+-- change under a hand; the norns' last page is the one that counts then.
+local function follow_norns()
+  if not A.at then return end
+  local at, np = A.at()
+  if at == S.npage then return end
+  if follows(4) then
+    if next(S.held) or next(S.pushed) then return end
+    -- the source's page is one page for all nine: point it at the norns' first
+    local M = A.matrix
+    if M and np.kind == "envmod" then M.pick(M.NSRC)
+    elseif M and np.lfos and np.lfos[1] ~= M.src and np.lfos[2] ~= M.src then
+      M.pick(np.lfos[1])
+    end
+    local to
+    for i, pg in ipairs(S.pages) do
+      -- already on one that goes with it (BUFFER and EUCLID share a norns page)
+      if pg.show and pg.show(np) and (not to or i == S.page) then to = i end
+    end
+    if to and to ~= S.page then
+      S.page, S.dirty = to, true
+      if S.pages[to].sw then S.swarm = S.pages[to].sw end
+    end
+  end
+  S.npage = at
 end
 
 -- 25 times a second: what changed since the last look goes out
@@ -886,6 +925,7 @@ function A.tick()
   -- remove callback returns: look again on the next tick
   if S.rescan then S.rescan = false; A.connect() end
   if not (S.on and S.dev) then return end
+  if not S.follow then follow_norns() end     -- both at once: achene's counts
   -- a page that changes with a setting: GRAIN and TAPE, the LFO picked
   local pg = S.pages[S.page]
   if pg.pick then
@@ -1362,13 +1402,13 @@ local function load_settings()
   local path = settings_path()
   local f = path and io.open(path, "r")
   if not f then return 3, 2, 16, 2 end
-  -- the fourth came later: a file without it says 2 (on)
+  -- the fourth came later: a file without it says 2 (both)
   local on, dev, ch, fol = (f:read("l") or ""):match("^(%d+) (%d+) (%d+) ?(%d*)")
   f:close()
   on, dev, ch = tonumber(on), tonumber(dev), tonumber(ch)
   if not (on and dev and ch) then return 3, 2, 16, 2 end
   return util.clamp(on, 1, 3), util.clamp(dev, 1, 16), util.clamp(ch, 1, 16),
-         util.clamp(tonumber(fol) or 2, 1, 2)
+         util.clamp(tonumber(fol) or 2, 1, 4)
 end
 
 local function save_settings()
@@ -1389,7 +1429,8 @@ function A.add_params()
   params:add_option("achene", "achene control", { "off", "on", "auto" }, on)
   params:add_number("achene_dev", "achene device", 1, 16, dev)
   params:add_number("achene_ch", "achene channel", 1, 16, ch)
-  params:add_option("achene_follow", "norns follows achene", { "off", "on" }, fol)
+  params:add_option("achene_follow", "pages follow",
+    { "off", "both", "norns follows", "achene follows" }, fol)
   params:set_action("achene_follow", function() if A.ready then save_settings() end end)
   if params.set_save then params:set_save("achene_follow", false) end
   for _, id in ipairs({ "achene", "achene_dev", "achene_ch" }) do
@@ -1407,6 +1448,8 @@ function A.setup(opts)
   A.matrix, A.macros = opts.matrix, opts.macros
   A.turn_fn = opts.turn
   A.input, A.beat, A.swarm = opts.input, opts.beat, opts.swarm
+  A.at = opts.at
+  S.npage = A.at and A.at()
   A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
   A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap
   build_pages()

@@ -17,7 +17,8 @@
 --   * MARKS says what is modulated and where; MOD held maps by turning, a
 --     push unmaps, and letting go stays, or goes to the source's page
 --   * TEMP puts everything back, held or latched, around a punch-in too
---   * the norns follows achene's pages, unless told not to
+--   * the norns follows achene's pages and achene the norns', or either, or
+--     neither; achene waits while something on it is held
 --   * SNAPSHOTS saves on a hold only, and won't load an empty slot
 --   * E2-E4 move the globals and send a POPUP
 --   * the switches toggle and light their keys, and say so in a popup
@@ -314,12 +315,70 @@ do
   turn(12, 1)
   check(np().cells[current_cell()].id == "p_wet", "the norns' cursor did not follow WET")
   params:set("p_wet", 0)
-  params:set("achene_follow", 1)
+  params:set("achene_follow", 1); A.tick()
   tap(8); A.tick()
   check(np().kind == "spettru", "the norns followed though told not to")
   params:set("achene_follow", 2)
   tap(5); A.tick()
   check(np().kind == "grain2" and np().sw == 1, "the norns did not follow to SWARM 1 BUFFER")
+
+  -- the other way: K2/K3 on the norns, not achene
+  local function go(kind, sw, lfo)
+    for i, pg in ipairs(pappus.pages) do
+      if pg.kind == kind and (not sw or pg.sw == sw) and (not lfo or pg.lfos[1] == lfo) then
+        leave_page(); goto_page_index(i); return i
+      end
+    end
+  end
+  local src = MX.src
+  local where = { { "RESONATOR", "spettru" }, { "DELAY", "delay" }, { "COLOUR", "shader" },
+    { "SPACE", "space" }, { "MOD MATRIX", "matrix" }, { "SIGNAL", "hallat" },
+    { "PERFORM", "perform" }, { "SNAPSHOTS", "ritratt" }, { "LFO 5", "magna", nil, 5 },
+    { "SWARM 2 BUFFER", "grain2", 2 }, { "SWARM 1 GRAIN", "grain", 1 } }
+  if LITE then table.remove(where, 10) end     -- no swarm 2
+  for _, w in ipairs(where) do
+    local i = go(w[2], w[3], w[4])
+    A.tick(); A.tick()
+    check(at() == w[1], "achene did not follow the norns to " .. w[1] .. ", it is on " .. at())
+    check(current_page() == i, "the norns was pulled off " .. w[1])
+    if w[3] then check(S.swarm == w[3], "achene's swarm did not follow to " .. w[1]) end
+  end
+  go("envmod"); A.tick()
+  check(MX.src == MX.NSRC and S.pages[S.page].source, "achene did not follow to ENV")
+  -- a key press: the real way round
+  go("spettru"); A.tick()
+  _G.key(3, 1); _G.key(3, 0); A.tick()
+  check(at() == "DELAY", "K3 on the norns did not take achene along")
+  -- no page of its own for it: stay
+  go("pappus"); A.tick()
+  check(at() == "DELAY", "achene left its page for one it does not have")
+  -- EUCLID shares BUFFER's norns page and is not swapped for it
+  tap(6); A.tick(); tap(6); A.tick(); A.tick()
+  check(at() == "SWARM 1 EUCLID", "achene was pulled off EUCLID to " .. at())
+  -- a knob that turns the norns elsewhere (SPACE's LEVEL) leaves achene there
+  go("space"); A.tick()
+  local out = params:get("mx_out")
+  turn(10, 1); A.tick(); A.tick()
+  check(np().kind == "hallat" and at() == "SPACE", "LEVEL on SPACE moved achene to " .. at())
+  params:set("mx_out", out)
+  -- held: not under a hand, but after it
+  key(16, 1); go("shader"); A.tick()
+  check(at() == "SPACE", "achene changed page while SHIFT was held")
+  key(16, 0); A.tick()
+  check(at() == "COLOUR", "achene did not catch up when SHIFT was let go")
+  -- one way only, each way
+  params:set("achene_follow", 3); go("delay"); A.tick()
+  check(at() == "COLOUR", "achene followed on NORNS FOLLOWS")
+  tap(7); A.tick(); check(np().kind == "spettru", "NORNS FOLLOWS does not")
+  params:set("achene_follow", 4); tap(8); A.tick()
+  check(np().kind == "spettru" and at() == "COLOUR", "the norns followed on ACHENE FOLLOWS")
+  go("delay"); A.tick(); check(at() == "DELAY", "ACHENE FOLLOWS does not")
+  params:set("achene_follow", 1); go("spettru"); A.tick()
+  check(at() == "DELAY", "achene followed on OFF")
+  params:set("achene_follow", 2); A.tick()
+  check(at() == "DELAY", "turning it on moved a page by itself")
+  MX.pick(src)
+  tap(5); A.tick()
 end
 
 -- ----------------------------------------------------------------- globals

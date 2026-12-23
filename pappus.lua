@@ -5202,6 +5202,7 @@ function init()
     swarm = swarm_state,
     beat = function() return clock.get_beats and clock.get_beats() % 1 < 0.2 end,
     show = page_show,
+    at = function() return page, PAGES[page] end,
     temp = temp_ids,
     load = pick_sample,
     clear = function() engine.delayclear(1) end,
