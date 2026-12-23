@@ -399,12 +399,18 @@ step("snapshots store, load and clear", function()
   goto_page_index(SKENI_PAGE)
   params:set("drive", 0.2); params:set("p_structure", 0.4)
   params:set("crush_mode", 1)
-  -- hold a slot key to save
-  mock.grid.key(1, 1, 1); mock.advance_time(1.0); mock.grid.key(1, 1, 0)
+  -- column 16 is the modifier: rows 1-4 arm SAVE, rows 5-8 arm CLEAR, and
+  -- the slot is then HELD. A bare press on a slot loads it.
+  local function hold_with(row, x, y)
+    mock.grid.key(16, row, 1)
+    mock.grid.key(x, y, 1); mock.advance_time(1.0); mock.grid.key(x, y, 0)
+    mock.grid.key(16, row, 0)
+  end
+  hold_with(1, 1, 1)
 
   params:set("drive", 0.9); params:set("p_structure", -0.7)
   params:set("crush_mode", 3)
-  mock.grid.key(2, 1, 1); mock.advance_time(1.0); mock.grid.key(2, 1, 0)
+  hold_with(1, 2, 1)
 
   -- clobber, then tap slot 1 to load it back
   params:set("drive", 0.5)
@@ -416,18 +422,17 @@ step("snapshots store, load and clear", function()
 
   -- a slot on the last row, to prove the whole 15x8 is addressable
   params:set("drive", 0.77)
-  mock.grid.key(15, 8, 1); mock.advance_time(1.0); mock.grid.key(15, 8, 0)
+  hold_with(1, 15, 8)
   params:set("drive", 0.1)
   mock.grid.key(15, 8, 1); mock.advance_time(0.05); mock.grid.key(15, 8, 0)
   tick(12, 0.1)
   assert(math.abs(params:get("drive") - 0.77) < 1e-6,
     "slot 120 did not load, drive is " .. params:get("drive"))
 
-  -- clear: hold a column-16 key, then HOLD the slot - the clear is a hold
-  -- now too, so it animates rather than happening the instant you touch it
-  mock.grid.key(16, 1, 1)
-  mock.grid.key(1, 1, 1); mock.advance_time(1.0); mock.grid.key(1, 1, 0)
-  mock.grid.key(16, 1, 0)
+  -- clear: the bottom half of column 16, and HOLD the slot - it is a hold
+  -- too, so it animates rather than happening the instant you touch it
+  hold_with(5, 1, 1)
+  assert(not snap_occupied(1), "the clear hold did not empty slot 1")
   -- an EMPTY slot is a new project now, not a no-op
   params:set("drive", 0.44)
   mock.grid.key(1, 1, 1); mock.advance_time(0.05); mock.grid.key(1, 1, 0)
@@ -554,7 +559,7 @@ step("every page cell is a destination", function()
                        "F.FREQ", "F.STRUCT", "F.BRIGHT", "F.DAMP", "F.POSN", "F.GRAIN",
                        "D.EUCLID", "D.RATE", "C.DRIVE",
                        "G1.EUCLID", "G1.LEN", "G1.PHASE", "C.LOSS", "C.CRUSH",
-                       "C.N.DEC.A", "C.WOW", "S.IN", "S.LIMIT", "G1.SHAPE",
+                       "C.N.DEC.A", "C.WOW", "S.VERB", "S.SHINE", "S.LIMIT", "G1.SHAPE",
                        "G2.SPRAY", "G2.RATE", "G2.SIZE", "G2.EUCLID",
                        "F.DRY IN", "F.DRY IN.A", "D.DRY IN", "D.DRY IN.A",
                        "C.DRY IN", "C.DRY IN.A",
