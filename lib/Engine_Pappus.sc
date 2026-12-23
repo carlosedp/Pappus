@@ -776,6 +776,8 @@ Engine_Pappus : CroneEngine {
 
 	free {
 		sgen = nil;    // any sample load still running is dropped
+		// ...and so is any pause still waiting out its hold: its node is gone
+		ngen.keys.do({ arg k; ngen[k] = ngen[k] + 1 });
 		gtask.stop;
 		grp.free;
 		abus.do({ arg b; b.free });

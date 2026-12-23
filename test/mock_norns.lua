@@ -120,6 +120,8 @@ function Params:get(id) return self:lookup_param(id).value end
 
 function Params:set(id, v, silent)
   local p = self:lookup_param(id)
+  -- a file param ignores the path it already has, as norns' does
+  if p.file and p.value == v then return end
   if p.file or p.text then
     p.value = v
     if not silent then p.action(v) end

@@ -3052,6 +3052,7 @@ local function add_params()
   params:set_action("m_src", function(x)
     engine.msrc(x)
     if x > 1 and x < 5 then LOOP.src[1] = x end
+    sample_over(1)
   end)
 
   -- sound on sound. 0 records normally, the middle layers new over old with
@@ -3093,6 +3094,7 @@ local function add_params()
   params:set_action("m_lock", function(x)
     engine.mlock(x - 1)
     if LOOP.ready then if x == 1 then LOOP.drop(1) else LOOP.send(1) end end
+    sample_over(1)
   end)
 
   -- a file instead of a recording: see sample_load
@@ -3252,6 +3254,7 @@ local function add_params()
   params:set_action("n_src", function(x)
     engine.nsrc(x)
     if x > 1 and x < 5 then LOOP.src[2] = x end
+    sample_over(2)
   end)
 
   params:add_control("n_sos", "2 sos",
@@ -3281,6 +3284,7 @@ local function add_params()
   params:set_action("n_lock", function(x)
     engine.nlock(x - 1)
     if LOOP.ready then if x == 1 then LOOP.drop(2) else LOOP.send(2) end end
+    sample_over(2)
   end)
 
   params:add_file("n_sample", "2 sample", _path.audio)
@@ -4481,8 +4485,22 @@ function pick_sample(w)
   sample_picking = true
   fs.enter(dir, function(path)
     sample_picking = false
-    if path and path ~= "cancel" then params:set(swid(w, "sample"), path) end
+    if not path or path == "cancel" then return end
+    -- a file param ignores the path it already has, and picking a file again
+    -- should load it again
+    if path == cur then sample_load(w, path) else params:set(swid(w, "sample"), path) end
   end, "audio")
+end
+
+-- A live SOURCE into an unlocked buffer records over the file, so PARAMS stops
+-- naming it (silently). Besides being true, it's what lets the same file be
+-- loaded again: a file param given the path it already has does nothing, so
+-- neither picking it nor a PSET with it in brought it back.
+function sample_over(w)
+  local src = params:get(swid(w, "src"))
+  if src > 1 and src < 5 and params:get(swid(w, "lock")) == 1 then
+    params:set(swid(w, "sample"), _path.audio, true)
+  end
 end
 
 function sample_load(w, path)

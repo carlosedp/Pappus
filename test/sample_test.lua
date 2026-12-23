@@ -100,6 +100,21 @@ do
   package.loaded.fileselect = nil
 end
 
+-- recording over a file: PARAMS stops naming it, so the same one loads again
+do
+  local function loads() return mock.calls.engine["sampleload"] or 0 end
+  params:set("m_sample", "audio/rain.wav")
+  params:set("m_lock", 2)
+  params:set("m_src", 2)
+  check(params:get("m_sample"):find("rain", 1, true), "LOCK keeps the file, but PARAMS forgot it")
+  params:set("m_lock", 1)
+  check(not params:get("m_sample"):find("rain", 1, true), "recorded over, but PARAMS still names the file")
+  local n0 = loads()
+  params:set("m_sample", "audio/rain.wav")
+  check(loads() == n0 + 1, "the same file doesn't load again after recording over it")
+  check(params:get("m_src") == 5, "loading it again left SOURCE at " .. params:get("m_src"))
+end
+
 -- a snapshot recall forgets which file it was
 snap_store(1)
 snap_recall(1)

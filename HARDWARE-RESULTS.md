@@ -293,6 +293,41 @@ a row from 112 control-rate UGens to 78 and saved only about 0.3 points a
 swarm: the rows' cost is their GrainBufs, Balance2 and audio-rate work,
 not control-rate arithmetic.
 
+## Sections 6-11, by script (2026-12-23)
+
+`test/norns_check.py norns.local` drives the real keys, encoders, params,
+engine and buffers over the REPLs, with the DAC muted, and judges sound from
+recordings of the engine's output. All 93 checks pass in one run (about six
+minutes). No audio input, grid or MIDI device was used: input is a synth on
+the engine's input bus, grid and MIDI are their handlers called directly.
+
+| section | measured |
+| --- | --- |
+| 6 delay | taps on steps 2, 4, 7, 12 of 16 echo at 0.125, 0.25, 0.4375, 0.75 s, and nowhere else |
+| 6 MODAL | both sides play, nearly all of it side signal; left 3.3 dB louder with an eight-note chord on noise |
+| 7 samples | 44.1k, 48k, 24-bit, mono, AIFF, FLAC, 66 s (cut at 60), 0.3 s: right pitch on each side, BUFFR and waveform; in within 1 s |
+| 7 record over | a 300 Hz input over a file: 300.00 Hz, no skipped or repeated periods |
+| 8 REVERSE | 0 all forwards, 1 all backwards, 0.5 a mix; an LFO moves it |
+| 9 DICE | K1 counts after 0.20-0.25 s |
+| 10 encoders | 60 turns a second on six pages with sound: 15 fps held, frames 7-13 ms (25 at worst), at most 40 ms between turns, at 68 % CPU |
+| 11 snapshots | keys, grid and Program Change; NEXT BAR opens 5-9 ms after the bar |
+| 11 reloads | idle 21.3, 22.7, 23.0 %, then 22.6 % after another script; 72 synths each time |
+
+Found on the way:
+
+- After recording over a file, choosing the same file again (or a PSET that
+  has it) did nothing: a file param ignores the path it already has. PARAMS
+  now drops the name once a live source records over the file. Fixed.
+- Pauses still waiting when the engine was freed logged `/n_run Node not
+  found`. Harmless; fixed.
+- Loading a script within about a second of the previous load can fail
+  (`refusing to allocate poll name 0`, then an init error). That is norns
+  reporting the engine's polls twice, not pappus. Loading again works.
+
+Left for ears and hands: the delay's and MODAL's sound (6), REVERSE at 50 %
+(8), K1's hold and the knobs' feel (9, 10), a real grid, MIDI clock and
+keyboard (11).
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this

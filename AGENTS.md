@@ -351,9 +351,10 @@ reporting.
 
 ## Open / next
 
-- **Hardware validation, rest:** sections 6-11 of `TESTING-ON-NORNS.md`.
-  Still unknown: how long sample loading freezes sclang on a Pi 3, and how
-  long K1 must be held before dice counts. Settled: `avgCPU` is live on
+- **Hardware validation:** sections 6-11 of `TESTING-ON-NORNS.md` pass by
+  script (`python3 test/norns_check.py HOST [phase ...]`, 2026-12-23; it
+  reloads pappus and mutes the DAC meanwhile). Left for the owner's ears and
+  hands: the list at the end of that section in `HARDWARE-RESULTS.md`. Settled: `avgCPU` is live on
   norns, and the governor works.
 - **Crackles:** not fps or REVERSE. A governed Pi 3 at full load has a few
   xruns a minute (3-5 at budget 80). Budget 70 halves them but goes to voice
