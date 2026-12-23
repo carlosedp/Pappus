@@ -431,7 +431,17 @@ local function acts_msg()
 end
 do
   local a = acts_msg()
-  check(a[1][1] == "LOAD" and a[4][1] == "LOCK" and a[4][2] == 0, "SWARM's actions are wrong")
+  check(a[1][1] == "REC" and a[4][1] == "LOCK" and a[4][2] == 0, "SWARM's actions are wrong")
+  -- K1 is the loop: REC, close, DUB, and held it clears. FILE makes it LOAD.
+  tap(1); a = acts_msg()
+  check(LOOP.st[1] == "rec" and a[1][1] == "PLAY" and a[1][2] == 1, "K1 did not record")
+  mock.advance_time(3); tap(1); a = acts_msg()
+  check(LOOP.has(1) and a[1][1] == "DUB" and a[1][2] == 0, "K1 did not close the loop")
+  tap(1); check(LOOP.st[1] == "dub", "K1 did not overdub"); tap(1)
+  key(1, 1); mock.advance_time(0.8); A.tick(); key(1, 0)
+  check(not LOOP.has(1) and LOOP.st[1] == nil, "K1 held did not clear the loop")
+  params:set("m_src", 5); check(acts_msg()[1][1] == "LOAD", "K1 is not LOAD on FILE")
+  params:set("m_src", 1); params:set("m_play", 1); params:set("m_buflen", 8)
   params:set("m_lock", 2)
   check(acts_msg()[4][2] == 1, "LOCK is not on in ACTIONS")
   params:set("m_lock", 1)

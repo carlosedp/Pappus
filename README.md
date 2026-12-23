@@ -32,7 +32,7 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
 Then came more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest: snapshot launch, the macros, achene's status line and moving lights, and the norns' SPACE
+except the newest: loop recording, snapshot launch, the macros, achene's status line and moving lights, and the norns' SPACE
 page, marks and values. The numbers are in
 `HARDWARE-RESULTS.md`.
 
@@ -67,6 +67,9 @@ page, marks and values. The numbers are in
 - **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
 - **[Macros](#macros)**: eight knobs and four buttons on a PERFORM page, each
   moving as many parameters as you like, on top of their settings.
+- **[Loop recording](#recording-a-loop)**: REC starts a loop, REC again
+  closes it at exactly that length, then the same key overdubs. At once, or on
+  the beat or bar; from the norns, achene or a footswitch.
 - **[Snapshots](#snapshots)** can come in quickly or on the next bar, have
   names, and answer to MIDI Program Change.
 - **[achene](#achene)** controller support: a key for each module, pages of
@@ -134,7 +137,7 @@ Each GRAINSWARM records from the input, or plays a sound file.
   (PARAMS > GRAINSWARM > **1 sample** does the same). Pick a WAV, AIFF or
   FLAC. SOURCE stays on FILE, which records nothing, so the file is never
   recorded over, and the swarm plays it whatever SOS and LOCK are. BUFFR
-  becomes the file's length (2–60 s).
+  becomes the file's length (0.5–60 s).
   A file at another sample rate is resampled to the engine's rate when it
   loads (by `sox`, which a norns has, so the knobs stay live; a 60 s file
   takes a moment to arrive, and the old sound plays until it does). Switch
@@ -168,6 +171,43 @@ plays the input back a loop later, and at other speeds it is ducked for a
 moment where it crosses the record head, so it doesn't click there. SPEED
 can be an LFO destination (G1.SPEED, G2.SPEED). A swarm on TAPE pauses its
 grain voices, so it costs less than its grains do.
+
+### recording a loop
+
+Each GRAINSWARM can record a loop into its buffer the way a looper pedal does.
+Put the swarm on TAPE and select the waveform. Then, with **K1 held**:
+
+| press | does |
+|---|---|
+| K3 | **REC**: starts now, over what was in the buffer |
+| K3 again | closes the loop, which plays at once |
+| K3 again | **OVERDUB** on, and off with the next press |
+| K2 | **CLEAR**: the loop goes, and the swarm records as it did before |
+
+The hint in the waveform says what K3 does next. The first pass can be up to a
+minute long (it closes by itself there) and at least half a second. If SOURCE
+was OFF or FILE, the last input you used comes back (STEREO if there was none).
+
+- **PARAMS > LOOP RECORDING > rec starts and ends**: AT ONCE, ON THE BEAT or
+  ON THE BAR (four beats). With the last two REC waits for the next one, and
+  the loop is a whole number of them: press a little early or a little late
+  and it comes out the same.
+- **1 / 2 overdub keeps**: how much of the old layers each pass leaves, all of
+  them at first. Lower, and they fade as you add.
+- **1 / 2 rec / overdub** and **clear loop** do what the keys do and can be MIDI
+  mapped (PARAMS > MAP), for a footswitch.
+
+You keep hearing the input while the loop plays. What you overdub lands where
+you heard it, forwards or backwards (SPEED −1). It only works at 1×: at other
+speeds the key says so.
+
+A finished loop is LOCK on, MODE TAPE and BUFFR at its length, so everything
+else works on it: SPEED, SYNC, the window, or MODE back to GRAINS to granulate
+it. Snapshots keep it. Its two ends are joined in the recording, so XFADE does
+nothing while the whole loop plays. Let go of LOCK or turn BUFFR and it becomes
+an ordinary buffer again, and with LOCK off SOURCE records over it. SYNC is
+FREE after REC; set it to the loop's length to make it follow the tempo. There
+is no undo for an overdub: a snapshot before it is the way back.
 
 ## grain direction
 
@@ -289,7 +329,7 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | E1 | page |
 | E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), LEVEL, on any page (three small bars in the top line) |
 | E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
-| K1–K4 | the page's actions, named along the bottom of achene's screen: LOAD, TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
+| K1–K4 | the page's actions, named along the bottom of achene's screen: REC (the loop: again to close it, then overdub; held, clear), TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
 | K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
 | K9 | swarm 1 or 2 |
 | K10 | PERFORM: the eight macros, and four buttons on K1–K4. Hold it and turn a knob on any page to map it to the macro picked |

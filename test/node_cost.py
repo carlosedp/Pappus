@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import graph_test as G  # noqa: E402
 
-PAUSABLE = ["voice1", "voice2", "v1s0", "v1s1", "v2s0", "tape1", "tape2", "rnoise", "modal_a", "modal_b", "string_a",
+PAUSABLE = ["voice1", "voice2", "v1s0", "v1s1", "v2s0", "tape1", "tape2", "rec1", "rec2", "rnoise", "modal_a", "modal_b", "string_a",
             "string_b", "dtaps", "ddiff", "loss", "noise", "reverb", "shine"]
 
 EVERYTHING = dict(G.BASE, **dict(G.SCENARIOS[-1][1]))

@@ -121,16 +121,16 @@ params:set("clock_source", 1)
 -- and stay out of the way when we are the master
 params:set("clock_source", 2)
 transport_set(true)
-local before = mock.calls.engine["sync"] or 0
+local before = mock.calls.engine["gsync"] or 0
 for _ = 1, 6 do mock.advance_time(0.1) end
-local after = mock.calls.engine["sync"] or 0
+local after = mock.calls.engine["gsync"] or 0
 check(after > before,
   "nothing re-aligned the grain phase while slaved to an external clock")
 
 params:set("clock_source", 1)
-before = mock.calls.engine["sync"] or 0
+before = mock.calls.engine["gsync"] or 0
 for _ = 1, 6 do mock.advance_time(0.1) end
-check((mock.calls.engine["sync"] or 0) == before,
+check((mock.calls.engine["gsync"] or 0) == before,
   "the phase was reset while we were the master, which is a hiccup with "
   .. "nothing to fix")
 

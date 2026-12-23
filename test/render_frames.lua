@@ -400,6 +400,20 @@ settle(30, 0.5, true); shot("11 SIGNAL sends up, pre-fader")
 params:set("mx_limit", -12)
 settle(30, 0.8, true); shot("11 SIGNAL hitting the ceiling")
 
+-- LOOP RECORDING, on TAPE's waveform
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "grain" and pg.sw == 1 then goto_page(i) end end
+  local play, src, lock, buf = params:get("m_play"), params:get("m_src"), params:get("m_lock"), params:get("m_buflen")
+  params:set("m_play", 2); params:set("m_src", 2); params:set("m_lock", 1)
+  settle(3, 0.3, true); shot("13 LOOP before")
+  k1_down = true; settle(1, 0.3, true); shot("13 LOOP K1 held"); k1_down = false
+  LOOP.press(1); settle(70, 0.4, true); shot("13 LOOP recording")
+  settle(80, 0.4, true); LOOP.press(1); settle(6, 0.3, true); shot("13 LOOP closed")
+  LOOP.press(1); k1_down = true; settle(10, 0.3, true); shot("13 LOOP overdub, K1 held"); k1_down = false
+  LOOP.clear(1)
+  params:set("m_play", play); params:set("m_src", src); params:set("m_lock", lock); params:set("m_buflen", buf)
+end
+
 -- SNAPSHOTS
 goto_page(PG[11])
 settle(20, 0.3, true); shot("12 SNAPSHOTS empty")

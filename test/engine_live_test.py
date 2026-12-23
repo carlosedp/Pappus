@@ -33,7 +33,9 @@ import graph_test as G  # noqa: E402
 # Commands this engine adds; everything else must match the old engine.
 NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": "f",
                 "mplay": "i", "mspeed": "f", "nplay": "i", "nspeed": "f",
-                "mxfade": "f", "nxfade": "f", "rfreeze": "i"}
+                "mxfade": "f", "nxfade": "f", "rfreeze": "i",
+                "mloop": "i", "nloop": "i", "mdub": "f", "ndub": "f",
+                "gsync": "i", "tapesync": "i", "loopstart": "i"}
 
 STUB = r'''
 CronePollRegistry {
@@ -203,6 +205,11 @@ s.waitForBoot {
 	// voices wait out their longest grain, msize + 0.25 s, before pausing)
 	~apply.(e, [[\mplay, 2], [\nplay, 2]]); 2.wait; ~states.(e, "tape");
 	~apply.(e, [[\mplay, 1], [\nplay, 1]]); 1.wait;
+	// REC wakes the tape (it keeps the loop's place) and the record node
+	// even on GRAINS; closed, the record node goes once its hold is over
+	e.cmd(\loopstart, 1); 0.6.wait; ~states.(e, "looprec");
+	e.cmd(\mbuflen, 0.5); e.cmd(\mloop, 2); 2.wait; ~states.(e, "looped");
+	e.cmd(\mloop, 0); e.cmd(\mbuflen, 8);
 	// and everything back to rest must pause it all again
 	~apply.(e, [[\msos, 0], [\nsos, 0], [\pwet, 0], [\swet, 0], [\loss, 0],
 		[\noise, 0], [\rverb, 0], [\sdiffuse, 0], [\pgrain, 0],
@@ -353,7 +360,9 @@ def main():
                            reverb="on", shine="on", loss="on", noise="on", rnoise="on",
                            string_a="off"),
         "string": dict(string_a="on", modal_a="off"),
-        "tape": dict(tape1="on", voice1="off"),
+        "tape": dict(tape1="on", voice1="off", rec1="off"),
+        "looprec": dict(tape1="on", rec1="on"),
+        "looped": dict(tape1="off", rec1="off"),
         "rest": {k: "off" for k in st("rest")},
     }
     if not lite:
@@ -412,7 +421,7 @@ def main():
         print("  everything, governed: %.1f%% (ungoverned %.1f%%)"
               % (cpu["new-governed"][0], cpu.get("new-everything", (0, 0))[0]))
     for label in ("idle", "typical", "everything", "governed", "ungoverned", "string",
-                  "tape", "rest"):
+                  "tape", "looprec", "looped", "rest"):
         print("  %-10s %s" % (label, states.get(label, "")))
     if meters:
         print("  meters: %s" % meters.group(1))

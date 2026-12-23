@@ -61,6 +61,27 @@ var gfeed = { arg a, b;
 // The activity fade every pausable node carries.
 var actk = { Lag.kr(\act.kr(1), 0.05) };
 
+// LOOP RECORDING's modes, the control mloop / nloop:
+//   0  the buffer is an ordinary capture, or a file (everything as ever)
+//   1  REC: the first pass, from position 0, its length not known yet
+//   2  the buffer is a recorded loop, playing
+//   3  OVERDUB: the same, with the input added where the tape plays
+// The script holds LOCK on in 1-3, so the capture node leaves the buffer
+// alone and the record node (recdef) is the only one writing.
+//
+// A swarm's loop length in samples. A recorded loop is a whole number of
+// them, and takes its length at once: a glide would put every head that
+// starts with it in the wrong place.
+var looplen = { arg buflen, mode, frames;
+	(Lag.kr(buflen, 0.1 * (mode < 0.5)) * SampleRate.ir)
+		.round(mode > 0.5).clip(4800, frames)
+};
+// how long the end of a recorded loop runs on into its start, in samples:
+// short, so a hit on the first beat keeps its attack
+var loopxf = 144;
+// is a tape moving one sample at a time, either way?
+var loopunit = { arg spd; (spd.abs - 1).abs < 0.00001 };
+
 // One looping player per bank, pointed at the chosen file - what LITE always
 // did. FULL used to run every file in audio/ continuously and Select between
 // them; switching was a hard cut either way, so the only thing this changes
@@ -132,6 +153,8 @@ var capdef = { arg name, pfx;
 		BufWr.ar(((capr * sosin) + (oldr * sosret)).clip2(1), bufr, wphase, 1);
 		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(ssel > 4.5, lagt))
 			.clip(0, 1) / 0.6).clip(0, 1);
+		// a recorded loop is something to play along to: the input stays up
+		sxf = sxf * (1 - Lag.kr(k.("loop", 0) > 0.5, lagt));
 		Out.ar(\bph.kr(0), wphase);
 		Out.ar(\bout.kr(0), [capl, capr] * (sxf * 0.5pi).cos);
 	})
@@ -473,6 +496,15 @@ var slotok = { arg gates, i, vmax;
 //
 // It is silent unless SOS or LOCK is up, like the grains: same crossfade
 // against the dry input. Pausable: needed only at TAPE with SOS or LOCK up.
+//
+// A RECORDED LOOP (loop 1-3, see looplen) has its join mixed into the audio,
+// so over the whole buffer there is no crossfade here: the loop is exactly
+// as long as it was played. This node is the loop's clock too. The trigger
+// loopt starts q at 0 with REC; while the length is unknown q just runs on,
+// silent, and once the script sends it, q wraps at it: a length that arrives
+// late lands where it would have been. Its position goes out on blp for the
+// record node, which writes there AFTER this one has read it: an overdub
+// is where it was played, and isn't heard twice.
 var tapedef = { arg name, pfx;
 	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
 	SynthDef(name, {
@@ -481,29 +513,37 @@ var tapedef = { arg name, pfx;
 			mwinend = k.("winend", 1), mspeed = k.("speed", 1),
 			mplay = k.("play", 1), mlock = k.("lock", 0), msos = k.("sos", 0),
 			mxfade = k.("xfade", 0.01), msrc = k.("src", 1);
-		var t_sync = \t_sync.tr(0);
+		var mloop = k.("loop", 0);
+		var loopt = K2A.ar((pfx ++ "loopt").asSymbol.tr(0));
+		var rec = (mloop > 0.5) * (mloop < 1.5);
+		var t_sync = (pfx ++ "tsync").asSymbol.tr(0) * (1 - rec);
 		var wphase = In.ar(\bph.kr(0), 1);
 		var frames, wlen, winlo, lo, hi, span, xf, len, spd, fwd, q, off,
-			main, other, f, guard, wd, dz, duck, l, r, sxf;
+			main, other, f, guard, wd, dz, duck, l, r, sxf, seam, winhi, first;
 		frames = BufFrames.kr(bufl);
-		wlen = (Lag.kr(mbuflen, 0.1) * SampleRate.ir).clip(4800, frames);
+		wlen = Select.kr(rec, [looplen.(mbuflen, mloop, frames), frames]);
 		winlo = Lag.kr(mwinstart, lagt).clip(0, 0.99);
 		lo = winlo * wlen;
-		hi = Lag.kr(mwinend, lagt).clip(0.01, 1).max(winlo + 0.01) * wlen;
+		winhi = Lag.kr(mwinend, lagt).clip(0.01, 1).max(winlo + 0.01);
+		hi = winhi * wlen;
 		span = hi - lo;
+		seam = 1 - ((mloop > 0.5) * (winlo < 0.00005) * (winhi > 0.99995));
 		// XFADE: the loop point's crossfade, at most half the loop
 		xf = (Lag.kr(mxfade, 0.1).clip(0.001, 2) * SampleRate.ir).min(span * 0.5);
-		len = span - xf;
-		spd = Lag.kr(mspeed, 0.05).clip(-4, 4);
+		len = span - (xf * seam);
+		spd = Select.kr(rec, [Lag.kr(mspeed, 0.05).clip(-4, 4), 1]);
 		fwd = spd >= 0;
-		q = Phasor.ar(K2A.ar(t_sync), spd * BufRateScale.kr(bufl), 0, len);
+		q = Phasor.ar(K2A.ar(t_sync) + loopt, spd * BufRateScale.kr(bufl), 0, len, rec.neg);
 		// a change of direction moves the main head by xf; lagged, that is a
 		// brief pitch bend rather than a jump
-		off = Lag.kr(xf * fwd, 0.05);
+		off = Lag.kr(xf * fwd * seam, 0.05);
 		main = lo + off + q;
 		other = main - (len * ((fwd * 2) - 1));
 		f = ((fwd * (q - (len - xf))) + ((1 - fwd) * (xf - q))) / xf;
-		f = f.clip(0, 1);
+		f = f.clip(0, 1) * seam;
+		// silent until the first pass is over
+		first = SetResetFF.ar(loopt, ((Phasor.ar(loopt, 1, 0, 16777216, -1) >= len)
+			* (mloop > 1.5)) + (mloop < 0.5));
 
 		// The record node runs first and writes its whole block, so during
 		// a block the seam is anywhere from this sample's record position to
@@ -518,8 +558,12 @@ var tapedef = { arg name, pfx;
 			var d = (pos - (wphase + 32)).wrap(wlen * -0.5, wlen * 0.5).abs;
 			1 - (guard * (1 - ((d - dz) / wd.max(0.001)).clip(0, 1)))
 		};
+		// a loop at 1x plays whole samples, or an overdub, which can only be
+		// written on them, would come back moved by what's left over
+		main = Select.ar((mloop > 0.5) * loopunit.(spd), [main, main.round(1)]);
 		main = main.wrap(0, wlen);
 		other = other.wrap(0, wlen);
+		Out.ar(\blp.kr(0), main);
 		l = (BufRd.ar(1, bufl, main, 1, 4) * duck.(main) * (f * 0.5pi).cos)
 			+ (BufRd.ar(1, bufl, other, 1, 4) * duck.(other) * (f * 0.5pi).sin);
 		r = (BufRd.ar(1, bufr, main, 1, 4) * duck.(main) * (f * 0.5pi).cos)
@@ -528,7 +572,63 @@ var tapedef = { arg name, pfx;
 		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(msrc > 4.5, lagt))
 			.clip(0, 1) / 0.6).clip(0, 1);
 		Out.ar(\bout.kr(0), [l, r] * (sxf * 0.5pi).sin * actk.value
-			* Lag.kr(mplay > 1.5, 0.05));
+			* Lag.ar(1 - first, 0.003) * Lag.kr(mplay > 1.5, 0.05));
+	})
+};
+
+// GRAINSWARM, REC and OVERDUB: what a recorded loop is written with (modes
+// 1 and 3 above). After the tape in the order, and paused the rest of the
+// time, so it uses no `act`: a fade would be recorded.
+//
+// THE FIRST PASS writes the input from position 0 on, and runs loopxf past
+// the end: the script sends the length up to half a bar early or late, and
+// either way there is that much of what came next to join the ends with.
+//
+// THE JOIN. That overhang is then faded into the loop's first loopxf
+// samples (which are fading in), once, in the buffer: after it, the sample
+// after the last one is the first one, and nothing has to be crossfaded to
+// play it.
+//
+// OVERDUB reads and writes at the tape's position, so it only takes the
+// input while that moves one sample at a time, forwards or backwards: at
+// any other speed it would write a sample twice, or skip some. dub is how
+// much of the old layers each pass keeps.
+//
+// Whatever isn't being changed is written back as it was read, in the same
+// block, which changes nothing; the join's writer waits on the buffer's
+// last sample, which no loop reaches.
+var recdef = { arg name, pfx;
+	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
+	SynthDef(name, {
+		var cap = In.ar(\bcap.kr(0), 2);
+		var pos = In.ar(\blp.kr(0), 1);
+		var bufs = [\bufl.kr(0), \bufr.kr(0)];
+		var mloop = k.("loop", 0), mdub = k.("dub", 1);
+		var loopt = K2A.ar((pfx ++ "loopt").asSymbol.tr(0));
+		var spd = Lag.kr(k.("speed", 1), 0.05);
+		var frames = BufFrames.kr(bufs[0]);
+		var len = looplen.(k.("buflen", 8), mloop, frames);
+		// (a Phasor's trigger takes it to resetPos and then one step on)
+		var rp = Phasor.ar(loopt, 1, 0, 16777216, -1);
+		var over = (rp >= (len + loopxf)) * (mloop > 1.5);
+		var first = SetResetFF.ar(loopt, over + (mloop < 0.5));
+		var dub = Lag.kr((mloop > 2.5) * loopunit.(spd), 0.01)
+			* (1 - first);
+		var keep = (1 - (dub * (1 - mdub))) * (1 - first);
+		var idx = Select.ar(first, [pos, rp.min(frames - 1)]);
+		var jtrig = Trig1.ar(over * Delay1.ar(first), SampleDur.ir);
+		var jp = Phasor.ar(jtrig, 1, 0, 16777216, -1);
+		var joining = SetResetFF.ar(jtrig, jp >= loopxf);
+		var jf = (jp / loopxf).clip(0, 1) * 0.5pi;
+		var jidx = Select.ar(joining, [K2A.ar(frames - 1), jp]);
+		bufs.do({ arg b, c;
+			var old = BufRd.ar(1, b, idx, 1, 1);
+			var start = BufRd.ar(1, b, jidx, 1, 1);
+			var next = BufRd.ar(1, b, (jp + len).min(frames - 1), 1, 1);
+			BufWr.ar(((old * keep) + (cap[c] * (first + dub))).clip2(1), b, idx, 1);
+			BufWr.ar(Select.ar(joining, [start,
+				((start * jf.sin) + (next * jf.cos)).clip2(1)]), b, jidx, 1);
+		});
 	})
 };
 
@@ -549,6 +649,7 @@ defs: { arg e;
 	defs.add(clockdef.(\pappus_voice1, "m", "", bufdur));
 	8.do({ arg i; defs.add(slotdef.(("pappus_v1s" ++ i).asSymbol, "m", "", bufdur, i)) });
 	defs.add(tapedef.(\pappus_tape1, "m"));
+	defs.add(recdef.(\pappus_rec1, "m"));
 	if(lite.not) {
 		defs.add(capseldef.(\pappus_sel2, "n"));
 		defs.add(tiltdef.(\pappus_tilt2, "n"));
@@ -556,6 +657,7 @@ defs: { arg e;
 		defs.add(clockdef.(\pappus_voice2, "n", "2", bufdur));
 		8.do({ arg i; defs.add(slotdef.(("pappus_v2s" ++ i).asSymbol, "n", "2", bufdur, i)) });
 		defs.add(tapedef.(\pappus_tape2, "n"));
+		defs.add(recdef.(\pappus_rec2, "n"));
 	};
 
 	// RESONATOR's GRAIN layer - noise or a loop, following the input's
@@ -988,13 +1090,15 @@ order: [
 	[\cap1,    \pappus_cap1,     false, [\bcap, \ci1, \bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
 	[\voice1,  \pappus_voice1,   true,  [\bph, \ph1, \bvc, \vc1, \bvk, \vk1, \bufl, \buf]]
 ] ++ slotrows.(1, \ph1, \g1, \buf, \bufr, \patbuf) ++ [
-	[\tape1,   \pappus_tape1,    true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr]],
+	[\tape1,   \pappus_tape1,    true,  [\bph, \ph1, \bout, \g1, \bufl, \buf, \bufr, \bufr, \blp, \lp1]],
+	[\rec1,    \pappus_rec1,     true,  [\bcap, \ci1, \blp, \lp1, \bufl, \buf, \bufr, \bufr]],
 	[\sel2,    \pappus_sel2,     false, [\bin, \in, \bout, \ci2]],
 	[\tilt2,   \pappus_tilt2,    true,  [\bout, \ci2]],
 	[\cap2,    \pappus_cap2,     false, [\bcap, \ci2, \bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
 	[\voice2,  \pappus_voice2,   true,  [\bph, \ph2, \bvc, \vc2, \bvk, \vk2, \bufl, \buf2]]
 ] ++ slotrows.(2, \ph2, \g2, \buf2, \buf2r, \patbuf2) ++ [
-	[\tape2,   \pappus_tape2,    true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r]],
+	[\tape2,   \pappus_tape2,    true,  [\bph, \ph2, \bout, \g2, \bufl, \buf2, \bufr, \buf2r, \blp, \lp2]],
+	[\rec2,    \pappus_rec2,     true,  [\bcap, \ci2, \blp, \lp2, \bufl, \buf2, \bufr, \buf2r]],
 	[\rnoise,  \pappus_rnoise,   true,  [\bout, \nz]],
 	[\rpre,    \pappus_rpre,     true,  [\bout, \pana, \bnz, \nz]],
 	[\modal_a, \pappus_modal_a,  true,  [\bin, \pana, \bout, \res]],
@@ -1022,7 +1126,8 @@ order: [
 
 // Audio buses the graph needs: key -> channels.
 buses: (in: 2, ci1: 2, ci2: 2, cd: 2, g1: 2, g2: 2, ph1: 1, ph2: 1, nz: 1, pana: 1, res: 2, pre: 2,
-	dph: 1, sd: 2, wet: 2, mono: 1, col: 2, out: 2, rw: 1, rfb: 1, vc1: 3, vc2: 3),
+	dph: 1, sd: 2, wet: 2, mono: 1, col: 2, out: 2, rw: 1, rfb: 1, vc1: 3, vc2: 3,
+	lp1: 1, lp2: 1),
 
 // Control buses: key -> channels (the grain clocks to their voices).
 kbuses: (vk1: vkn, vk2: vkn),
@@ -1046,10 +1151,13 @@ conds: ({ arg c;
 		and: { p[\gates].sum > 0.001 } and: { p[\mplay] < 1.5 } },
 	voice2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
 		and: { p[\gates2].sum > 0.001 } and: { p[\nplay] < 1.5 } },
-	tape1: { arg p; (p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
-		and: { p[\mplay] > 1.5 } },
-	tape2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
-		and: { p[\nplay] > 1.5 } },
+	// ...and REC and OVERDUB go by the tape's position, whatever is heard
+	tape1: { arg p; ((p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
+		and: { p[\mplay] > 1.5 }) or: { #[1, 3].includes(p[\mloop].asInteger) } },
+	tape2: { arg p; ((p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
+		and: { p[\nplay] > 1.5 }) or: { #[1, 3].includes(p[\nloop].asInteger) } },
+	rec1: { arg p; #[1, 3].includes(p[\mloop].asInteger) },
+	rec2: { arg p; #[1, 3].includes(p[\nloop].asInteger) },
 	rnoise: { arg p; (p[\pwet] > 0) and: { p[\pgrain] > 0 } },
 	modal_a: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
 	modal_b: { arg p; (p[\pwet] > 0) and: { p[\pmodel] < 1.5 } },
@@ -1081,7 +1189,10 @@ holds: ({ arg h;
 	h
 }.value((
 	voice1: { arg p; p[\msize].clip(0, 8) + 0.25 },
-	voice2: { arg p; p[\nsize].clip(0, 8) + 0.25 }
+	voice2: { arg p; p[\nsize].clip(0, 8) + 0.25 },
+	// the length can be sent before the first pass has got there
+	rec1: { arg p; p[\mbuflen] + 0.5 },
+	rec2: { arg p; p[\nbuflen] + 0.5 }
 ))),
 
 // THE GOVERNOR'S LADDER, least audible first. Each step is applied on top
@@ -1114,6 +1225,7 @@ subs: (loss: \losslite),
 defaults: (
 	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1, msrc: 1,
 	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1, nsrc: 1,
+	mloop: 0, nloop: 0, mbuflen: 8, nbuflen: 8,
 	pwet: 0, pgrain: 0, pmodel: 1, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0, rshimmer: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
@@ -1128,7 +1240,7 @@ defaults: (
 
 // What LITE leaves out, and what it swaps: the engine and the tests both
 // read these, so the two cannot disagree about which instrument LITE is.
-liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \modal_b, \string_b, \losslite]
+liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \rec2, \modal_b, \string_b, \losslite]
 	++ 8.collect({ arg i; ("v2s" ++ i).asSymbol }),
 liteswap: (loss: \pappus_losslite)
 )

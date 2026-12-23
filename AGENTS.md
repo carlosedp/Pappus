@@ -39,6 +39,7 @@ more ways to play it, hands on (`S4-FEATURES.md` is the working list).
 | `lib/pappus_graph.scd` | **all the DSP**: one SynthDef per module, node order, bus wiring, pause conditions, governor ladder, LITE skip list. Loaded by the engine at alloc *and* by the tests, so tests run the graph that ships. It's `.scd`, not `.sc`, on purpose: norns compiles every `.sc` under dust into the class library. |
 | `lib/achene.lua` | the achene controller's pages, protocol and MIDI (global `achene`, loaded with `include`). |
 | `lib/macros.lua` | PERFORM's macros: mappings, params, files (global `macros`). |
+| `lib/loops.lua` | loop recording: REC, OVERDUB, lengths (global `LOOP`). |
 | `achene/lib/pappus.lua` | the script that runs **on achene** (iii Lua, not norns). It sits in a `lib/` folder because norns' script menu skips paths with `/lib/` (also `/data/`, `/crow/`, `/test/`, `/docs/`); anywhere else norns lists it as a script. |
 | `achene/MANUAL.md` | the user manual for it (in the style of achene's own manuals); screens in `achene/images/` come from `SIM_SNAPS=dir test/achene_sim.sh` + achene's `tools/sim/png.py`. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
@@ -232,6 +233,18 @@ position to control rate: that smears dense 1× clouds (measured).
    `follow_norns` in `lib/achene.lua` compares the norns' page each tick with
    `S.npage`, so only a page turned on the norns moves achene.
 
+21. **Loop recording** (2026-12-23; desktop-tested only so far). `lib/loops.lua`
+   and `recdef` (nodes `rec1`/`rec2`, paused unless recording). `mloop`: 0 none,
+   1 first pass, 2 loop, 3 overdub. LOCK is on in 1-3, so the capture node
+   leaves the buffer alone. The TAPE node is the loop's clock and puts its
+   position on `lp1`/`lp2`; the record node runs after it and writes there. The
+   length may be sent early or late (the tape wraps at it), so the script rounds
+   to the bar without waiting. A loop is one while `m_looplen` equals BUFFR
+   and LOCK is on. `sync` is now the clocks and the tapes, `gsync` the clocks
+   alone, `tapesync` one tape. BUFFR's minimum is 0.5 s (was 2). On the
+   norns REC needs TAPE and the waveform selected: pages start on the
+   waveform, and K1 + K3 there is dice.
+
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its
@@ -272,7 +285,9 @@ Loop players: one shared player per bank on FULL too.
   the file's. Capture buffers must stay at the server rate, hence the
   resample.
 - `Buffer.loadToFloatArray` hung in the live test; use `getn`.
-- `Phasor`'s first-sample trigger isn't an edge (see the delay bug).
+- `Phasor`'s first-sample trigger isn't an edge (see the delay bug), and a
+  trigger takes it to `resetPos` plus one step: to start AT a sample, reset
+  to one step before it.
 - Every UGen costs per-block overhead even at kr: about 20 extra kr UGens per
   voice measurably cost ~8% of a voice node.
 
@@ -317,6 +332,7 @@ The suite (from the repo root):
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
 | `python3 test/freeze_test.py` | the reverb's FREEZE holds the tail's level, SHINE up too, and lets nothing new in. |
+| `python3 test/loop_test.py` | loop recording in the engine: the output nulls against itself one loop ago (length sent on time, early, late; overdubs, at -1x too), and the join doesn't click. `LOOP_DEBUG=1` says where a difference is. |
 | `python3 test/tape_test.py` | TAPE: pitch at each speed, level against the dry input, no clicks at the loop point or the record head (a 3.003 s buffer leaves a seam there), and a chirp plays backwards at negative speed. |
 | `python3 test/node_cost.py` | per-node CPU, relative (desktop NRT wall time). |
 | `python3 test/litemode_test.py` | engine and script agree on FULL/LITE for real device-tree strings. |

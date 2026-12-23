@@ -292,7 +292,8 @@ if want("nodes"):
              [k for k in ("in", "sel1", "sel2", "cap1", "cap2", "voice1", "voice2",
                           "dwrite", "dtaps", "ddiff", "dmix", "cdry", "drive",
                           "crush", "colour", "loss", "losslite", "noise", "out",
-                          "reverb", "shine", "final", "tilt1", "tilt2", "tape1", "tape2")]
+                          "reverb", "shine", "final", "tilt1", "tilt2", "tape1", "tape2",
+                          "rec1", "rec2")]
              + ["v%ds%d" % (w, i) for w in (1, 2) for i in range(8)])
     setp(cpu_budget=BUDGET[80])
 

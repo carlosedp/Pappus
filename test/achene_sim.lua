@@ -64,7 +64,7 @@ hist[#hist + 1] = "BF 100 127"
 check("pappus answered", rt() > 0)
 check("the first page", has("SWARM 1 BUFFER"), screen())
 check("its labels", has("SOS") and has("BUFFR") and has("TILT"), screen())
-check("K1-K4 named at the bottom", has("LOAD") and has("TAPE") and has("LOCK"), screen())
+check("K1-K4 named at the bottom", has("REC") and has("TAPE") and has("LOCK"), screen())
 snap("achene_buffer")
 key(6)
 rt()

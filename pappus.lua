@@ -42,7 +42,7 @@ local g = grid.connect()
 -- loop is m_buflen seconds of it; everything the UI does with time uses that,
 -- not this.
 local BUFDUR = 60.0
-local BUFLEN_MIN, BUFLEN_MAX = 2.0, 60.0
+local BUFLEN_MIN, BUFLEN_MAX = 0.5, 60.0
 local WAVE_N = 128        -- one waveform slot per screen column
 local NVOICE = 8
 -- Screen and grid refresh rates. Both are params (see PERFORMANCE) rather
@@ -171,6 +171,8 @@ SLOW = lite_mode(true)
 achene = include("lib/achene")
 -- PERFORM's macros (lib/macros.lua), global for the same reason
 macros = include("lib/macros")
+-- loop recording: REC and OVERDUB (global LOOP)
+include("lib/loops")
 
 -- MODAL's partials per voice that the ENGINE ACTUALLY RUNS. LITE builds
 -- twenty-four resonators out of the forty-eight - partials one to three of
@@ -1434,6 +1436,14 @@ local function set_if_changed(key, val, fn)
   end
 end
 
+-- the engine's idea of a swarm's loop (see lib/loops.lua), when it changes
+function LOOP.send(w)
+  set_if_changed(w == 2 and "nloop" or "mloop", LOOP.mode(w),
+    function(v) if w == 2 then engine.nloop(v) else engine.mloop(v) end end)
+end
+-- ...and what it was told another way
+function LOOP.sent(w, v) sent[w == 2 and "nloop" or "mloop"] = v end
+
 -- Everything from here reads through pval, not params:get, so a MODNI
 -- destination pointed at RATE, SIZE, the tap layout or the voice spread moves
 -- the sound without moving the knob.
@@ -1532,7 +1542,16 @@ function resync_start()
       clock.sync(resync_beats())
       -- only when something else owns the tempo. Free-running we ARE the
       -- reference, and a reset would be a hiccup with nothing to fix.
-      if clock_external() and run_state == 1 then engine.sync(1) end
+      if clock_external() and run_state == 1 then
+        engine.gsync(1)
+        -- A tape only where its loop starts anyway, which takes SYNC: a
+        -- loop of its own length has nothing to line up with.
+        local beat = clock.get_beats and util.round(clock.get_beats()) or 0
+        for w = 1, LITE and 1 or 2 do
+          local sy = params:get(swid(w, "tsync"))
+          if sy > 1 and beat % TSYNC_BEATS[sy] == 0 then engine.tapesync(w) end
+        end
+      end
     end
   end)
 end
@@ -1971,13 +1990,22 @@ function tape_speed(w)
   local s = pval(swid(w, "speed"))
   local tr = 2 ^ (pval(swid(w, "tpitch")) / 12)
   local sy = params:get(swid(w, "tsync"))
-  if sy <= 1 then return util.clamp(s * tr, -4, 4) end
+  -- a recorded loop at its own speed is at exactly that: it is overdubbed
+  -- one sample at a time
+  local own = LOOP.has(w)
+  if sy <= 1 then
+    s = util.clamp(s * tr, -4, 4)
+    if own and math.abs(math.abs(s) - 1) < 0.002 then return s < 0 and -1 or 1 end
+    return s
+  end
   local lo = pval(swid(w, "win_start"))
   local hi = math.max(pval(swid(w, "win_end")), lo + 0.01)
   local span = buflen(w) * (hi - lo)
-  local loop = math.max(span - math.min(params:get(swid(w, "txfade")), span * 0.5), 0.01)
+  local loop = LOOP.seamless(w) and span
+    or math.max(span - math.min(params:get(swid(w, "txfade")), span * 0.5), 0.01)
   local target = TSYNC_BEATS[sy] * 60 / clock.get_tempo()
   local mag = util.clamp(loop / target * tr, 0.05, 4)
+  if own and math.abs(mag - 1) < 0.002 then mag = 1 end
   return (s < 0) and -mag or mag
 end
 
@@ -2004,6 +2032,7 @@ local function update_timing()
   delay = util.clamp(delay, 0, buflen() * 0.98)
   set_if_changed("mdelay", delay, function(v) engine.mdelay(v) end)
   set_if_changed("mspeed", tape_speed(1), function(v) engine.mspeed(v) end)
+  LOOP.send(1)
 
   -- ---- GRAINSWARM 2, the same three derived values ----
   -- Its RATE is a ratio of swarm 1's, so this has to be recomputed whenever
@@ -2029,6 +2058,7 @@ local function update_timing()
     set_if_changed("ndelay", util.clamp(d2, 0, buflen(2) * 0.98),
       function(v) engine.ndelay(v) end)
     set_if_changed("nspeed", tape_speed(2), function(v) engine.nspeed(v) end)
+    LOOP.send(2)
   end
 
   -- DELAY. One delay cycle is a division of the BEAT, not of the grain
@@ -3019,7 +3049,10 @@ local function add_params()
   -- than stacked against one speaker.
   params:add_option("m_src", "1 source",
     { "OFF", "STEREO", "MONO L", "MONO R", "FILE" }, 1)
-  params:set_action("m_src", function(x) engine.msrc(x) end)
+  params:set_action("m_src", function(x)
+    engine.msrc(x)
+    if x > 1 and x < 5 then LOOP.src[1] = x end
+  end)
 
   -- sound on sound. 0 records normally, the middle layers new over old with
   -- the old decaying each pass, and the very top is a true freeze.
@@ -3057,7 +3090,10 @@ local function add_params()
   params:set_action("m_swarm_mode", function(x) engine.mswarmmode(x) end)
 
   params:add_option("m_lock", "lock buffer", { "off", "on" }, 1)
-  params:set_action("m_lock", function(x) engine.mlock(x - 1) end)
+  params:set_action("m_lock", function(x)
+    engine.mlock(x - 1)
+    if LOOP.ready then if x == 1 then LOOP.drop(1) else LOOP.send(1) end end
+  end)
 
   -- a file instead of a recording: see sample_load
   params:add_file("m_sample", "1 sample", _path.audio)
@@ -3213,7 +3249,10 @@ local function add_params()
   -- the option survived as a setting that silently recorded nothing.
   params:add_option("n_src", "2 source",
     { "OFF", "STEREO", "MONO L", "MONO R", "FILE" }, 1)
-  params:set_action("n_src", function(x) engine.nsrc(x) end)
+  params:set_action("n_src", function(x)
+    engine.nsrc(x)
+    if x > 1 and x < 5 then LOOP.src[2] = x end
+  end)
 
   params:add_control("n_sos", "2 sos",
     controlspec.new(0, 1, "lin", 0, 0, ""))
@@ -3239,7 +3278,10 @@ local function add_params()
   params:set_action("n_swarm_mode", function(x) engine.nswarmmode(x) end)
 
   params:add_option("n_lock", "2 lock buffer", { "off", "on" }, 1)
-  params:set_action("n_lock", function(x) engine.nlock(x - 1) end)
+  params:set_action("n_lock", function(x)
+    engine.nlock(x - 1)
+    if LOOP.ready then if x == 1 then LOOP.drop(2) else LOOP.send(2) end end
+  end)
 
   params:add_file("n_sample", "2 sample", _path.audio)
   params:set_action("n_sample", function(x) sample_load(2, x) end)
@@ -3688,6 +3730,8 @@ local function add_params()
     engine.amp(dbl(x + (params:get("mx_dim") == 2 and -15 or 0)))
   end)
 
+  LOOP.add_params()
+
   params:add_separator("midi", "MIDI")
 
   params:add_option("mi_mode", "notes",
@@ -3973,12 +4017,20 @@ local function advance_swarm(dt, w)
   local src = params:get(swid(w, "src"))
   if src == 1 or src == 5 then ing = 0; ret = 1 end
   local lvl = in_amp
+  if LOOP.st[w] == "rec" then return LOOP.draw(w, V, lvl) end
   -- (Source 5 used to be GRAINSWARM 1's output, modelled here; that option
   -- went when the engine dropped it, and 5 is FILE now, which records
   -- nothing.)
 
   V.slot_peak = math.max(V.slot_peak, lvl)
-  V.wpos = (V.wpos + (dt / buflen(w))) % 1
+  if LOOP.st[w] == "dub" then
+    -- the input goes in where the tape is, over what the layers keep
+    ret, ing = params:get(swid(w, "dub")), 1
+    V.wpos = win_map(V.tpos or 0, w) % 1
+    V.last_slot = util.clamp(math.floor(V.wpos * WAVE_N), 1, WAVE_N)
+  else
+    V.wpos = (V.wpos + (dt / buflen(w))) % 1
+  end
   local slot = util.clamp(math.floor(V.wpos * WAVE_N) + 1, 1, WAVE_N)
   -- the loudest slot WRITTEN this frame, for the peak follower's attack below
   local wrote = 0
@@ -4215,6 +4267,7 @@ local SCENE_EXTRA = {
   "n_euclid", "n_elen", "n_lock",
   "m_play", "m_speed", "m_tsync", "m_tpitch", "m_txfade",
   "n_play", "n_speed", "n_tsync", "n_tpitch", "n_txfade",
+  "m_dub", "n_dub", "m_looplen", "n_looplen",
   -- every LFO's shape and destination are cell MODES now, so scene_ids picks
   -- them up from PAGES; they were listed here when there were two of them and
   -- the list would have to grow by hand every time an LFO was added
@@ -4444,6 +4497,7 @@ function sample_load(w, path)
   local function swap()
     -- FILE: nothing records over it, and it plays whatever SOS and LOCK are
     -- (it used to lock the swarm instead, and unlocking erased it)
+    LOOP.drop(w)
     params:set(swid(w, "src"), 5)
     if clock and clock.sleep then clock.sleep(0.08) end   -- the lock's 20 ms lag, and then some
     engine.sampleload(w, path)
@@ -4604,6 +4658,14 @@ end
 -- SAVE. Freeze first, so what gets written is what you were listening to.
 function snap_store(n)
   if n < 1 or n > SNAP_N then return end
+  -- the first pass of a loop has no length yet, or isn't all there
+  if LOOP.busy() then
+    dice_flash = { text = "STILL REC", t = util.time() + 1 }
+    snap.want[n] = scenes[n] and 1 or 0
+    snap_wake()
+    return
+  end
+  for w = 1, 2 do if LOOP.st[w] then LOOP.press(w) end end   -- an overdub ends here
   params:set("m_lock", 2)
   params:set("n_lock", 2)
   local sc = scene_capture()
@@ -4650,6 +4712,8 @@ end
 -- other half: by the time it runs, the snapshot's audio is already sitting in
 -- the buffer and a bufclear would wipe what was just loaded.
 local function snap_defaults()
+  LOOP.drop(1)
+  LOOP.drop(2)
   for _, id in ipairs(SIDS) do param_reset(id) end
   for i = 1, NVOICE do
     for _, G in ipairs({ grains, grains2 }) do
@@ -5019,6 +5083,7 @@ function init()
   end
 
   params:bang()
+  LOOP.ready = true
 
   macros.setup({
     can = function(id) return MX.index_of(id) ~= nil end,
@@ -5182,6 +5247,7 @@ function init()
     mod_last = now
     mod_advance(dt)
     mod_apply()
+    LOOP.tick()
     -- RESONATOR's bank is laid out here rather than in the display tick:
     -- STRUCTURE, FREQUENCY, BRIGHTNESS and POSITION are all modulation
     -- destinations, so the layout has to be recomputed at the rate the
@@ -5205,6 +5271,7 @@ function init()
     at = function() return page, PAGES[page] end,
     temp = temp_ids,
     load = pick_sample,
+    loop = LOOP,
     clear = function() engine.delayclear(1) end,
     tempo_locked = clock_external,
     snap = { state = snap_state, recall = snap_recall, pulse = snap_pulse,
@@ -5467,6 +5534,13 @@ function key(n, z)
         -- nothing to roll here, so the pair is the slot's name and LAUNCH
         if n == 3 then snap_name_edit(snap_state().sel)
         else params:set("snap_launch", (params:get("snap_launch") % 3) + 1) end
+      elseif PAGES[page].sw and sel[page] == 0
+          and params:get(swid(PAGES[page].sw, "play")) == 2 then
+        -- The waveform on TAPE: its loop. On the press, not the release: it's
+        -- played. On GRAINS the pair rolls the page as anywhere else (the
+        -- waveform is what a page starts on, and a roll must not record).
+        local did = (n == 3 and LOOP.press or LOOP.clear)(PAGES[page].sw)
+        if did then dice_flash = { text = did, t = util.time() + 1 } end
       elseif n == 3 then dice_page() else dice_undo() end
     else
       dice_keys[n] = nil
@@ -6522,13 +6596,18 @@ function draw_waveform()
   if lock_on or tape then
     local t = (tape and "TAPE" or "") .. ((tape and lock_on) and "  " or "")
       .. (lock_on and "LOCKED K3" or "")
+    if LOOP.says(w) then t = LOOP.says(w) end
     plate(t, WAVE_TOP + WAVE_H - 2, 15)
   end
 
   -- (Not while locked: a locked buffer plays whatever it holds - a loaded
   -- sample, with the source off - so neither hint is true then.)
   local hint
-  if si == 5 then
+  if tape and k1_down and sel[page] == 0 then
+    hint = "K3 " .. LOOP.next(w) .. ((LOOP.st[w] or LOOP.has(w)) and "  K2 CLEAR" or "")
+  elseif tape and sel[page] == 0 and si ~= 5 and not LOOP.says(w) then
+    hint = "K1 + K3 = REC LOOP"
+  elseif si == 5 then
     -- FILE: what K3 does here, whatever else is going on
     hint = (sel[page] == 0) and "K3 = PICK FILE" or "E1 TO WAVE, K3 = FILE"
   elseif lock_on then
@@ -8397,6 +8476,8 @@ end
 -- a swarm's buffer, for the marks in the header, on the badge and on achene:
 -- 1 no input, 2 recording, 3 held (LOCK, or SOS full), 4 playing a file
 function swarm_state(w)
+  local st = LOOP.st[w]
+  if st == "rec" or st == "dub" then return 2 end
   local src = params:get(swid(w, "src"))
   if src == 5 then return 4 end
   if pval(swid(w, "lock")) == 2 or (src > 1 and pval(swid(w, "sos")) >= 1) then return 3 end

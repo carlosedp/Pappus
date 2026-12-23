@@ -531,9 +531,24 @@ end
 local function swarm_acts(w)
   local p = w == 2 and "n" or "m"
   return {
-    press("LOAD", function()
-      if A.load then say("LOAD " .. w, "ON NORNS"); A.load(w) end
-    end),
+    -- REC and OVERDUB, down at once and held to clear (A.tick); with SRC on
+    -- FILE it picks the file, as K3 does on the norns
+    { label = function()
+        if params:get(p .. "_src") == 5 then return "LOAD" end
+        return A.loop.next(w)
+      end,
+      col = C.RED,
+      lit = function() local st = A.loop.st[w] return st == "rec" or st == "dub" end,
+      fn = function(z)
+        S.looping = nil
+        if z ~= 1 then return end
+        if params:get(p .. "_src") == 5 then
+          if A.load then say("LOAD " .. w, "ON NORNS"); A.load(w) end
+          return
+        end
+        S.looping = { w = w, t = util.time() }
+        say("LOOP " .. w, A.loop.press(w) or "--")
+      end },
     { label = "TAPE", col = C.GREEN, lit = function() return on(p .. "_play") end,
       fn = function(z)
         if z ~= 1 then return end
@@ -936,6 +951,10 @@ function A.tick()
     end
   end
   if S.follow then S.follow = nil; follow() end
+  if S.looping and util.time() - S.looping.t > 0.7 then
+    say("LOOP " .. S.looping.w, A.loop.clear(S.looping.w))
+    S.looping = nil
+  end
   -- what MX said in the norns header (FULL, LEARN, a route learnt), as a
   -- popup here too
   local M = A.matrix
@@ -1176,6 +1195,7 @@ local function release_all()
   end
   if S.temp then temp_end() end
   if S.snapping then S.snapping = nil; A.snap.release() end
+  S.looping = nil
   S.map, S.held, S.pushed, S.acts = nil, {}, {}, {}
 end
 
@@ -1448,7 +1468,7 @@ function A.setup(opts)
   A.matrix, A.macros = opts.matrix, opts.macros
   A.turn_fn = opts.turn
   A.input, A.beat, A.swarm = opts.input, opts.beat, opts.swarm
-  A.at = opts.at
+  A.at, A.loop = opts.at, opts.loop
   S.npage = A.at and A.at()
   A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
   A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap

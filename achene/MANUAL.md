@@ -34,6 +34,7 @@ norns shows it, and the norns shows the picture that goes with it.
 - [Modulation](#modulation)
 - [Macros](#macros)
 - [TEMP](#temp)
+- [Loops](#loops)
 - [Snapshots](#snapshots)
 - [Dice](#dice)
 - [LITE](#lite)
@@ -86,8 +87,8 @@ part of a pset, since they're about your setup, not a sound).
 ## A first session
 
 1. **Get sound in.** achene starts on **SWARM 1 BUFFER** (**K5**). Turn
-   **E6** (SRC) to choose an input, or press **K1** (LOAD) and pick a file on
-   the norns.
+   **E6** (SRC) to choose an input, or turn it to FILE, press **K1** (LOAD)
+   and pick a file on the norns.
 2. **Bring the grains in.** Turn **E2**: it's SOS for swarm 1, on any page.
    The top line shows the value. At 0 you hear the input straight through.
 3. **Shape the grains.** Press **K6** for GRAIN. Turn **E5** for PITCH,
@@ -224,7 +225,7 @@ move one.
 | --- | --- | --- | --- |
 | E5 | SOS | sound on sound: 0 records over, the middle layers new on old, the top freezes |  |
 | E6 | SRC | what the swarm records: OFF, STEREO, MONO L, MONO R, or FILE (plays a loaded file) |  |
-| E7 | BUFFR | the buffer's length, 2–60 s |  |
+| E7 | BUFFR | the buffer's length, 0.5–60 s |  |
 | E8 | WIN.ST | where the grains' window starts in the buffer |  |
 | E9 | WIN.EN | where it ends |  |
 | E10 | VOICES | how many voices play at once (1–8) |  |
@@ -355,7 +356,7 @@ LOCK 1 ON, DELAY HOLD OFF.
 
 | page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| a swarm's | **LOAD** a file: pick it on the norns | **TAPE** or grains | **REV**: the tape, or every grain, backwards | **LOCK** the buffer |
+| a swarm's | **REC** a loop, see [Loops](#loops). With SRC on FILE, **LOAD** a file: pick it on the norns | **TAPE** or grains | **REV**: the tape, or every grain, backwards | **LOCK** the buffer |
 | RESONATOR | **STRING** or MODAL | | | **FREEZE** what's ringing |
 | COLOUR | | | | **BYP**: bypass |
 | DELAY | **CLEAR** the delay | | | **HOLD** what's in the delay |
@@ -503,6 +504,31 @@ K14 is amber while TEMP is on.
 TEMP can't un-record: what went into a buffer meanwhile stays. Don't load a
 snapshot while it's on: TEMP would put the old parameters back over it.
 achene's LOAD refuses to, but the norns' doesn't.
+
+## Loops
+
+**K1** on any page of a swarm records a loop into its buffer. The key says what
+it will do next, and it acts as you press it:
+
+1. **REC**: starts recording, over what was in the buffer. The key turns red.
+2. **PLAY**: closes the loop, which plays at once on TAPE.
+3. **DUB**: overdubs, red again, until you press it once more.
+
+**Hold K1** for a bit under a second to clear the loop. The swarm then records
+as it did before it. A first pass can be half a second to a minute long.
+
+If SRC was OFF, the last input you used comes back. To load a file instead, turn
+SRC to FILE: K1 is then LOAD.
+
+On the norns, **PARAMS > LOOP RECORDING** has *rec starts and ends*: at once,
+on the beat, or on the bar. On the beat or bar K1 says CANCEL while it waits.
+The loop is then a whole number of them, even if you press a little early or
+late. *overdub keeps* there fades the old layers as you add new ones.
+
+Overdubbing needs the tape at 1× (SPEED 1 or −1, PITCH 0): K1 says SPEED NOT 1X
+otherwise. Turn MODE to GRAINS to granulate the loop. LOCK off, or a turn of
+BUFFR, and it is an ordinary buffer again. Don't start a loop while TEMP is
+on: letting go puts LOCK back, and the loop with it.
 
 ## Snapshots
 

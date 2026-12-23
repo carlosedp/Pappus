@@ -297,7 +297,7 @@ Engine_Pappus : CroneEngine {
 			\mrate, \msize, \mcontour, \mscan, \mscanmode, \mdelay, \mspray,
 			\mspraymode, \melen, \mephase, \mswarm, \mswarmmode, \mlock,
 			\mreverse, \nreverse, \mplay, \mspeed, \nplay, \nspeed,
-			\mxfade, \nxfade,
+			\mxfade, \nxfade, \mloop, \nloop, \mdub, \ndub,
 			\msos, \mbuflen, \mwinstart, \mwinend, \mstrum, \mtilt, \msrc,
 			\nrate, \nsize, \ncontour, \nscan, \nscanmode, \ndelay, \nspray,
 			\nspraymode, \nelen, \nephase, \nswarm, \nswarmmode, \nlock,
@@ -312,7 +312,7 @@ Engine_Pappus : CroneEngine {
 		].do({ arg name;
 			var ints = #[\mcontour, \mscanmode, \mspraymode, \mswarmmode,
 				\mlock, \msrc, \ncontour, \nscanmode, \nspraymode, \nswarmmode,
-				\nlock, \nsrc, \mplay, \nplay, \pmodel, \pgraintype, \run, \shold,
+				\nlock, \nsrc, \mplay, \nplay, \mloop, \nloop, \pmodel, \pgraintype, \run, \shold,
 				\rfreeze, \crushmode, \noisetype, \bypass];
 			this.addCommand(name, if(ints.includes(name)) { "i" } { "f" },
 				{ arg msg; this.prSet(name, msg[1]) });
@@ -332,7 +332,25 @@ Engine_Pappus : CroneEngine {
 			});
 		});
 
-		this.addCommand("sync", "i", { arg msg; grp.set(\t_sync, 1); });
+		// The grain clocks and the tapes start again now. gsync is the clocks
+		// alone: they are realigned every few beats when something else owns
+		// the tempo, and a tape loop longer than that would never reach its
+		// end. tapesync is one swarm's tape.
+		this.addCommand("sync", "i", { arg msg;
+			grp.set(\t_sync, 1, \mtsync, 1, \ntsync, 1);
+		});
+		this.addCommand("gsync", "i", { arg msg; grp.set(\t_sync, 1); });
+		this.addCommand("tapesync", "i", { arg msg;
+			grp.set([\mtsync, \ntsync][msg[1].clip(1, 2) - 1], 1);
+		});
+		// REC: a swarm's loop starts now (mode 1; the nodes it needs are
+		// running before the trigger reaches them). The rest of a loop's life
+		// is mloop / nloop, sent by the script.
+		this.addCommand("loopstart", "i", { arg msg;
+			var w = msg[1].clip(1, 2) - 1;
+			this.prSet([\mloop, \nloop][w], 1);
+			grp.set([\mloopt, \nloopt][w], 1);
+		});
 
 		7.do { arg i;
 			this.addPoll(("meter" ++ (i + 1)).asSymbol, {
@@ -353,7 +371,7 @@ Engine_Pappus : CroneEngine {
 		this.addCommand("snapwrite", "isf", { arg msg;
 			var b = [buf, bufr, buf2, buf2r][(msg[1] - 1).clip(0, 3)];
 			var path = msg[2].asString;
-			var n = (msg[3] * context.server.sampleRate).asInteger
+			var n = (msg[3] * context.server.sampleRate).round.asInteger
 				.clip(1, b.numFrames);
 			this.prMakeDir(path.dirname);
 			b.write(path, "wav", "int16", n, 0, false);
