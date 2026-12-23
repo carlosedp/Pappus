@@ -85,7 +85,7 @@ part of a pset, since they're about your setup, not a sound).
    **E6** (SRC) to choose an input, or press **K1** (LOAD) and pick a file on
    the norns.
 2. **Bring the grains in.** Turn **E2**: it's SOS for swarm 1, on any page.
-   A popup shows the value. At 0 you hear the input straight through.
+   The top line shows the value. At 0 you hear the input straight through.
 3. **Shape the grains.** Press **K6** for GRAIN. Turn **E5** for PITCH,
    **E6** for SIZE and **E8** for SPRAY. PITCH and SPRAY have a dot by their
    name: push the knob and turn it to change the scale, or the kind of spray.
@@ -149,9 +149,13 @@ where it is until you turn it from achene; nothing jumps.
 
 ![the SWARM 1 GRAIN page](images/page.png)
 
-- **The top line** has the page's name, its number (2/15), the norns' CPU
-  load and, when pappus's CPU governor is holding back, its step (G2). See
-  "performance" in pappus's README for the governor.
+- **The top line** has the page's name, then, from left to right:
+  - what each swarm's buffer is doing, swarm 1 first: a **hollow square**, no
+    input; a **dot**, recording; **two bars**, held (LOCK, or SOS full); a
+    **triangle**, playing a file
+  - three upright bars: where **E2**, **E3** and **E4** are (SOS 1, SOS 2, OUT)
+  - the norns' CPU load and, when pappus's CPU governor is holding back, its
+    step (G2). See "performance" in pappus's README for the governor.
 - **The grid** matches the encoders: four columns, two rows, E5 at the top
   left and E12 at the bottom right. Each cell shows the parameter's name, its
   value as the norns writes it, and a bar. A bar for a bipolar parameter
@@ -164,10 +168,11 @@ where it is until you turn it from achene; nothing jumps.
   gets a small square instead.
 - **The bottom line** names K1–K4. A name is lit while that switch is on.
 - **The name lights up** for a moment on the cell you're turning.
-- **A popup** shows what E2–E4 or a key just did, for a second. Second
-  values, and choices too long for their cell, show there as you turn them.
+- **The top line turns white** for a second to show what E2–E4 or a key just
+  did, so the page under it stays in view. Second values, and choices too long
+  for their cell, show there as you turn them.
 
-![E2 turned: the popup](images/popup.png) ![K4 pressed: LOCK 1 ON](images/lock.png)
+![E2 turned: SOS 1 in the top line](images/popup.png) ![K4 pressed: LOCK 1 ON](images/lock.png)
 
 A value too wide for its cell loses its unit first: "0.25 beats" shows as
 0.25.
@@ -188,6 +193,15 @@ to its next page. A key is lit in its colour while its module is up.
 | K11 | SNAPSHOTS                                   | white   |
 | K12 | SIGNAL                                      | white   |
 | K15 | MOD MATRIX, the source's page (a short tap) | magenta |
+
+Three keys also move by themselves:
+
+- **K9** brightens on every beat (on LITE, where there's no second swarm to
+  pick, it only blinks).
+- **K5** glows with the input while a swarm is recording, and turns red when
+  the input clips.
+- **K15** swings with the modulation source last picked, once it's routed to
+  something.
 
 K5 and K6 show the swarm **K9** has picked. On a swarm's page, K9 goes to
 the same page of the other swarm. Swarm 2 has the same pages as swarm 1;
@@ -327,7 +341,7 @@ skip the module.
 
 ## K1–K4: the page's actions
 
-Each key does what is written over it. A switch says what it did in a popup:
+Each key does what is written over it. A switch says what it did in the top line:
 LOCK 1 ON, DELAY HOLD OFF.
 
 | page | K1 | K2 | K3 | K4 |
@@ -361,7 +375,8 @@ what the buttons start as: you can [map them](#macros) to anything.
 
 **Hold K15 (MOD) and turn a knob.** The source named at the top now
 modulates that parameter, and how far you turn is how deep it goes, in
-percent of the parameter's range. Turn left for a negative depth. The knob's
+percent of the parameter's range: 1 % a detent, more when you turn fast, and
+0.2 % with SHIFT. Turn left for a negative depth. The knob's
 own value doesn't move. While you hold MOD:
 
 - every cell shows the source's depth on it, or `--`
@@ -438,10 +453,10 @@ They come mapped, to have something to play:
 **To map one**, hold **K10** (PERFORM):
 
 1. On the PERFORM page, push the knob of the macro you want (or press one of
-   K1–K4 for a button; that works on any page). A popup says MAP and its name.
+   K1–K4 for a button; that works on any page). The top line says MAP and its name.
 2. Still holding, go to any page and turn the knobs it should move. How far
-   you turn is how far the macro takes each one at 100 %. Turn left for the
-   other way. The top line says MAP and the macro, the cells show the
+   you turn is how far the macro takes each one at 100 %: 1 % a detent, more
+   when you turn fast, 0.2 % with SHIFT. Turn left for the other way. The top line says MAP and the macro, the cells show the
    amounts, and the keys of the modules it reaches are lit white.
 3. Let go.
 

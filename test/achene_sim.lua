@@ -62,7 +62,7 @@ hist[#hist + 1] = "BF 100 127"
 
 -- pappus answers with the page
 check("pappus answered", rt() > 0)
-check("the first page", has("SWARM 1 BUFFER") and has("1/"), screen())
+check("the first page", has("SWARM 1 BUFFER"), screen())
 check("its labels", has("SOS") and has("BUFFR") and has("TILT"), screen())
 check("K1-K4 named at the bottom", has("LOAD") and has("TAPE") and has("LOCK"), screen())
 snap("achene_buffer")
@@ -106,6 +106,11 @@ enc(1, 1)
 rt()
 check("E1: SWARM 1 EUCLID", has("SWARM 1 EUCLID") and has("PHASE"), screen())
 
+-- something to record, so the top line has more than one state to show
+rt("SET m_src 2")
+rt("SET n_src 5")
+rt("SET mx_out -6")
+
 -- K4: LOCK 1 lights amber, and a popup says so
 key(4)
 rt()
@@ -141,6 +146,8 @@ check("K7 lit, K6 dim", leds[7][3] > 100 and leds[6][1] < 40)
 enc(2, 4)
 rt()
 check("E2 pops up SOS", has("SOS"), screen())
+check("over the top line only: every cell still shows",
+  has("FREQ") and has("DAMP") and has("POS") and has("WET"), screen())
 snap("achene_popup")
 tick(60)
 show()
@@ -213,13 +220,21 @@ enc(6, -8)   -- LFO 1
 key(7)
 rt()
 key(15, 1)
-enc(12, 10)   -- RESONATOR WET
+enc(12, 20)   -- RESONATOR WET
 rt()
 check("MOD held says which source", has("MOD LFO 1"), screen())
 check("and how deep", cell_text(96, 40) == "+20%", tostring(cell_text(96, 40)))
 tick(60)
 show()
 snap("achene_map")
+-- a depth is accelerated, on a choice (E10, MODEL) too
+enc_steady = false
+midi()
+tick(20)
+for _ = 1, 6 do enc(10, 1) tick(1) end
+m = midi()
+check("accel: a depth, even on a choice", m:find("BF 10 6[6-9]") or m:find("BF 10 7%d"), m)
+enc_steady = true
 key(15, 0)
 rt()
 check("let go: the values again", not has("MOD LFO 1") and has("RESONATOR"), screen())
@@ -255,7 +270,7 @@ enc(5, 1)
 rt()
 check("K10 + E5 picks SIZE to map", has("MAP") and has("SIZE"), screen())
 key(8)
-enc(7, 15)
+enc(7, 30)
 rt()
 check("K10 held on COLOUR: MAP SIZE", has("MAP SIZE") and not has("MOD MAP"), screen())
 check("LOSS is mapped 30 %", cell_text(64, 18) == "+30%", tostring(cell_text(64, 18)))

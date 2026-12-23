@@ -183,6 +183,54 @@ if pm then
   check(find(msgs, 8) and find(msgs, 9) and find(msgs, 10), "hello got no ACTIONS, MARKS and MAP")
 end
 
+-- LEVELS: E2-E4, and what each swarm's buffer is doing
+do
+  local function lv()
+    S.sent_levels = ""
+    A.tick(); A.tick()
+    local m = find(messages(), 11)
+    return m and m.bytes or {}
+  end
+  local two = LITE and 0 or 1
+  params:set("m_sos", 0.5)
+  local b = lv()
+  check(b[1] == 64 and b[4] == 1 and b[5] == two, "LEVELS: " .. table.concat(b, ","))
+  params:set("m_src", 2); check(lv()[4] == 2, "a recording swarm is not state 2")
+  params:set("m_sos", 1); check(lv()[4] == 3, "SOS full is not held")
+  params:set("m_sos", 0.5); params:set("m_lock", 2); check(lv()[4] == 3, "LOCK is not held")
+  params:set("m_lock", 1); params:set("m_src", 5); check(lv()[4] == 4, "FILE is not state 4")
+  params:set("m_src", 1); params:set("m_sos", params:lookup_param("m_sos").controlspec.default)
+  -- the keys that move by themselves
+  local function key_of(n)
+    A.tick(); local t = {}
+    for v in S.sent_keys:gmatch("%d+") do t[#t + 1] = tonumber(v) end
+    return t[n]
+  end
+  local input, beat = A.input, A.beat
+  local level, on_beat = 0.3, true
+  A.input = function() return level end
+  A.beat = function() return on_beat end
+  tap(7)
+  check(key_of(5) == A.COLOURS.DIM, "K5 shows an input nobody records")
+  params:set("m_src", 2)
+  check(key_of(5) == A.COLOURS.AMBER + 32, "K5 does not show the input: " .. key_of(5))
+  level = 1; check(key_of(5) == A.COLOURS.RED, "K5 is not red at clipping")
+  params:set("m_src", 1)
+  local a = key_of(9); on_beat = false
+  check(a ~= key_of(9), "K9 does not beat")
+  local M, live = A.matrix, A.matrix.live
+  M.live = function() return 1 end
+  check(key_of(15) == A.COLOURS.DIM, "K15 moves with nothing routed")
+  M.turn(M.src, "p_wet", 90)
+  -- fine steps all the way up: the amount's cube must not swallow one
+  check(math.abs(M.turn(M.src, "p_wet", 1) - 0.91) < 1e-6
+        and math.abs(M.depth(M.src, "p_wet") - 0.91) < 1e-6, "one detent is not 1 % near the top")
+  check(key_of(15) == A.COLOURS.MAGENTA + 80, "K15 does not swing with its source")
+  M.unroute(M.src, "p_wet"); M.live = live
+  A.input, A.beat = input, beat
+  tap(5); A.tick(); A.tick(); messages()
+end
+
 -- nothing changed: nothing goes out
 A.tick()
 check(#messages() == 0, "an idle tick sent something")
@@ -390,7 +438,7 @@ do
   check(S.sent_map == "0", "MAP hides the macros on PERFORM")
   tap(8); check(at() == "COLOUR", "a page key does not work with K10 held")
   local crush = params:get("crush")
-  turn(6, 10)
+  turn(6, 20)
   check(math.abs((MC.depth(4, "crush") or 0) - 0.2) < 1e-6, "K10 + CRUSH is not mapped 20 %")
   check(params:get("crush") == crush, "the mapped knob also turned CRUSH")
   A.tick(); messages(); S.dirty = true; A.tick()
@@ -646,9 +694,9 @@ do
   A.tick()
   local m = map_msg()
   check(m and m.on and m.name == "LFO 2" and m[8][1] == 0, "MOD held sent no MAP for LFO 2")
-  turn(12, 10)
+  turn(12, 20)
   check(params:get("lfo2_d1") == MX.index_of("p_wet"), "MOD + WET did not route LFO 2 to it")
-  check(math.abs(MX.depth(2, "p_wet") - 0.2) < 1e-6, "ten detents are not a depth of 20 %: "
+  check(math.abs(MX.depth(2, "p_wet") - 0.2) < 1e-6, "twenty detents are not a depth of 20 %: "
         .. tostring(MX.depth(2, "p_wet")))
   check(params:get("p_wet") == wet, "the mapped knob also turned WET")
   A.tick()
@@ -659,7 +707,7 @@ do
   for v in S.sent_keys:gmatch("%d+") do k[#k + 1] = tonumber(v) end
   check(k[7] == A.COLOURS.MAGENTA and k[8] == A.COLOURS.DIM and k[15] == A.COLOURS.MAGENTA,
         "MOD held does not light the modules LFO 2 reaches: " .. S.sent_keys)
-  turn(12, -20)
+  turn(12, -40)
   check(math.abs(MX.depth(2, "p_wet") + 0.2) < 1e-6, "a depth does not go negative")
   mock.advance_time(1); key(15, 0)
   check(at() == "RESONATOR", "letting go of MOD after mapping turned the page")

@@ -32,7 +32,7 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 aim was to run the full instrument on a factory norns (Raspberry Pi 3),
 where upstream's FULL mode sat at 90–100% CPU and needed the cut-down LITE.
 Then came more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest: the macros and achene's current layout. The numbers are in
+except the newest: the macros, and achene's status line and moving lights. The numbers are in
 `HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
@@ -250,7 +250,7 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | control | does |
 |---|---|
 | E1 | page |
-| E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (shown in a popup) |
+| E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (three small bars in the top line) |
 | E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | the page's actions, named along the bottom of achene's screen: LOAD, TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
 | K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |
@@ -258,8 +258,12 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | K10 | PERFORM: the eight macros, and four buttons on K1–K4. Hold it and turn a knob on any page to map it to the macro picked |
 | K11, K12 | SNAPSHOTS, SIGNAL |
 | K14 | TEMP: hold it, change anything, let go and it all goes back; two taps latch it |
-| K15 | MOD: hold it and turn a knob to modulate it, that deep; push the knob to remove it; K1/K2 pick the source. A tap opens MOD MATRIX, then the source's page |
+| K15 | MOD: hold it and turn a knob to modulate it, that deep; push the knob to remove it (1 % a detent, more when turned fast); K1/K2 pick the source. A tap opens MOD MATRIX, then the source's page |
 | K16 | SHIFT: turns are fine, a push resets, and K1–K4 are DICE, UNDO, REVERSE ALL and FREEZE ALL on every page |
+
+achene's top line also shows whether each swarm is recording, held, playing a
+file or has no input. K9 blinks on the beat, K5 glows with the input level
+(red: clipping), and K15 swings with the modulation source.
 
 The norns follows: it turns to the page achene is on, with its cursor on the
 knob you turn (PARAMS > ACHENE > **norns follows achene**).

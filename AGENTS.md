@@ -177,7 +177,8 @@ position to control rate: that smears dense 1× clouds (measured).
    (each node paused alone on the device) - see `HARDWARE-RESULTS.md`.
 
 14. **achene's module layout** (2026-12-23, its script 2.0.0;
-   desktop-tested only so far). K5-K8 and K13 are the modules, K1-K4 the
+   the owner tried it on hardware: the norns following and TEMP's double tap
+   are liked, mapping went from 2 % to 1 % a detent). K5-K8 and K13 are the modules, K1-K4 the
    page's actions, named on the screen (`ACTS` in `lib/achene.lua`, SysEx
    08), K9 the swarm, K14 TEMP, K15 MOD, K16 SHIFT. A slot's third field is
    its second value (push + turn). SysEx 09 MARKS carries the live modulation
@@ -196,6 +197,17 @@ position to control rate: that smears dense 1× clouds (measured).
    `action_write`/`read`/`delete`), never in snapshots. Macros 1-8 are at the
    END of `MOD_DESTS`: psets store destinations by number. achene script
    2.1.0: K10 held maps (`S.map.macro`), MAP's first byte is then 2.
+
+16. **achene's status line and lights** (2026-12-23, its script 2.2.0;
+   desktop-tested only so far). SysEx 0B LEVELS: E2-E4's positions and each
+   swarm's state (`swarm_state`). POPUP is drawn over the top line, never over
+   the page. KEYS carries colour + 16 x brightness; `read_lights` makes K9
+   beat, K5 follow the input (`in_peak`) and K15 the source, in few steps so
+   messages stay rare. Depths (`MX.turn`, `macros.turn`) are 1 % a detent,
+   0.2 % fine; achene accelerates them, on choices too.
+
+   Update `achene/MANUAL.md` and its images with every change to achene or to
+   what its pages show (owner's request).
 
 Measured numbers live in the commit messages (desktop ratios). Real Pi 3
 numbers are in `HARDWARE-RESULTS.md`: FULL idles at 21.5% (upstream 90-100%),

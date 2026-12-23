@@ -320,6 +320,7 @@ end
 
 local in_amp = 0
 local env_disp = 0
+in_peak = 0        -- the input level, falling back in 0.25 s: achene's K5
 
 
 
@@ -2709,7 +2710,7 @@ function MX.turn(s, id, d, fine)
   if not di then MX.say("NO MOD HERE"); return nil end
   local a = MX.connect(s, di)
   if not a then return nil end
-  local e = (MX.depth(s, id) or 0) + (d * (fine and 0.002 or 0.02))
+  local e = (MX.depth(s, id) or 0) + (d * (fine and 0.002 or 0.01))
   e = util.clamp(util.round(e, 0.002), -1, 1)
   params:set(a, (e < 0 and -1 or 1) * (math.abs(e) ^ (1 / 3)))
   MX.keep[di] = nil
@@ -2724,6 +2725,16 @@ function MX.unroute(s, id)
   params:set(a, 0)
   params:set(dp, 1)
   return true
+end
+
+-- does s reach anything at all
+function MX.routed(s)
+  local e = s == MX.NSRC
+  for k = 1, 2 do
+    local d, a = e and ENV_ID[k].d or ("lfo" .. s .. "_d" .. k), e and ENV_ID[k].a or ("lfo" .. s .. "_a" .. k)
+    if params:get(d) > 1 and params:get(a) ~= 0 then return true end
+  end
+  return false
 end
 
 function MX.src_name(s) return MX.NAME[s] end
@@ -4127,6 +4138,7 @@ local function advance(dt)
   local decay = params:get("noise_decay")
   local coeff = math.exp(-dt / decay)
   env_disp = math.min(math.max(in_amp, env_disp * coeff), 1)
+  in_peak = math.min(math.max(in_amp, in_peak * math.exp(-dt / 0.25)), 1)
   in_amp = 0
 end
 
@@ -5058,6 +5070,8 @@ function init()
     macros = macros,
     turn = bump,
     mod = mod_pos,
+    input = function() return in_peak end,
+    beat = function() return clock.get_beats and clock.get_beats() % 1 < 0.2 end,
     show = page_show,
     temp = temp_ids,
     load = pick_sample,

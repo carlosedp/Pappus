@@ -25,7 +25,7 @@
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "2.1.0"
+local VERSION = "2.2.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -34,7 +34,7 @@ cfg = {
 
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local CMD_PAGE, CMD_VALUE, CMD_KEYS, CMD_STATUS, CMD_POPUP, CMD_BYE = 1, 2, 3, 4, 5, 6
-local CMD_MATRIX, CMD_ACTIONS, CMD_MARKS, CMD_MAP = 7, 8, 9, 10
+local CMD_MATRIX, CMD_ACTIONS, CMD_MARKS, CMD_MAP, CMD_LEVELS = 7, 8, 9, 10, 11
 -- pappus sends STATUS every second: this long without a word, it's gone
 local QUIET = 3.5
 
@@ -58,6 +58,7 @@ local S = {
   acts = {},              -- K1-K4: {{label, on}}
   marks = {},             -- per slot: {flags, pos} (see CMD_MARKS)
   map = nil,              -- MOD or PERFORM held: {name, amt = {8 percents, nil: no route}}
+  levels = nil,           -- {E2, E3, E4 0-127, swarm 1, swarm 2} (see CMD_LEVELS)
   keys = {},
   cpu = nil, gov = 0, lite = false,
   popup = nil, popup_until = 0,
@@ -77,6 +78,12 @@ local function fit(s, w)
   if screen_text_width(s) > w then
     s = s:match("^(%S+) ") or s:match("^([%-%d%.]+)%a+$") or s
   end
+  while #s > 1 and screen_text_width(s) > w do s = s:sub(1, -2) end
+  return s
+end
+
+-- text cut to w pixels, letters only
+local function cut(s, w)
   while #s > 1 and screen_text_width(s) > w do s = s:sub(1, -2) end
   return s
 end
@@ -213,16 +220,73 @@ local function draw_matrix(m, now)
   end
 end
 
+-- What a knob or key just did, in place of the top line: nothing on the
+-- page is covered. Name, value, and a bar between where there's room.
 local function draw_popup()
   local p = S.popup
-  screen_rect(10, 14, 108, 36, 0, true)
-  screen_rect(10, 14, 108, 36, 1, false)
-  screen_text(14, 17, p.label)
-  screen_font(1, 2)
-  screen_text(14, 27, fit(p.value, 100))
-  screen_font(1, 1)
-  -- a switch says ON or OFF in big letters: no bar under it
-  if p.kind ~= 3 then bar(14, 44, 100, p.pos, p.kind) end
+  local v = fit(p.value, 80)
+  local vw = screen_text_width(v)
+  local l = cut(p.label, 120 - vw)
+  local x0, x1 = screen_text_width(l) + 6, 122 - vw
+  screen_rect(0, 0, 128, 9, 1, true)
+  screen_text(2, 0, l, 0)
+  screen_text(126 - vw, 0, v, 0)
+  if (p.kind == 0 or p.kind == 1 or p.kind == 4) and x1 - x0 >= 20 then
+    local w = x1 - x0
+    screen_rect(x0, 2, w, 5, 0, false)
+    local at = math.floor(p.pos / 127 * (w - 2) + 0.5)
+    local a, b = 0, at
+    if p.kind == 1 then a = (w - 2) // 2 end
+    if b < a then a, b = b, a end
+    if b > a then screen_rect(x0 + 1 + a, 3, b - a, 3, 0, true) end
+    if p.kind == 1 then
+      local m = x0 + 1 + (w - 2) // 2
+      screen_line(m, 1, m, 7, 0)
+    end
+  end
+end
+
+-- a swarm's buffer: 1 no input (hollow), 2 recording (a dot), 3 held (two
+-- bars), 4 a file (a triangle)
+local function draw_state(x, st)
+  if st == 1 then screen_rect(x, 1, 5, 5, 1, false)
+  elseif st == 2 then
+    screen_rect(x + 1, 1, 3, 5, 1, true)
+    screen_rect(x, 2, 5, 3, 1, true)
+  elseif st == 3 then
+    screen_rect(x, 1, 2, 5, 1, true)
+    screen_rect(x + 3, 1, 2, 5, 1, true)
+  elseif st == 4 then
+    for i = 0, 2 do screen_rect(x + i * 2, 1 + i, 2, 5 - 2 * i, 1, true) end
+  end
+end
+
+-- the top line's right half, from the right: the CPU, E2-E4 as three
+-- upright bars, the swarms' states. Returns where it starts.
+local function draw_status()
+  local x = 128
+  if S.cpu then
+    local st = S.cpu .. "%" .. (S.gov > 0 and " G" .. S.gov or "")
+    x = x - screen_text_width(st)
+    screen_text(x, 0, st)
+  end
+  local L = S.levels
+  if L then
+    x = x - 15
+    for i = 1, 3 do
+      local bx, h = x + (i - 1) * 4, math.floor(L[i] / 127 * 7 + 0.5)
+      screen_line(bx, 7, bx + 2, 7, 1)
+      if h > 0 then screen_rect(bx, 7 - h, 3, h, 1, true) end
+    end
+    x = x - 3
+    for w = 2, 1, -1 do
+      if L[3 + w] > 0 then
+        x = x - 7
+        draw_state(x, L[3 + w])
+      end
+    end
+  end
+  return x
 end
 
 local function redraw()
@@ -251,19 +315,18 @@ local function redraw()
     return
   end
   local pg = S.page
-  if S.map then
-    local t = S.map.name
-    screen_rect(0, 0, screen_text_width(t) + 2, 8, 1, true)
-    screen_text(1, 0, t, 0)
+  if S.popup and now < S.popup_until then
+    draw_popup()
   else
-    screen_text(0, 0, fit(pg.name, 76))
+    local x = draw_status()
+    if S.map then
+      local t = cut(S.map.name, x - 5)
+      screen_rect(0, 0, screen_text_width(t) + 2, 8, 1, true)
+      screen_text(1, 0, t, 0)
+    else
+      screen_text(0, 0, cut(pg.name, x - 3))
+    end
   end
-  local st = pg.index .. "/" .. pg.count
-  if S.cpu then
-    st = st .. "  " .. S.cpu .. "%"
-    if S.gov > 0 then st = st .. " G" .. S.gov end
-  end
-  screen_text(128 - screen_text_width(st), 0, st)
   screen_line(0, 9, 127, 9, 1)
   if S.matrix then
     draw_matrix(S.matrix, now)
@@ -273,7 +336,6 @@ local function redraw()
     end
   end
   draw_actions()
-  if S.popup and now < S.popup_until then draw_popup() end
   screen_refresh()
 end
 
@@ -283,7 +345,7 @@ local leds
 -- metro starts asking for a page again, since there is none.
 local function lose(why)
   S.page, S.popup, S.lost, S.cpu, S.matrix = nil, nil, why, nil, nil
-  S.acts, S.marks, S.map = {}, {}, nil
+  S.acts, S.marks, S.map, S.levels = {}, {}, nil, nil
   S.keys = {}
   leds()
   S.dirty = true
@@ -306,7 +368,10 @@ if frame then frame:start() end
 
 function leds()
   for k = 1, 16 do
-    local c = PALETTE[S.keys[k] or 1] or PALETTE[1]
+    -- 16 x a brightness on top of the colour: 0 full, else eighths
+    local v = S.keys[k] or 1
+    local c, by = PALETTE[v % 16] or PALETTE[1], v // 16
+    if by > 0 then c = {c[1] * by // 8, c[2] * by // 8, c[3] * by // 8} end
     if S.held[k] and (S.keys[k] or 1) <= 1 then c = PALETTE[2] end
     key_led(k, c[1], c[2], c[3])
   end
@@ -390,6 +455,8 @@ function event_sysex(b, port)
     else
       S.map = nil
     end
+  elseif cmd == CMD_LEVELS then
+    S.levels = {r.byte(), r.byte(), r.byte(), r.byte(), r.byte()}
   elseif cmd == CMD_POPUP then
     S.popup = {label = r.str(), value = r.str(), pos = r.byte(), kind = r.byte()}
     S.popup_until = get_time() + 1.0
@@ -429,6 +496,8 @@ local function accel(n, d)
   local kind = 0
   if n >= 5 and S.page and S.page.slots[n - 4] then kind = S.page.slots[n - 4].kind end
   -- on MOD MATRIX only E7 (the amount) is a level; the rest move a step
+  -- mapping: every knob is a depth, a choice's too
+  if S.map then kind = 1 end
   if S.matrix then kind = (n == 7 and S.matrix.col > 0) and 1 or 2 end
   if n == 1 or kind >= 2 or not cfg.accel or enc_steady or S.held[16] or S.pushed[n]
     or dt <= 0 then return d end

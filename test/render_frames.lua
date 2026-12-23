@@ -446,8 +446,8 @@ do
   for i, pg in ipairs(pappus.pages) do if pg.kind == "perform" then goto_page(i) end end
   params:set("macro1", 0.6); params:set("macro7", -0.3)
   settle(4, 0.3, true); shot("11 PERFORM")
-  macros.turn(1, "drive", -20); macros.turn(1, "s_wet", 30)
-  macros.turn(1, "p_wet", 10); macros.turn(1, "loss", 10); macros.turn(1, "k_wow", 10)
+  macros.turn(1, "drive", -40); macros.turn(1, "s_wet", 60)
+  macros.turn(1, "p_wet", 20); macros.turn(1, "loss", 20); macros.turn(1, "k_wow", 20)
   settle(4, 0.3, true); shot("11 PERFORM many")
   macros.clear(1); macro_arm(1)
   settle(4, 0.3, true); shot("11 PERFORM mapping")

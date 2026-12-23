@@ -67,7 +67,7 @@ function MC.depth(i, id)
   return m and m.d or nil
 end
 
--- d detents on a mapped knob: 2 % of its range each, 0.2 % fine. Returns the
+-- d detents on a mapped knob: 1 % of its range each, 0.2 % fine. Returns the
 -- depth, or nil if a macro can't move it.
 function MC.turn(i, id, d, fine)
   if not id or id:match("^macro%d") or not MC.can(id) then return nil end
@@ -76,7 +76,7 @@ function MC.turn(i, id, d, fine)
     m = { id = id, d = 0 }
     MC.map[i][#MC.map[i] + 1] = m
   end
-  m.d = util.clamp(util.round(m.d + d * (fine and 0.002 or 0.02), 0.002), -1, 1)
+  m.d = util.clamp(util.round(m.d + d * (fine and 0.002 or 0.01), 0.002), -1, 1)
   changed()
   MC.refresh()
   return m.d

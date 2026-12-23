@@ -43,7 +43,7 @@ for i = 1, MC.N do MC.clear(i) end
 params:set("r_verb", 0.2)
 tick()
 check(near(last["rverb"] and last["rverb"][1], 0.2), "VERB is not at its own setting")
-MC.turn(1, "r_verb", 25)                       -- 50 %
+MC.turn(1, "r_verb", 50)                       -- 50 %
 check(near(last["rverb"][1], 0.2), "a macro at 0 changed VERB")
 params:set("macro1", 1)
 check(near(params:get("r_verb"), 0.2), "a macro moved the setting")
@@ -56,7 +56,7 @@ params:set("macro1", 0.4)
 params:set("r_verb", 0.3); tick()
 check(near(last["rverb"][1], 0.5), "turning VERB lost the macro's offset: " .. last["rverb"][1])
 -- two add up, bypass doesn't touch them
-MC.turn(2, "r_verb", 10)
+MC.turn(2, "r_verb", 20)
 params:set("macro2", 1); tick()
 check(near(pval("r_verb"), 0.7), "two macros do not add up")
 params:set("mod_bypass", 2); tick()
@@ -76,7 +76,7 @@ check(hi - lo > 0.1, "an LFO on a macro does not move VERB: " .. lo .. " " .. hi
 params:set("lfo1_d1", 1); params:set("lfo1_a1", 0); tick()
 
 -- a button
-MC.turn(9, "m_lock", 50)
+MC.turn(9, "m_lock", 100)
 MC.press(9, 1)
 check(pval("m_lock") == 2 and params:get("m_lock") == 1, "a button did not hold LOCK")
 MC.press(9, 0)
@@ -98,7 +98,7 @@ goto_page_index(target)
 local id = pappus.pages[target].cells[current_cell()].id
 local v0 = params:get(id)
 enc(2, 5)
-check(near(MC.depth(MC.armed, id), 0.1), "E2 on another page did not map " .. id)
+check(near(MC.depth(MC.armed, id), 0.05), "E2 on another page did not map " .. id)
 check(params:get(id) == v0, "mapping also turned it")
 long(2)
 check(MC.depth(MC.armed, id) == nil, "long K2 did not unmap")
@@ -158,10 +158,10 @@ end
 -- kept
 params:set("macro3_name", "MINE\n too long a name")
 check(MC.names[3] == "MINE too", "the name is '" .. MC.names[3] .. "'")
-MC.turn(3, "drive", -20)
+MC.turn(3, "drive", -40)
 params.action_write("x.pset", "x", "07")
 MC.clear(3)
-MC.turn(3, "crush", 10)
+MC.turn(3, "crush", 20)
 cleanup()
 mock.install("lib/Engine_Pappus.sc")
 dofile("pappus.lua")

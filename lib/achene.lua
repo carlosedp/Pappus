@@ -21,7 +21,8 @@
 --   non-commercial use; 50 41 is "PA"). Strings are 7-bit ASCII, ended by 0.
 --     01 PAGE    index, count, name, then 8 slots of: label, value, pos, kind
 --     02 VALUE   slot (1-8), value, pos, kind
---     03 KEYS    16 colours, one per key (see COLOURS below)
+--     03 KEYS    16 colours, one per key (see COLOURS below), plus 16 x a
+--                brightness: 0 full, 1-7 that many eighths
 --     04 STATUS  cpu %, governor level, LITE (0/1); every second, changed or
 --                not, so achene can tell when pappus has gone quiet
 --     05 POPUP   label, value, pos, kind: one of the global encoders moved,
@@ -43,7 +44,10 @@
 --                parameter's range (0-100). Let go: 0. While a macro is
 --                mapped (PERFORM held) the first byte is 2, and the name is
 --                the whole title.
---   A controller that doesn't know a command skips it, so 08-0A can be
+--     0B LEVELS  where E2, E3 and E4 are (0-127 each), then what each swarm's
+--                buffer is doing: 0 there is no such swarm, 1 no input, 2
+--                recording, 3 held (locked, or SOS full), 4 playing a file
+--   A controller that doesn't know a command skips it, so 08-0B can be
 --   missing on an old one.
 --   pos is 0-127; kind 0 a level, 1 bipolar (drawn from the middle), 2 a
 --   choice (no bar), 3 a switch, 4 whole steps (a level, as VOICES). achene
@@ -91,7 +95,7 @@ local A = {}
 
 local SYSEX = { 0xF0, 0x7D, 0x50, 0x41 }
 local CMD = { PAGE = 1, VALUE = 2, KEYS = 3, STATUS = 4, POPUP = 5, BYE = 6,
-              MATRIX = 7, ACTIONS = 8, MARKS = 9, MAP = 10 }
+              MATRIX = 7, ACTIONS = 8, MARKS = 9, MAP = 10, LEVELS = 11 }
 local CC_ENC, CC_PUSH, CC_KEY, CC_HELLO = 0, 20, 40, 100
 local SHIFT, MOD, TEMP, SWARM, PERFORM = 16, 15, 14, 9, 10
 local TAP = 0.35   -- s: shorter is a tap, and two within it a double tap
@@ -280,7 +284,8 @@ local S = {
   rev = {},         -- REVERSE as it was before K3 turned it full on, per swarm
   map = nil,        -- MOD held: { t, used, picked, ids }; PERFORM: macro too
   temp = nil,       -- TEMP: { vals = { {id, value}, ... }, latched, t }
-  sent_acts = "", sent_marks = "", sent_map = "",
+  lights = { beat = false, input = 0, swing = 0 },   -- see read_lights
+  sent_levels = "", sent_acts = "", sent_marks = "", sent_map = "",
 }
 A.state = S   -- for tests
 
@@ -600,7 +605,7 @@ local function switch_acts(set)
           if z ~= 1 then return end
           if S.map then S.map.used = true end
           local gone = MC.unmap(MC.sel, a.id)
-          if not gone then MC.turn(MC.sel, a.id, 50) end   -- 50 detents: 100 %
+          if not gone then MC.turn(MC.sel, a.id, 100) end   -- 100 detents: 100 %
           say(MC.label(MC.sel) .. " > " .. a.label, gone and "REMOVED" or "MAPPED")
         end }
     end
@@ -721,9 +726,55 @@ local function send_map(force)
   end
 end
 
+-- what a swarm's buffer is doing (LEVELS)
+local function swarm_state(p)
+  local src = params:get(p .. "_src")
+  if src == 5 then return 4 end
+  if pval(p .. "_lock") == 2 or (src > 1 and pval(p .. "_sos") >= 1) then return 3 end
+  return src > 1 and 2 or 1
+end
+
+local function send_levels(force)
+  local t = {}
+  for n = 2, 4 do
+    local id = S.globals[n][1]
+    local at = A.mod and A.mod(id) or params:get_raw(id)
+    t[n - 1] = math.floor(util.clamp(at, 0, 1) * 127 + 0.5)
+  end
+  t[4] = swarm_state("m")
+  t[5] = LITE and 0 or swarm_state("n")
+  local key = table.concat(t, ",")
+  if force or key ~= S.sent_levels then
+    S.sent_levels = key
+    sysex(CMD.LEVELS, t)
+  end
+end
+
 -- ---------------------------------------------------------------------------
 -- the keys' lights
 -- ---------------------------------------------------------------------------
+
+-- Three keys move by themselves: K9 beats, K5 has the input's level (red:
+-- clipping) and K15 the picked source's swing. In few steps, so a message
+-- goes out only when one can be seen to change.
+local function read_lights()
+  local L = S.lights
+  local beat = (A.beat and A.beat()) or false
+  local input, swing = 0, 0
+  if A.input and (params:get("m_src") > 1 and params:get("m_src") < 5
+      or not LITE and params:get("n_src") > 1 and params:get("n_src") < 5) then
+    local p = A.input()
+    input = p >= 0.98 and 5 or math.min(4, math.floor(math.sqrt(p) * 4.5))
+  end
+  local M = A.matrix
+  if M and M.routed(M.src) then
+    swing = 1 + math.floor(util.clamp(M.live(M.src), 0, 1) * 4 + 0.5)
+  end
+  if beat ~= L.beat or input ~= L.input or swing ~= L.swing then
+    L.beat, L.input, L.swing = beat, input, swing
+    S.keys_dirty = true
+  end
+end
 
 -- MOD or PERFORM held: the modules the source or macro already reaches
 local function mapped_keys()
@@ -754,10 +805,18 @@ local function key_colours()
     if mapped then k[n] = mapped[n] and (macro and C.WHITE or C.MAGENTA) or C.DIM
     else k[n] = (cur == n) and col or C.DIM end
   end
-  if not LITE then k[SWARM] = S.swarm == 2 and C.CYAN or C.GREEN end
+  local L = S.lights
+  if not mapped then
+    if L.input == 5 then k[5] = C.RED
+    elseif L.input > 0 and cur ~= 5 then k[5] = C.AMBER + 16 * L.input end
+  end
+  -- LITE has one swarm, so K9 is only the beat
+  if LITE then k[SWARM] = L.beat and C.DIM or C.OFF
+  else k[SWARM] = (S.swarm == 2 and C.CYAN or C.GREEN) + (L.beat and 0 or 32) end
   k[TEMP] = S.temp and C.AMBER or C.DIM
   if macro then k[PERFORM] = C.WHITE end
   k[MOD] = ((S.map and not macro) or cur == MOD) and C.MAGENTA or C.DIM
+  if k[MOD] == C.DIM and L.swing > 0 then k[MOD] = C.MAGENTA + 16 * L.swing end
   k[SHIFT] = S.held[SHIFT] and C.WHITE or C.DIM
   return k
 end
@@ -847,6 +906,7 @@ function A.tick()
     send_actions(true)
     send_marks(true)
     send_map(true)
+    send_levels(true)
     send_keys(true)
     send_status(true)
     return
@@ -860,7 +920,11 @@ function A.tick()
   -- the keys follow a press here at once, a change on the norns within 0.2 s
   S.n = S.n + 1
   -- LFOs move all the time: 12 a second is smooth enough, and half the work
-  if S.n % 2 == 0 and not pg.matrix then send_marks(false) end
+  if S.n % 2 == 0 then
+    if not pg.matrix then send_marks(false) end
+    send_levels(false)
+  end
+  read_lights()
   if S.keys_dirty or S.n % 5 == 0 then
     S.keys_dirty = false
     send_actions(false)
@@ -1338,6 +1402,7 @@ function A.setup(opts)
   A.dice_fn = opts.dice
   A.matrix, A.macros = opts.matrix, opts.macros
   A.turn_fn = opts.turn
+  A.input, A.beat = opts.input, opts.beat
   A.mod, A.show, A.temp, A.load = opts.mod, opts.show, opts.temp, opts.load
   A.clear, A.tempo_locked, A.snap = opts.clear, opts.tempo_locked, opts.snap
   build_pages()

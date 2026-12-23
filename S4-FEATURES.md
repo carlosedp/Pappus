@@ -120,23 +120,22 @@ everything idle): none (Lua only) · low · medium · high.
 ## Screens, layout and feedback
 
 Ideas from going through every screen as rendered on the desktop
-(2026-12-23). To be discussed with the owner before any of it is built. All
-Lua, no DSP; on the norns, drawing costs CPU, so measure on the Pi 3.
+(2026-12-23). The owner agreed to start with achene's. All Lua, no DSP; on the norns, drawing costs CPU, so measure on the Pi 3.
 
 |     | where  | what is weak now | idea | effort |
 | --- | ------ | ---------------- | ---- | ------ |
 | [ ] | both   | Names and order differ: RATE / TIME, FEEDBK / FDBK, POSN / POS, LEVEL / OUT, and the cells sit in other places | One name and one order for each parameter on both | M |
-| [ ] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light | S |
+| [ ] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light. **Done on achene** (top line); the norns is left | S |
 | [ ] | norns  | The names of cells that aren't selected are very dim | Raise their level; check on the real screen | S |
 | [ ] | norns  | Only the selected cell shows its value | The value in place of the name for a moment on any control that moves, from achene, MIDI or a macro too | S |
 | [ ] | norns  | The waveform's hints (RAISE SOS FOR GRAINS) are drawn over the waveform and the grains | Their own line, or only while the band is empty | S |
 | [ ] | norns  | SNAPSHOTS: 120 slots, near invisible when empty, and only a number for each | Brighter slots, the last one loaded marked, names | M |
 | [ ] | norns  | MODNI pages don't say what DEST A and B are until selected | The destinations' names beside the waves | S |
 | [ ] | norns  | PERFORM doesn't show the four buttons, or let them be mapped | A row for them, and a way to select them | S |
-| [ ] | achene | A popup covers most of the page, the neighbours of the knob included | One line at the top or bottom, with the value large only where it is needed | S |
+| [x] | achene | A popup covers most of the page, the neighbours of the knob included | One line at the top or bottom, with the value large only where it is needed **Done:** it takes the top line's place for a second. | S |
 | [ ] | achene | Every page is eight numbers; the pictures are only on the norns | A picture for the pages that need one: the buffer with its window and playhead, the euclid steps, the LFO's wave, the delay's taps | L |
-| [ ] | achene | SOS 1, SOS 2 and OUT can't be seen without turning them | Three small bars in the top line, in place of the page count | S |
-| [ ] | achene | The keys' lights only say on or off | The beat on one key, the input level on K5, the source's movement on K15 | S |
+| [x] | achene | SOS 1, SOS 2 and OUT can't be seen without turning them | Three small bars in the top line, in place of the page count **Done:** upright bars. | S |
+| [x] | achene | The keys' lights only say on or off | The beat on one key, the input level on K5, the source's movement on K15 **Done:** K9, K5 (red: clipping) and K15. | S |
 
 ---
 
@@ -144,12 +143,12 @@ Lua, no DSP; on the norns, drawing costs CPU, so measure on the Pi 3.
 
 1. ~~**Tape playback + varispeed.**~~ Done.
 2. ~~**achene's module layout**: modules, actions, push for a second value,
-   hold MOD to map, TEMP, the norns following.~~ Done 2026-12-23, not yet
-   tried on the hardware.
+   hold MOD to map, TEMP, the norns following.~~ Done and tried on the
+   hardware 2026-12-23.
 3. ~~**Macros + assignable punch-ins.**~~ Done 2026-12-23, not yet tried on
    the hardware.
-4. **Screens, layout and feedback** (above): first a try of 2 and 3 on the
-   hardware, then agree on the list and do the small ones, before steps 5 and
+4. **Screens, layout and feedback** (above): the small ones,
+   achene's first (under way), then the norns', before steps 5 and
    6 add more to every screen. achene's pictures can come later.
 5. **Quick, quantised snapshot launch**, and Program Change.
 6. **Loop recording** (REC / OVERDUB).
