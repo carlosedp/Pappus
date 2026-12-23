@@ -210,7 +210,8 @@ position to control rate: that smears dense 1× clouds (measured).
    what the header shows for a cell; `cells_moved`/`cell_short` put it on a
    cell that something else moved, for a second. `swarm_state`/`draw_state`
    are the buffer marks. PERFORM's buttons are cells 9-12, drawn by
-   `draw_perform`. `test/screen_test.lua` reads the draw calls back.
+   `draw_perform`. Names are the norns', the order is achene's (owner's
+   choice), and `screen_test` compares them. It also reads the draw calls back.
 
    Update `achene/MANUAL.md` and its images with every change to achene or to
    what its pages show (owner's request).

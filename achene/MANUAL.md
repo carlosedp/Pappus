@@ -15,7 +15,7 @@ norns shows it, and the norns shows the picture that goes with it.
 | ---------- | --------------------------------------------------------------------------------- |
 | Modules    | MATERIAL, GRAIN, RESONATOR, COLOUR and SPACE, a key each                          |
 | Actions    | K1–K4 change with the page, and are named along the bottom of the screen          |
-| Always     | SOS 1, SOS 2 and OUT on E2–E4, whatever page is up                                |
+| Always     | SOS 1, SOS 2 and LEVEL on E2–E4, whatever page is up                                |
 | Modulation | hold MOD and turn a knob: how far you turn is how deep it goes                    |
 | TEMP       | hold it, change anything, let go: everything is back as it was                    |
 | Performing | eight macros and four punch-in buttons, snapshots, dice with undo                 |
@@ -105,7 +105,7 @@ part of a pset, since they're about your setup, not a sound).
 
 ```
  E1    E2    E3    E4        E5    E6    E7    E8     K15 MOD
- page  SOS1  SOS2  OUT       E9    E10   E11   E12    K16 SHIFT
+ page  SOS1  SOS2  LEVEL     E9    E10   E11   E12    K16 SHIFT
 
  [      screen      ]        K5    K6    K7    K8     K13
                              MATER GRAIN RESON COLOUR SPACE
@@ -119,7 +119,7 @@ part of a pset, since they're about your setup, not a sound).
 | E1                   | the page: clockwise forward, anticlockwise back                                 |
 | E2                   | swarm 1's SOS, on every page                                                    |
 | E3                   | swarm 2's SOS (on LITE: swarm 1's SWARM)                                        |
-| E4                   | OUT, the output level                                                           |
+| E4                   | LEVEL, the output level                                                         |
 | E5–E12               | the page's eight parameters: E5–E8 the top row, E9–E12 the bottom, as on screen |
 | E5–E12, push + turn  | the parameter's second value, where its name has a dot; otherwise a fine turn   |
 | E5–E12 + SHIFT       | a fine turn                                                                     |
@@ -153,7 +153,7 @@ where it is until you turn it from achene; nothing jumps.
   - what each swarm's buffer is doing, swarm 1 first: a **hollow square**, no
     input; a **dot**, recording; **two bars**, held (LOCK, or SOS full); a
     **triangle**, playing a file
-  - three upright bars: where **E2**, **E3** and **E4** are (SOS 1, SOS 2, OUT)
+  - three upright bars: where **E2**, **E3** and **E4** are (SOS 1, SOS 2, LEVEL)
   - the norns' CPU load and, when pappus's CPU governor is holding back, its
     step (G2). See "performance" in pappus's README for the governor.
 - **The grid** matches the encoders: four columns, two rows, E5 at the top
@@ -207,7 +207,9 @@ K5 and K6 show the swarm **K9** has picked. On a swarm's page, K9 goes to
 the same page of the other swarm. Swarm 2 has the same pages as swarm 1;
 they aren't there on [LITE](#lite).
 
-Where a name differs from the norns', the norns' is in brackets.
+Names are the norns' own, and a control sits in the same place on both
+screens. Where the norns' pages have a cell achene's haven't (DRY IN, SOS), it
+stands where achene has something the norns reaches another way.
 
 ### SWARM 1 BUFFER
 
@@ -271,7 +273,7 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E6 | STRUCT | the partials: harmonic at 0, stretched towards bell above, gong below |  |
 | E7 | BRIGHT | brightness |  |
 | E8 | DAMP | ring time: short colours what goes through, long keeps ringing |  |
-| E9 | POS | (POSN) where the resonator is struck: the middle is hollow, the edge full |  |
+| E9 | POSN | where the resonator is struck: the middle is hollow, the edge full |  |
 | E10 | MODEL | MODAL or STRING |  |
 | E11 | GRAIN | grit that rides on how loud the grains are | its type |
 | E12 | WET | how much of the resonator you hear |  |
@@ -293,12 +295,12 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
-| E5 | TIME | (RATE) the delay's rate: 50 is the grains' own, below divides, above multiplies | taps follow the grains, on or off |
-| E6 | FDBK | (FEEDBK) feedback |  |
+| E5 | RATE | the delay's rate: 50 is the grains' own, below divides, above multiplies | taps follow the grains, on or off |
+| E6 | FEEDBK | feedback |  |
 | E7 | SPREAD | how the taps spread | their pitch spread |
 | E8 | EUCLID | how many of the taps play, in a euclidean pattern | its length |
 | E9 | TILT | a tilt EQ on the delay | LOW, MID or HIGH |
-| E10 | DIFF | (DIFFUS) diffusion: the taps smear into a wash |  |
+| E10 | DIFFUS | diffusion: the taps smear into a wash |  |
 | E11 | WET | how much of the delay you hear |  |
 | E12 | VERB | reverb amount, as on SPACE |  |
 
@@ -311,7 +313,7 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E7 | SHINE | shimmer: part of the tail is pitched up and fed back in | the interval |
 | E8 | COMP | the master compressor |  |
 | E9 | LIMIT | the limiter's ceiling |  |
-| E10 | OUT | (LEVEL) the output level, also on E4 |  |
+| E10 | LEVEL | the output level, also on E4 |  |
 | E11 | BPM | the tempo, unless something else is the clock |  |
 | E12 | DICE | how far a dice roll moves each parameter: see [Dice](#dice) |  |
 
@@ -397,14 +399,14 @@ source last picked:
 
 | knob | LFO 1–8                                               | ENV                  |
 | ---- | ----------------------------------------------------- | -------------------- |
-| E5   | RATE                                                  | ATK, attack          |
-| E6   | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE          | REL, release         |
+| E5   | RATE                                                  | ATTACK               |
+| E6   | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE          | RELEAS, release      |
 | E7   | PHASE                                                 | SRC, what it follows |
 | E8   | MACH: how much a STEP or GLIDE pattern repeats itself | SENS, sensitivity    |
-| E9   | DEST.A, the first destination                         | the same             |
-| E10  | AMT.A, its amount                                     | the same             |
-| E11  | DEST.B, the second                                    | the same             |
-| E12  | AMT.B                                                 | the same             |
+| E9   | DEST A, the first destination                         | the same             |
+| E10  | AMT A, its amount                                     | the same             |
+| E11  | DEST B, the second                                    | the same             |
+| E12  | AMT B                                                 | the same             |
 
 AMT is the norns' own number for the depth. It's gentler near the middle: an
 amount of 0.50 is a depth of 13 %.
@@ -516,7 +518,7 @@ again walks further from it.
 **SHIFT + K2** undoes the last roll. While you hold SHIFT, K2 is white if
 there's one to undo.
 
-A roll never touches BUFFR, SRC, OUT, the limiter, the switches, LFO HOLD,
+A roll never touches BUFFR, SRC, LEVEL, the limiter, the switches, LFO HOLD,
 LFO BYPASS, a modulation's destination or DICE itself, even on a page that shows them.
 
 This is the same dice as the norns' (hold K1, press K3), but it rolls

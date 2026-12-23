@@ -438,6 +438,10 @@ local PAGES = {
   -- belongs to granulator 2 - so the badge down the left of the visualiser
   -- says "G2" rather than a bare numeral. A bare 2 next to a header reading
   -- GRAINSWARM 3 is a puzzle; the G answers it.
+  --
+  -- THE ORDER OF THE CELLS is achene's (lib/achene.lua): a control sits in the
+  -- same place on both screens. Where a page here has one achene's hasn't
+  -- (DRY IN, SOS), it takes the slot of the one that is missing here.
   {
     name = "GRAINSWARM",
     short = "GR.SW",
@@ -449,11 +453,11 @@ local PAGES = {
     rows = 2,
     cells = {
       { id = "m_pitch",   label = "PITCH",  mode = "m_scale" },
-      { id = "m_rate",    label = "RATE",   alt  = "m_rate_free" },
       { id = "m_size",    label = "SIZE"   },
-      { id = "m_contour", label = "SHAPE",  bipolar = true, alt = "m_reverse" },
-      { id = "m_scan",    label = "SLIDE",  mode = "m_scan_mode" },
+      { id = "m_rate",    label = "RATE",   alt  = "m_rate_free" },
       { id = "m_spray",   label = "SPRAY",  mode = "m_spray_mode" },
+      { id = "m_scan",    label = "SLIDE",  mode = "m_scan_mode" },
+      { id = "m_contour", label = "SHAPE",  bipolar = true, alt = "m_reverse" },
       { id = "m_sos", alt = "m_tilt",     label = "SOS"    },
       { id = "m_swarm",   label = "SWARM",  mode = "m_swarm_mode" },
     },
@@ -483,12 +487,12 @@ local PAGES = {
       { id = "m_win_start", label = "WIN.ST" },
       { id = "m_win_end",   label = "WIN.EN" },
       { id = "m_voices",    label = "VOICES" },
-      { id = "m_vspread",   label = "V.SPRD", mode = "m_scale" },
       -- the three euclidean controls sit together, in the order you reach for
       -- them: how dense, how long, how far each voice is rotated
       { id = "m_euclid",    label = "EUCLID" },
       { id = "m_elen",      label = "LEN"    },
       { id = "m_strum",     label = "PHASE"  },
+      { id = "m_vspread",   label = "V.SPRD", mode = "m_scale" },
     },
   },
   {
@@ -505,6 +509,7 @@ local PAGES = {
       -- It is the same parameter twice, which is the point: you can reach it
       -- from wherever you are and it can only ever say one thing.
       { id = "n_pitch",   label = "PITCH",  mode = "m_scale" },
+      { id = "n_size",    label = "SIZE"   },
       -- RATE, and it is GRAINSWARM 2'S OWN by default. The division list has
       -- one extra entry on the end, LINK, and choosing it hands the rate back
       -- to GRAINSWARM 1 as a ratio which E3 then sets - the same idiom as
@@ -513,10 +518,9 @@ local PAGES = {
       -- the only time this cell belongs to something else.
       { id = "n_rate_div", alt = "n_rate", label = "RATE",
         linkwhen = "n_rate_div" },
-      { id = "n_size",    label = "SIZE"   },
-      { id = "n_contour", label = "SHAPE",  bipolar = true, alt = "n_reverse" },
-      { id = "n_scan",    label = "SLIDE",  mode = "n_scan_mode" },
       { id = "n_spray",   label = "SPRAY",  mode = "n_spray_mode" },
+      { id = "n_scan",    label = "SLIDE",  mode = "n_scan_mode" },
+      { id = "n_contour", label = "SHAPE",  bipolar = true, alt = "n_reverse" },
       { id = "n_sos", alt = "n_tilt",     label = "SOS"    },
       { id = "n_swarm",   label = "SWARM",  mode = "n_swarm_mode" },
     },
@@ -545,10 +549,10 @@ local PAGES = {
       { id = "n_win_start", label = "WIN.ST" },
       { id = "n_win_end",   label = "WIN.EN" },
       { id = "n_voices",    label = "VOICES" },
-      { id = "n_vspread",   label = "V.SPRD", mode = "m_scale" },
       { id = "n_euclid",    label = "EUCLID" },
       { id = "n_elen",      label = "LEN"    },
       { id = "n_strum",     label = "PHASE"  },
+      { id = "n_vspread",   label = "V.SPRD", mode = "m_scale" },
     },
   },
   {
@@ -561,15 +565,15 @@ local PAGES = {
     toggle = "p_freeze",
     rows = 2,
     cells = {
-      -- The dual feed, first on the page. Two bars in one cell: E2 is how
-      -- much GRAINSWARM 1 enters this stage, E3 how much GRAINSWARM 2. Set
-      -- one to zero and that granulator skips this module.
-      { id = "p_in1", alt = "p_in2", label = "DRY IN", dual = true },
       { id = "p_freq",      label = "FREQ",   mode = "p_freqmode" },
       { id = "p_structure", label = "STRUCT", mode = "p_model", bipolar = true },
       { id = "p_bright",    label = "BRIGHT" },
       { id = "p_damp",      label = "DAMP"   },
       { id = "p_pos",       label = "POSN"   },
+      -- The dual feed. Two bars in one cell: E2 is how much GRAINSWARM 1
+      -- enters this stage, E3 how much GRAINSWARM 2. Set one to zero and that
+      -- granulator skips this module.
+      { id = "p_in1", alt = "p_in2", label = "DRY IN", dual = true },
       { id = "p_grain",     label = "GRAIN", mode = "p_grain_type" },
       { id = "p_wet",       label = "WET"    },
     },
@@ -580,14 +584,14 @@ local PAGES = {
     toggle = "s_hold",
     rows = 2,
     cells = {
-      { id = "s_in1", alt = "s_in2", label = "DRY IN", dual = true },
-      { id = "s_euclid",   label = "EUCLID", mode = "s_steps" },
       { id = "s_rate",     label = "RATE",   mode = "s_link" },
-      { id = "s_spread",   label = "SPREAD", mode = "s_pspread" },
       { id = "s_feedback", label = "FEEDBK" },
+      { id = "s_spread",   label = "SPREAD", mode = "s_pspread" },
+      { id = "s_euclid",   label = "EUCLID", mode = "s_steps" },
       { id = "s_tilt",     label = "TILT",   mode = "s_tilt_mode", bipolar = true },
       { id = "s_diffuse",  label = "DIFFUS" },
       { id = "s_wet",      label = "WET"    },
+      { id = "s_in1", alt = "s_in2", label = "DRY IN", dual = true },
     },
   },
   {
@@ -600,17 +604,17 @@ local PAGES = {
       -- crush left behind. The page used to read LOSS then CRUSH, which was
       -- the order the graph ran them in when they were parallel and is now a
       -- lie about the chain.
-      { id = "k_in1", alt = "k_in2", label = "DRY IN", dual = true },
       { id = "drive",       label = "DRIVE"  },
       { id = "crush",       label = "CRUSH", mode = "crush_mode" },
       { id = "loss",        label = "LOSS"   },
-      { id = "noise",       label = "NOISE", mode = "noise_type" },
-      { id = "noise_decay", label = "N.DEC", alt = "noise_dyn" },
-      { id = "noise_tone",  label = "N.TONE" },
       -- WET is gone: COLOUR is always wet, because a colour stage you can
       -- turn down is BYPASS with extra steps and BYPASS is the toggle on this
       -- very page. WOW inherits the knob.
       { id = "k_wow",       label = "WOW"    },
+      { id = "noise",       label = "NOISE", mode = "noise_type" },
+      { id = "noise_decay", label = "N.DEC", alt = "noise_dyn" },
+      { id = "noise_tone",  label = "N.TONE" },
+      { id = "k_in1", alt = "k_in2", label = "DRY IN", dual = true },
     },
   },
   { name = "MODNI_LFO_PAGES" },   -- placeholder, expanded below
@@ -622,9 +626,9 @@ local PAGES = {
     cols = 3,
     rows = 2,
     cells = {
-      { id = "env_src",  label = "SRC"     },
       { id = "env_atk",  label = "ATTACK"  },
       { id = "env_rel",  label = "RELEASE" },
+      { id = "env_src",  label = "SRC"     },
       { id = "env_sens", label = "SENS"    },
       { id = "env_a1",   label = "DEST A",  mode = "env_d1", bipolar = true },
       { id = "env_a2",   label = "DEST B",  mode = "env_d2", bipolar = true },
@@ -645,11 +649,6 @@ local PAGES = {
     toggle = "mx_dim",
     rows = 2,
     cells = {
-      -- SIGNAL is the routing page now, not a mixer. The per-module faders
-      -- are gone: how loud a module is in the mix is decided by how much is
-      -- fed into it, which is one idea instead of two that fight.
-      { id = "o_in1", alt = "o_in2", label = "DRY IN", dual = true },
-      { id = "mx_comp",  label = "COMP"  },
       -- VERB, after COMP: a compressor holds the DRY mix together, and does
       -- not know a reverb tail from a transient, so it runs first and VERB
       -- gets whatever it leaves behind. E2 is wet/dry, E3 is TIME - size and
@@ -657,7 +656,12 @@ local PAGES = {
       -- shimmer send, with its interval (an octave, a fifth, or the current
       -- SCALE's own fifth) on its mode.
       { id = "r_verb",    label = "VERB", alt = "r_decay" },
+      -- SIGNAL is the routing page now, not a mixer. The per-module faders
+      -- are gone: how loud a module is in the mix is decided by how much is
+      -- fed into it, which is one idea instead of two that fight.
+      { id = "o_in1", alt = "o_in2", label = "DRY IN", dual = true },
       { id = "r_shimmer", label = "SHINE", mode = "r_shimmer_mode" },
+      { id = "mx_comp",  label = "COMP"  },
       { id = "mx_limit", label = "LIMIT" },
       { id = "mx_out",   label = "LEVEL" },
       -- BPM lived on TRIQ, and TRIQ is gone. This is the plumbing page now,
@@ -5659,6 +5663,10 @@ function draw_swarm_badge(w, top, h)
 
   -- Above the numeral, what this swarm's buffer is doing (draw_state): the
   -- one thing about a swarm worth seeing whichever cell is selected.
+  -- On black, apart from the plate: a dot straight over a 1 is an i.
+  screen.level(0)
+  screen.rect(x0 + 1, top + 1, SWB_W - 2, 7)
+  screen.fill()
   draw_state(x0 + 3, top + 2, swarm_state(w))
 
   -- The numeral, drawn as a filled seven-segment digit rather than as text.

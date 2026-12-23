@@ -11,6 +11,8 @@
 --   * swarm_state: no input, recording, held, a file
 --   * PERFORM's buttons: E1 reaches them, E2 holds one in and lets it go,
 --     K3 maps one; dice leaves them alone
+--   * a control has one name on the norns and achene, and one place on the
+--     pages that go together
 --   * SNAPSHOTS marks the slot last saved or loaded
 
 package.path = "test/?.lua;" .. package.path
@@ -132,6 +134,40 @@ params:set("dice_amount", 1)
 dice_roll({ "macro9", "macro10", "macro1" }, 1)
 check(params:get("macro9") == 0 and params:get("macro10") == 0, "dice pressed a button")
 params:set("macro1", 0)
+
+-- one name and one place on both screens. achene cuts RELEASE to six letters,
+-- splits a DEST cell into destination and amount, and names what it repeats
+-- for each swarm (RES 1, DLY 1).
+do
+  local names, where = {}, {}
+  for _, ap in ipairs(achene.state.pages) do
+    for i, sl in ipairs(ap.slots) do
+      if sl[1] and ap.acts ~= "signal" then
+        names[sl[1]] = sl[2]
+        where[ap.name .. "/" .. sl[1]] = i
+      end
+    end
+  end
+  local n = 0
+  for _, pg in ipairs(pappus.pages) do
+    for _, c in ipairs(pg.cells) do
+      local a = names[c.id]
+      if a and not c.id:find("_a%d$") then
+        n = n + 1
+        check(a == c.label:sub(1, 6), c.id .. " is " .. c.label .. " on the norns, " .. a .. " on achene")
+      end
+    end
+  end
+  check(n > 40, "only " .. n .. " names compared")
+  for kind, name in pairs({ grain = "SWARM 1 GRAIN", spettru = "RESONATOR", delay = "DELAY",
+                            shader = "COLOUR", hallat = "SPACE", perform = "PERFORM" }) do
+    local _, pg = page_of(kind)
+    for i, c in ipairs(pg.cells) do
+      local at = where[name .. "/" .. c.id]
+      check(not at or at == i, name .. ": " .. c.id .. " is " .. i .. " on the norns, " .. tostring(at) .. " on achene")
+    end
+  end
+end
 
 -- the slot last saved is solid: one filled 12 on the page
 goto_kind("ritratt")

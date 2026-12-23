@@ -8,7 +8,7 @@
 -- On the norns: PARAMS > ACHENE: achene control auto (or on, with achene
 -- device = this controller's MIDI port), channel = cfg.ch below (16).
 --
--- E1        page                E2-E4   SOS 1, SOS 2 (LITE: SWARM), OUT
+-- E1        page                E2-E4   SOS 1, SOS 2 (LITE: SWARM), LEVEL
 -- E5-E12    the page's parameters, as drawn; push and turn: the second value
 --           (marked with a dot by the name), or fine where there is none
 -- K1-K4     what the bottom of the screen says

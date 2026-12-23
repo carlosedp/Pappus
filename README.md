@@ -257,7 +257,7 @@ The full manual is [achene/MANUAL.md](achene/MANUAL.md).
 | control | does |
 |---|---|
 | E1 | page |
-| E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), OUT, on any page (three small bars in the top line) |
+| E2, E3, E4 | SOS 1, SOS 2 (LITE: SWARM), LEVEL, on any page (three small bars in the top line) |
 | E5–E12 | the page's eight parameters; push and turn for the second value (a mode, a scale), or for fine steps where there is none. A fast turn goes further (up to 8 steps a detent); choices and counts always go one at a time |
 | K1–K4 | the page's actions, named along the bottom of achene's screen: LOAD, TAPE, REV and LOCK on a swarm; FREEZE, HOLD, BYP and so on elsewhere |
 | K5, K6, K7, K8, K13 | the modules: MATERIAL, GRAIN, RESONATOR, COLOUR, SPACE; again: the module's next page |

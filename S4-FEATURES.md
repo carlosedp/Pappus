@@ -124,7 +124,7 @@ Ideas from going through every screen as rendered on the desktop
 
 |     | where  | what is weak now | idea | effort |
 | --- | ------ | ---------------- | ---- | ------ |
-| [ ] | both   | Names and order differ: RATE / TIME, FEEDBK / FDBK, POSN / POS, LEVEL / OUT, and the cells sit in other places | One name and one order for each parameter on both | M |
+| [x] | both   | Names and order differ: RATE / TIME, FEEDBK / FDBK, POSN / POS, LEVEL / OUT, and the cells sit in other places | One name and one order for each parameter on both: **done**, the norns' names in achene's order (owner's choice). | M |
 | [x] | both   | Nothing constant says whether a swarm is recording, locked, holding a file or has no input | A small state mark per swarm, always in the same place; on achene also K9's or K5's light. **Done on achene** (top line); the norns is left **Done on the norns too**: after the page's name, and on a GRAINSWARM page above its numeral. | S |
 | [x] | norns  | The names of cells that aren't selected are very dim | Raise their level; check on the real screen **Done:** 4 to 7 of 15. | S |
 | [x] | norns  | Only the selected cell shows its value | The value in place of the name for a moment on any control that moves, from achene, MIDI or a macro too **Done**, for one second; several moving at once (a snapshot) don't. A macro moves no setting, so it doesn't count. | S |
@@ -148,8 +148,8 @@ Ideas from going through every screen as rendered on the desktop
 3. ~~**Macros + assignable punch-ins.**~~ Done 2026-12-23, not yet tried on
    the hardware.
 4. **Screens, layout and feedback** (above): the small ones,
-   on both (done 2026-12-23, not yet tried on the hardware) and
-   one name and order for each parameter, before steps 5 and
+   on both and one name and order for each parameter (done 2026-12-23, not
+   yet tried on the hardware), before steps 5 and
    6 add more to every screen. achene's pictures can come later.
 5. **Quick, quantised snapshot launch**, and Program Change.
 6. **Loop recording** (REC / OVERDUB).

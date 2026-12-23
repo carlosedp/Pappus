@@ -64,7 +64,7 @@
 -- THE LAYOUT: four keys under the screen that do what the screen says, and a
 -- row of five under the parameter encoders, one per module.
 --
---   E1  page          E2  SOS 1         E3  SOS 2 (LITE: SWARM)  E4  OUT
+--   E1  page          E2  SOS 1         E3  SOS 2 (LITE: SWARM)  E4  LEVEL
 --   E5-E12            the page's eight parameters, two rows of four as the
 --                     encoders sit. Push and turn: the second value (a mode,
 --                     a scale, FREE's Hz); fine where there is none
@@ -155,12 +155,12 @@ for n = 1, 8 do
   local l = "lfo" .. n .. "_"
   SOURCES[n] = {
     { l .. "rate", "RATE" }, { l .. "shape", "SHAPE" }, { l .. "phase", "PHASE" },
-    { l .. "machine", "MACH" }, { l .. "d1", "DEST.A" }, { l .. "a1", "AMT.A" },
-    { l .. "d2", "DEST.B" }, { l .. "a2", "AMT.B" } }
+    { l .. "machine", "MACH" }, { l .. "d1", "DEST A" }, { l .. "a1", "AMT A" },
+    { l .. "d2", "DEST B" }, { l .. "a2", "AMT B" } }
 end
 SOURCES[9] = {
-  { "env_atk", "ATK" }, { "env_rel", "REL" }, { "env_src", "SRC" }, { "env_sens", "SENS" },
-  { "env_d1", "DEST.A" }, { "env_a1", "AMT.A" }, { "env_d2", "DEST.B" }, { "env_a2", "AMT.B" } }
+  { "env_atk", "ATTACK" }, { "env_rel", "RELEAS" }, { "env_src", "SRC" }, { "env_sens", "SENS" },
+  { "env_d1", "DEST A" }, { "env_a1", "AMT A" }, { "env_d2", "DEST B" }, { "env_a2", "AMT B" } }
 
 -- SNAPSHOTS' two knobs move its cursor, which is no param
 local SNAP_N, SNAP_W = 120, 15
@@ -209,7 +209,7 @@ do
   add(
   { name = "RESONATOR", key = 7, acts = "reson", show = kind_is("spettru"), slots = {
     { "p_freq", "FREQ", "p_freqmode", "FREQ MODE" }, { "p_structure", "STRUCT" },
-    { "p_bright", "BRIGHT" }, { "p_damp", "DAMP" }, { "p_pos", "POS" },
+    { "p_bright", "BRIGHT" }, { "p_damp", "DAMP" }, { "p_pos", "POSN" },
     { "p_model", "MODEL" }, { "p_grain", "GRAIN", "p_grain_type", "GRAIN TYPE" },
     { "p_wet", "WET" } } },
   { name = "COLOUR", key = 8, acts = "colour", show = kind_is("shader"), slots = {
@@ -219,15 +219,15 @@ do
     { "noise_decay", "N.DEC", "noise_dyn", "NOISE DYN" },
     { "noise_tone", "N.TONE" }, { "mx_comp", "COMP" } } },
   { name = "DELAY", key = 13, acts = "space", show = kind_is("delay"), slots = {
-    { "s_rate", "TIME", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FDBK" },
+    { "s_rate", "RATE", "s_link", "FOLLOW GRAIN" }, { "s_feedback", "FEEDBK" },
     { "s_spread", "SPREAD", "s_pspread", "PITCH SPREAD" },
     { "s_euclid", "EUCLID", "s_steps", "STEPS" },
     { "s_tilt", "TILT", "s_tilt_mode", "TILT BAND" },
-    { "s_diffuse", "DIFF" }, { "s_wet", "WET" }, { "r_verb", "VERB" } } },
+    { "s_diffuse", "DIFFUS" }, { "s_wet", "WET" }, { "r_verb", "VERB" } } },
   { name = "SPACE", key = 13, acts = "space", show = kind_is("hallat"), slots = {
     { "r_verb", "VERB" }, { "r_decay", "TIME" },
     { "r_shimmer", "SHINE", "r_shimmer_mode", "SHINE INTERVAL" },
-    { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "OUT" },
+    { "mx_comp", "COMP" }, { "mx_limit", "LIMIT" }, { "mx_out", "LEVEL" },
     { "clock_tempo", "BPM" }, { "dice_amount", "DICE" } } },
   -- the macros, under their names
   { name = "PERFORM", key = PERFORM, acts = "perform", show = kind_is("perform"),
@@ -256,9 +256,9 @@ end
 
 -- E2-E4: the performance knobs, whatever page is up
 local GLOBALS_FULL = { [2] = { "m_sos", "SOS 1" }, [3] = { "n_sos", "SOS 2" },
-                       [4] = { "mx_out", "OUT" } }
+                       [4] = { "mx_out", "LEVEL" } }
 local GLOBALS_LITE = { [2] = { "m_sos", "SOS" }, [3] = { "m_swarm", "SWARM" },
-                       [4] = { "mx_out", "OUT" } }
+                       [4] = { "mx_out", "LEVEL" } }
 
 -- the page keys' colours while their page is up
 local PAGE_COLOUR = { [5] = C.AMBER, [6] = C.GREEN, [7] = C.CYAN, [8] = C.RED,
