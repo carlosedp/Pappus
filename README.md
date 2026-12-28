@@ -10,6 +10,7 @@ A very deep sound design tool and soundscape instrument.
 ```
 K2 back                  K3 forward
 K2 & K3                  change lane
+hold K1 + E1             pick a page from all of them
 hold K1 + K3 / K2        dice the page / undo
 long K2                  reset parameter & clear modulation
 long K3                  lock / freeze / hold module
@@ -68,6 +69,9 @@ n` while it's working. With every stage lit, a Pi 3 holds at about 70-75%.
   backwards.
 - **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
   page, with LEARN (arm a source, turn any control).
+- **Page picker**: hold K1 and turn E1 to see every page on one screen, the LFOs
+  too. E2 goes a row at a time. Let go of K1 to open the page, or press K2 or K3
+  to stay where you were. Each swarm opens on the page you last used.
 - **[DICE](#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
 - **[Macros](#macros)**: eight knobs and four buttons on a PERFORM page, each
   moving as many parameters as you like, on top of their settings.
@@ -253,7 +257,10 @@ WET is up.
 - **SPREAD** moves the two sides' cutoffs apart, an octave each way at the top.
 - **SLOPE**: 12 or 24 dB an octave.
 
-The curve on the page is the filter as it is now, modulation included.
+The curve on the page is the filter as it is now, modulation included, and it
+fills with what comes out. The dot is the cutoff, and RES lifts it. With WET
+below full, the filter's whole shape is there as a faint line, so you can set it
+before you bring it in.
 
 **DJ**, the last cell on SPACE, filters everything that comes out, the reverb's
 tail too. To the left of the middle a lowpass closes (down to 90 Hz), to the
@@ -286,6 +293,7 @@ through it. Squares pulse with their source.
   moves with it. On **+ ADD** it picks a destination for a new row, which
   goes to the bottom. Destinations that already have a row are skipped.
   Moving E1 onto + ADD puts the cursor on its name, ready for E3.
+- **K2 + K3** opens the page of the LFO or ENV the cursor is on, and goes back.
 - **Long K2** removes the route under the cursor, or on a name the whole row.
 - **Long K3 on a source** arms LEARN (`L3 LEARN` in the header). The next
   control you turn, on any page, becomes that source's destination, at an

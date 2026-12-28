@@ -958,6 +958,84 @@ function page_show(match, id)
   end
 end
 
+-- THE PAGE PICKER: K1 held and E1 turned. Every page on one screen; E1 goes
+-- through them, E2 a row at a time, letting go of K1 opens the one picked and
+-- K2 or K3 leaves things as they were. A GRAINSWARM is one stop, and opens on
+-- the page of it that was used last.
+PICK = { stops = {}, last = {}, at = nil, from = nil }
+do
+  local NAME = { spettru = "RESON", matrix = "MATRIX", ritratt = "SNAPS" }
+  local of = {}
+  for ln = 1, 2 do
+    local n = 0
+    for _, i in ipairs(LANE[ln]) do
+      local pg = PAGES[i]
+      local s = pg.sw and of[pg.sw]
+      if s then
+        s.pages[#s.pages + 1] = i
+      else
+        s = { pages = { i }, name = pg.sw and ("SWARM " .. pg.sw) or NAME[pg.kind] or pg.name }
+        if ln == 1 then
+          s.x, s.y, s.w, s.row = (n % 3) * 43, math.floor(n / 3) * 12, 42, math.floor(n / 3) + 1
+        else
+          -- the sources, along the bottom: the first LFO says what they are
+          s.y, s.row = 53, 9
+          if pg.lfo == 1 then s.x, s.w = 0, 26
+          elseif pg.lfo then s.x, s.w, s.name = 27 + ((pg.lfo - 2) * 11), 10, tostring(pg.lfo)
+          else s.x, s.w = 105, 23 end
+        end
+        n = n + 1
+        if pg.sw then of[pg.sw] = s end
+        PICK.stops[#PICK.stops + 1] = s
+      end
+    end
+  end
+end
+
+function PICK.stop_of(i)
+  for k, s in ipairs(PICK.stops) do
+    for _, p in ipairs(s.pages) do if p == i then return k end end
+  end
+end
+
+function PICK.enc(n, d)
+  if not PICK.at then
+    PICK.from = PICK.stop_of(page)
+    PICK.at = PICK.from
+  end
+  if n == 1 then
+    PICK.at = util.clamp(PICK.at + d, 1, #PICK.stops)
+  elseif n == 2 then
+    for _ = 1, math.abs(d) do
+      local was, best = PICK.stops[PICK.at], nil
+      local step = d > 0 and 1 or -1
+      local i, row = PICK.at, nil
+      while PICK.stops[i + step] do
+        i = i + step
+        local s = PICK.stops[i]
+        if s.row ~= was.row then
+          row = row or s.row
+          if s.row ~= row then break end
+          local off = math.abs((s.x + (s.w / 2)) - (was.x + (was.w / 2)))
+          if not best or off < best.off then best = { i = i, off = off } end
+        end
+      end
+      if not best then break end
+      PICK.at = best.i
+    end
+  end
+end
+
+-- K1 is up: go there
+function PICK.go()
+  local s, from = PICK.stops[PICK.at], page
+  PICK.at = nil
+  if s == PICK.stops[PICK.stop_of(page)] then return end
+  leave_page()
+  goto_page_index(PICK.last[s] or s.pages[1])
+  wipe_start(page > from and 1 or -1, 0)
+end
+
 -- Can you actually get to that page? On LITE two of them are not in either
 -- lane (see the LANE note above), so the answer is no and the tests that sweep
 -- every page have to be able to ask - a walk that silently stayed where it was
@@ -5109,7 +5187,7 @@ function snap_name_edit(n)
   te.enter(function(txt)
     sample_picking = false
     -- the releases of the keys that opened it went to the editor
-    k1_down, dice_keys = false, {}
+    k1_down, dice_keys, PICK.at = false, {}, nil
     if txt then snap_set_name(n, txt) end
   end, snap_name(n) or "", "NAME " .. string.format("%03d", n))
 end
@@ -5492,6 +5570,7 @@ end
 -- before the engine is up and init has made the params. LOOP.ready: it has.
 function enc(n, d)
   if not LOOP.ready then return end
+  if PICK.at or (k1_down and n == 1) then PICK.enc(n, d) return end
   local pg = PAGES[page]
 
   if pg.kind == "matrix" then
@@ -5604,6 +5683,7 @@ end
 -- a grid key released after a page change would otherwise leave the encoders
 -- hijacked by a voice that is no longer on screen
 function leave_page()
+  PICK.last[PICK.stops[PICK.stop_of(page)] or 0] = page
   held_voice = nil
   scene_held_at, scene_held_row = nil, nil
 end
@@ -5670,6 +5750,11 @@ function key(n, z)
   -- K1 has gone up first - belong to DICE and nothing else.
   if n == 1 then
     k1_down = (z == 1)
+    if z == 0 and PICK.at then PICK.go() end
+    return
+  end
+  if PICK.at and z == 1 then                    -- the picker: never mind
+    PICK.at, dice_keys[n] = nil, true
     return
   end
   if k1_down or dice_keys[n] then
@@ -5726,6 +5811,13 @@ function key(n, z)
       return
     end
     leave_page()
+    -- from MOD MATRIX, to the page of the source the cursor is on; on a name,
+    -- to wherever the lane was
+    if PAGES[page].kind == "matrix" and MX.col > 0 then
+      for k, i in ipairs(LANE[2]) do
+        if (PAGES[i].lfo or MX.NSRC) == MX.col then LANE.at[2] = k end
+      end
+    end
     local dy = (LANE.n == 1) and 1 or -1        -- audio is above, so we drop
     LANE.n = (LANE.n == 1) and 2 or 1
     page = lane_page()
@@ -7559,63 +7651,133 @@ end
 SPC = { t = 0, at = 0 }
 
 -- A curve across the band, 20 Hz to 20 kHz, +15 to -45 dB. gain(f) is the
--- filter's, as a plain factor.
-function FLT.curve(h, lev, gain)
-  local y0 = WAVE_TOP + (h * 0.25)
-  screen.level(lev)
-  for i = 0, 42 do
-    local db = 20 * math.log(math.max(gain(20 * (1000 ^ (i / 42))), 0.0001), 10)
-    local y = util.clamp(y0 - (db * h / 60), WAVE_TOP, WAVE_TOP + h)
-    if i == 0 then screen.move(1, y) else screen.line((i * 3) + 1, y) end
+-- filter's, as a plain factor. fill: the level of what is under it, if any.
+function FLT.y(h, g)
+  local db = 20 * math.log(math.max(g, 0.0001), 10)
+  return util.clamp(WAVE_TOP + (h * 0.25) - (db * h / 60), WAVE_TOP, WAVE_TOP + h)
+end
+
+function FLT.x(f) return math.floor(math.log(f / 20) / math.log(1000) * 126) + 1 end
+
+function FLT.curve(h, lev, gain, fill)
+  local y = {}
+  for i = 0, 42 do y[i] = FLT.y(h, gain(20 * (1000 ^ (i / 42)))) end
+  if fill then
+    screen.level(fill)
+    screen.move(1, WAVE_TOP + h)
+    for i = 0, 42 do screen.line((i * 3) + 1, y[i]) end
+    screen.line(127, WAVE_TOP + h)
+    screen.close()
+    screen.fill()
+    FLT.axis(h, gain, fill)
   end
+  screen.level(lev)
+  screen.move(1, y[0])
+  for i = 1, 42 do screen.line((i * 3) + 1, y[i]) end
   screen.stroke()
 end
 
--- the frequency marks behind a curve: 100, 1k, 10k, and the 0 dB line
-function FLT.axis(h)
-  screen.level(1)
+-- how bright the inside of a curve is: what comes out, as loud as it is
+function FLT.glow() return 1 + math.floor(math.min(out_amp_disp * 2.4, 1) * 5) end
+
+-- the frequency marks, with their names, and the 0 dB line. gain and fill:
+-- again, over the inside of a curve
+function FLT.axis(h, gain, fill)
+  screen.level(fill and fill + 2 or 1)
   for _, f in ipairs({ 100, 1000, 10000 }) do
-    screen.rect(math.floor(math.log(f / 20) / math.log(1000) * 126) + 1, WAVE_TOP, 1, h)
+    local y = gain and math.ceil(FLT.y(h, gain(f))) or WAVE_TOP
+    screen.rect(FLT.x(f), y, 1, WAVE_TOP + h - y)
   end
-  screen.rect(1, WAVE_TOP + math.floor(h * 0.25), 126, 1)
+  if not gain then screen.rect(1, WAVE_TOP + math.floor(h * 0.25), 126, 1) end
+  screen.fill()
+  screen.level(math.max(4, (fill or 0) + 3))
+  screen.move(FLT.x(100) + 2, WAVE_TOP + h - 1)
+  screen.text("100")
+  screen.move(FLT.x(1000) + 2, WAVE_TOP + h - 1)
+  screen.text("1k")
+  screen.move(FLT.x(10000) - 1, WAVE_TOP + h - 1)
+  screen.text_right("10k")
+end
+
+-- where a cutoff is: a line up to a dot on the curve, which RES lifts
+function FLT.mark(h, f, g, lev)
+  local x, y = util.clamp(FLT.x(f), 2, 125), math.floor(FLT.y(h, g))
+  screen.level(math.max(lev - 7, 2))
+  screen.rect(x, y, 1, WAVE_TOP + h - y)
+  screen.fill()
+  screen.level(lev)
+  screen.rect(x - 1, math.max(y - 1, WAVE_TOP), 3, 3)
   screen.fill()
 end
 
 -- FILTER: its curve, where modulation has it and not just the knobs, with WET
--- in it. SPREAD apart, the left's is the dimmer. A faint flat line: WET at 0.
+-- in it. SPREAD apart, the left's is the dimmer. Below full WET its whole
+-- shape is there too, faint, so it can be set before it is heard.
 function draw_filter()
   local h = 24
   screen.aa(0)
-  FLT.axis(h)
   local wet, spread = pval("f_wet"), pval("f_spread")
   local steep, m = pval("f_slope") == 2, pval("f_morph") * 2
   local q = 28 ^ pval("f_res")
   local each = (0.7071 * q) ^ (steep and 0.5 or 1)
   local lp, hp = math.max(1 - m, 0), math.max(m - 1, 0)
   local bp, down = 1 - lp - hp, q ^ -0.5
-  for side = (spread > 0.01) and -1 or 1, 1, 2 do
-    local fc = util.clamp(pval("f_freq") * (2 ^ (spread * side)), 20, 18000)
-    local lev = (wet <= 0.001) and 3 or (side < 0 and 6 or 15)
-    FLT.curve(h, lev, function(f)
+  local function at(fc, w)
+    return function(f)
       local a, b = FLT.stage(f / fc, each, lp, bp, hp)
       if steep then a, b = (a * a) - (b * b), 2 * a * b end
-      a, b = 1 + (((a * down) - 1) * wet), b * down * wet
+      a, b = 1 + (((a * down) - 1) * w), b * down * w
       return math.sqrt((a * a) + (b * b))
-    end)
+    end
+  end
+  local first = (spread > 0.01) and -1 or 1
+  local function fc(side)
+    return util.clamp(pval("f_freq") * (2 ^ (spread * side)), 20, 18000)
+  end
+  local on = wet > 0.001
+  FLT.axis(h)
+  -- the right's first, filled, so the left's line is over it
+  for side = 1, first, -2 do
+    if on then
+      FLT.curve(h, side < 0 and 6 or 15, at(fc(side), wet), side > 0 and FLT.glow() or nil)
+    end
+    if wet < 0.98 then FLT.curve(h, (on and FLT.glow() or 0) + (side < 0 and 2 or 4), at(fc(side), 1)) end
+  end
+  for side = first, 1, 2 do
+    FLT.mark(h, fc(side), at(fc(side), 1)(fc(side)), (side < 0 and 7 or 15) - (on and 0 or 5))
   end
 end
 
 -- the DJ filter's, in the place of the tail while its cell is selected
 function FLT.draw_dj(h)
   screen.aa(0)
-  FLT.axis(h)
   local fc, side, k = FLT.dj_at(pval("mx_dj"))
-  FLT.curve(h, fc and 15 or 5, function(f)
+  local function gain(f)
     if not fc then return 1 end
     local a, b = FLT.stage(f / fc, 0.541, side < 0 and 1 or 0, 0, side > 0 and 1 or 0)
     local c, d = FLT.stage(f / fc, 1.307 + (k * 1.1), side < 0 and 1 or 0, 0, side > 0 and 1 or 0)
     return math.sqrt(((a * a) + (b * b)) * ((c * c) + (d * d)))
-  end)
+  end
+  FLT.axis(h)
+  FLT.curve(h, fc and 15 or 5, gain, FLT.glow())
+  if fc then FLT.mark(h, fc, gain(fc), 15) end
+end
+
+-- the page picker (see PICK): the whole screen, while K1 is held
+function PICK.draw()
+  screen.font_size(8)
+  for i, s in ipairs(PICK.stops) do
+    local on = (i == PICK.at)
+    if on then
+      screen.level(15)
+      screen.rect(s.x, s.y, s.w, 11)
+      screen.fill()
+    end
+    -- the page underneath stays bright: letting go there changes nothing
+    screen.level(on and 0 or (i == PICK.from and 15) or 5)
+    screen.move(s.x + 3, s.y + 8)
+    screen.text(s.name)
+  end
 end
 
 function draw_space()
@@ -8671,6 +8833,12 @@ function redraw()
   screen.clear()
   screen.aa(0)
   screen.line_width(1)
+
+  if PICK.at then
+    PICK.draw()
+    screen.update()
+    return
+  end
 
   -- The wipe. One translate in, one out - everything between is drawn in page
   -- coordinates and knows nothing about it.

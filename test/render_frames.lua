@@ -459,6 +459,7 @@ end
 do
   for i, pg in ipairs(pappus.pages) do if pg.kind == "filter" then goto_page(i) end end
   settle(4, 0.3, true); shot("8 FILTER at rest")
+  params:set("f_wet", 0.4); params:set("f_res", 0.6); settle(4, 0.3, true); shot("8 FILTER half wet")
   params:set("f_wet", 1); params:set("f_res", 0.6); settle(4, 0.3, true); shot("8 FILTER lowpass")
   params:set("f_morph", 0.5); params:set("f_spread", 0.5); goto_cell(3)
   settle(4, 0.3, true); shot("8 FILTER bandpass, SPREAD")
@@ -468,6 +469,14 @@ do
   goto_cell(4); params:set("mx_dj", -0.45); settle(4, 0.3, true); shot("8 SPACE DJ low")
   params:set("mx_dj", 0.45); settle(4, 0.3, true); shot("8 SPACE DJ high")
   params:set("mx_dj", 0); goto_cell(1)
+end
+
+-- the page picker
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "filter" then goto_page(i) end end
+  key(1, 1); enc(1, 3); settle(2, 0.3, true); shot("8 PICKER")
+  enc(2, 3); settle(2, 0.3, true); shot("8 PICKER, an LFO")
+  key(2, 1); key(2, 0); key(1, 0)
 end
 
 -- SPACE

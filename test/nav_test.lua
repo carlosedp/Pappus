@@ -200,6 +200,104 @@ local was = current_page()
 key(2, 1); key(2, 0)
 check(current_page() ~= was, "short K2 stopped paging")
 
+-- THE PAGE PICKER: K1 held, E1 turned, K1 let go
+do
+  local function name() return pappus.pages[current_page()].name end
+  local function drawn()
+    mock.ops = {}; mock.recording = true; redraw(); mock.recording = false
+    local t = {}
+    for _, o in ipairs(mock.ops) do if o.op == "text" then t[#t + 1] = tostring(o.args[1]) end end
+    return "|" .. table.concat(t, "|") .. "|"
+  end
+  local function first() for i, p in ipairs(pappus.pages) do if p.sw == 1 then return i end end end
+  goto_page_index(first())
+
+  -- every page can be got to: a stop each, a swarm's by its last page
+  local n = 0
+  for i in ipairs(pappus.pages) do
+    if page_reachable(i) then n = n + 1; check(PICK.stop_of(i), "no stop for page " .. i) end
+  end
+  check(#PICK.stops == n - (LITE and 2 or 4), #PICK.stops .. " stops for " .. n .. " pages")
+  for k, s in ipairs(PICK.stops) do
+    check(s.x + s.w <= 128 and s.y + 11 <= 64, s.name .. " is off the screen")
+    check(3 + screen.text_extents(s.name) <= s.w + 2, s.name .. " does not fit its box")
+    for m = k + 1, #PICK.stops do
+      local o = PICK.stops[m]
+      check(s.y ~= o.y or s.x + s.w <= o.x, s.name .. " is over " .. o.name)
+    end
+  end
+  for k in ipairs(PICK.stops) do
+    key(1, 1); enc(1, -50); enc(1, k - 1); key(1, 0)
+    check(PICK.stop_of(current_page()) == k, "the picker did not open " .. PICK.stops[k].name)
+  end
+  check(name() == "ENV", "the last stop is " .. name())
+
+  -- it is the lane's place too: K2 goes on from there
+  tap(2); check(name() == "LFO 8", "K2 after the picker went to " .. name())
+
+  -- a swarm opens where it was left
+  goto_page_index(first()); tap(3); tap(3)
+  local third = current_page()
+  key(1, 1); enc(1, 50); key(1, 0)
+  key(1, 1); enc(1, -50); key(1, 0)
+  check(current_page() == third, "SWARM 1 did not open on its last page")
+
+  -- E1 alone, and K1 alone, are what they were
+  local at = current_page()
+  key(1, 1); key(1, 0); check(current_page() == at, "K1 alone changed the page")
+  goto_cell(1); enc(1, 1)
+  check(current_cell() == 2 and not PICK.at, "E1 alone does not pick a cell")
+
+  -- drawn while it is open and only then; no cell or value moves under it
+  key(1, 1); check(not drawn():find("MATRIX|", 1, true), "K1 alone opens the picker")
+  local cell = current_cell()
+  local id = pappus.pages[at].cells[cell].id
+  local v = params:get(id)
+  enc(1, 1); check(drawn():find("|MATRIX|", 1, true), "the picker is not drawn")
+  enc(2, 1); enc(3, 5)
+  check(current_cell() == cell and params:get(id) == v, "turning the picker moved a control")
+
+  -- K2 or K3: never mind, and no dice, no page, no lane
+  local rolled = dice_flash
+  key(3, 1); check(not PICK.at, "K3 did not close the picker")
+  key(3, 0); key(1, 0)
+  check(current_page() == at and dice_flash == rolled, "closing the picker did something else")
+  tap(3); check(current_page() ~= at, "K3 is dead after the picker")
+
+  -- E2: a row down and back, in the same column; it stops at both ends
+  goto_page_index(first())
+  key(1, 1); enc(1, 1)
+  local col = PICK.at
+  enc(2, 1); check(PICK.at == col + 3, "E2 did not go a row down")
+  enc(2, -1); check(PICK.at == col, "E2 did not come back up")
+  enc(2, 20); check(PICK.stops[PICK.at].row == 9, "E2 does not reach the LFOs")
+  enc(2, -20); check(PICK.stops[PICK.at].row == 1, "E2 does not reach the top")
+  key(1, 0)
+end
+
+-- MOD MATRIX, K2 and K3: the page of the source the cursor is on
+do
+  local mi
+  for i, p in ipairs(pappus.pages) do if p.kind == "matrix" then mi = i end end
+  local function name() return pappus.pages[current_page()].name end
+  for src = 1, MX.NSRC do
+    goto_page_index(mi)
+    enc(2, -20); enc(2, src)
+    both()
+    check(name() == (src == MX.NSRC and "ENV" or "LFO " .. src),
+          "K2 + K3 on column " .. src .. " went to " .. name())
+    both()
+    check(current_page() == mi, "K2 + K3 did not go back to the matrix")
+  end
+  -- on a name there is no source: where the lane was
+  goto_page_index(mi); enc(2, 3 - MX.col); both(); both()
+  enc(2, -20); both()
+  check(name() == "LFO 3", "K2 + K3 on a name went to " .. name())
+  -- from any other page too
+  tap(3); both(); goto_page_index(1); both()
+  check(name() == "LFO 4", "K2 + K3 from another page went to " .. name())
+end
+
 if #fails > 0 then
   for _, f in ipairs(fails) do print("  FAIL " .. f) end
   print(string.format("NAV TEST FAILED (%d)", #fails))

@@ -18,7 +18,7 @@ why that matters).
 
 Usage:  python3 test/norns_check.py HOST [phase ...]
 phases: ui delay modal sample sample2 record reverse dice snap signal midi
-        filter loop freeze random routes lag reload lite   (default: all, about eight
+        filter loop freeze random routes picker lag reload lite   (default: all, about eight
         minutes)
 """
 import array
@@ -1075,6 +1075,24 @@ def routes():
     setp(lfo1_rate=50)
 
 
+def picker():
+    """K1 held + E1 with the real handlers, and what the page picker costs."""
+    r = lua.do('''CHK_go("grain", 1) key(1, 1) enc(1, 3) local t = util.time()
+        for i = 1, 20 do redraw() end t = (util.time() - t) * 50
+        local s = CHK_text() key(1, 0) return CHK_pg().name, s, t''')
+    ok(r[0] == "FILTER" and "|MATRIX|" in r[1], "PICKER K1 + E1, three on, opens FILTER",
+       "%.1f ms a frame" % float(r[2]))
+    r = lua.do('''key(1, 1) enc(1, 50) key(3, 1) key(3, 0) key(1, 0)
+        return CHK_pg().name, tostring(PICK.at)''')
+    ok(r[0] == "FILTER" and r[1] == "nil", "PICKER K3 closes it, same page")
+    # FILTER's picture at its dearest: filled, both sides, both shapes
+    setp(f_wet=0.5, f_spread=0.5, f_res=0.6)
+    t = float(lua.do('''local t = util.time() for i = 1, 40 do redraw() end
+        return (util.time() - t) * 25'''))
+    ok(t < 20, "FILTER both sides, half wet", "%.1f ms a frame" % t)
+    lua.do('for _, id in ipairs({ "f_wet", "f_spread", "f_res" }) do param_reset(id) end')
+
+
 def lag():
     """10: encoders under load. Turns arrive 60 a second for four seconds a
     page; how late the script gets to them, and what a frame costs."""
@@ -1160,6 +1178,7 @@ PHASES = [("ui", ui), ("delay", delay), ("modal", modal), ("sample", samples),
           ("dice", dice), ("snap", snap), ("signal", signal), ("midi", midi),
           ("filter", filters), ("loop", loops), ("freeze", freeze), ("random", rnd),
           ("routes", routes),
+          ("picker", picker),
           ("lag", lag), ("reload", reload), ("lite", lite)]
 
 

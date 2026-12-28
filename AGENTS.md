@@ -268,6 +268,12 @@ position to control rate: that smears dense 1× clouds (measured).
    and `param_reset`. One LFO a page (kind `magna`, field `lfo`), laid out as
    achene's: no cell slides or swaps any more, `cell_idle` dims PHASE or MACH.
 
+25. **Page picker** (2026-12-28). Global `PICK`: K1 held + E1 opens it, K1's
+   release goes there, K2/K3 close it (and must not dice). Its stops are built
+   from the lanes, so a new page is on it by itself: check it still fits (four
+   rows of three, then the sources). `leave_page` notes each swarm's last page.
+   FILTER and DJ share `FLT.curve` (fill), `FLT.mark` (the cutoff's dot).
+
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its

@@ -209,6 +209,25 @@ do
     return table.concat(t, " "), n
   end
   goto_kind("filter")
+  -- WET at 0: its shape is there to be set, and the dot is on the cutoff
+  local function dot()
+    frame()
+    for _, o in ipairs(ops) do
+      if o.op == "rect" and o.args[3] == 3 and o.args[4] == 3 then return o.args[1], o.args[2] end
+    end
+  end
+  params:set("f_wet", 0)
+  local still = curve()
+  local x0, y0 = dot()
+  params:set("f_freq", 3000)
+  local x1 = dot()
+  check(curve() ~= still, "at WET 0 CUTOFF moves nothing on the page")
+  check(x0 and x1 and x1 > x0, "the dot does not follow CUTOFF")
+  param_reset("f_freq")
+  params:set("f_res", 0.8)
+  local _, y1 = dot()
+  check(y1 < y0, "RES does not lift the dot")
+  param_reset("f_res")
   params:set("f_wet", 1)
   local c0, n0 = curve()
   params:set("f_freq", 3000)
