@@ -41,7 +41,9 @@ more ways to play it, hands on (`S4-FEATURES.md` is the working list).
 | `lib/macros.lua` | PERFORM's macros: mappings, params, files (global `macros`). |
 | `lib/loops.lua` | loop recording: REC, OVERDUB, lengths (global `LOOP`). |
 | `achene/lib/pappus.lua` | the script that runs **on achene** (iii Lua, not norns). It sits in a `lib/` folder because norns' script menu skips paths with `/lib/` (also `/data/`, `/crow/`, `/test/`, `/docs/`); anywhere else norns lists it as a script. |
-| `achene/MANUAL.md` | the user manual for it (in the style of achene's own manuals); screens in `achene/images/` come from `SIM_SNAPS=dir test/achene_sim.sh` + achene's `tools/sim/png.py`. |
+| `docs/manual/Manual.md` | the player's manual. `tools/` makes its pictures: `norns_shots.py` saves the norns' real screens (it reloads pappus), `achene_shots.lua` and `figures.mjs` achene's, `cover.mjs` the covers. |
+| `achene/MANUAL.md` | the user manual for achene's script. Screens in `achene/images/screens/`. |
+| `Makefile` | `make shots`, `make norns-shots`, `make manual` (both PDFs, git-ignored). Needs checkouts of achene and VFM-Website (`ACHENE=`, `DOCS=`). The builder has one temporary file: never run two builds at once. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
 | `TESTING-ON-NORNS.md` | hardware checklist for the owner. Keep it as is. |
 
@@ -279,6 +281,17 @@ position to control rate: that smears dense 1× clouds (measured).
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its
    END; `matrix_test` checks.
 
+26. **Manuals** (2026-12-28). How to play lives in the two manuals, not in
+   `README.md`, which is the front page: what it is, install, FULL/LITE,
+   performance, the engine. Both are written in Simplified Technical English,
+   relaxed for prose: short sentences, active voice, one name per thing, no
+   semicolons.
+
+   Credits: Michael Manning created it, this version is by Carlos de Paula for
+   glassgarden (always lowercase). Its logo is the brand kit's pixel edition
+   (`glassgarden-site/brand`), day and night files, never altered.
+
+   Update `docs/manual/Manual.md` with every change a player can see.
    Update `achene/MANUAL.md` and its images with every change to achene or to
    what its pages show (owner's request).
 

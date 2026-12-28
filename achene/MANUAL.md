@@ -2,105 +2,63 @@
 
 _pappus, hands on._
 
-This script turns achene into a control surface for **pappus**, the granular norns script. Eight
-parameters are under your right hand, a page at a time, with a row of five keys below them for the
-modules. The four keys under the screen do what the screen says. Hold MOD and turn a knob to
-modulate it. achene's screen shows each value as the norns shows it, and the norns shows the
-picture that goes with it.
+This script makes achene a control surface for **pappus**, the granular instrument for norns. You have eight controls at a time under your right hand, and a key for each module. achene shows each value as the norns shows it, and the norns shows the picture for the same page.
+
+![pappus on achene: the GRAIN page, with the modules' keys lit](images/achene.svg)
 
 ## At a glance
 
-|            |                                                                                   |
-| ---------- | --------------------------------------------------------------------------------- |
-| Modules    | MATERIAL, GRAIN, RESONATOR, COLOUR and SPACE, a key each                          |
-| Actions    | K1–K4 change with the page, and are named along the bottom of the screen          |
-| Always     | SOS 1, SOS 2 and LEVEL on E2–E4, whatever page is up                                |
-| Modulation | hold MOD and turn a knob: how far you turn is how deep it goes                    |
-| TEMP       | hold it, change anything, let go: everything is back as it was                    |
-| Performing | eight macros and four punch-in buttons, snapshots, dice with undo                 |
-| Feel       | fast turns go further, a pushed knob turns its second value, SHIFT turns fine     |
-| Feedback   | values, live modulation, key lights, CPU and the governor come back from the norns |
-| Connection | USB from achene to the norns. The pages are in pappus, so there's nothing to map |
+|            |                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------- |
+| Modules    | MATERIAL, GRAIN, RESONATOR, COLOUR and SPACE have a key each                        |
+| Actions    | K1 to K4 change with the page. The bottom of the screen names them                  |
+| Always     | SOS 1, SOS 2 and LEVEL are on E2 to E4 on every page                                |
+| Modulation | hold MOD and turn a knob. The distance that you turn is the depth                   |
+| TEMP       | hold it and change anything. Release it, and every setting returns                  |
+| Performing | eight macros, four buttons, snapshots, and dice with undo                           |
+| Feedback   | values, modulation, key lights and the CPU load come back from the norns            |
+| Connection | USB from achene to the norns. You do not map anything                               |
 
-## Contents
-
-- [Getting started](#getting-started)
-- [A first session](#a-first-session)
-- [The controls](#the-controls)
-- [The screen](#the-screen)
-- [The pages](#the-pages)
-- [K1–K4: the page's actions](#k1k4-the-pages-actions)
-- [Modulation](#modulation)
-- [Macros](#macros)
-- [TEMP](#temp)
-- [Loops](#loops)
-- [Snapshots](#snapshots)
-- [Dice](#dice)
-- [LITE](#lite)
-- [Sharing the MIDI port with a keyboard](#sharing-the-midi-port-with-a-keyboard)
-- [Settings](#settings)
-- [Troubleshooting](#troubleshooting)
-- [How it works](#how-it-works)
+This manual describes achene's side. For the sound of each module, see [the pappus manual](../docs/manual/Manual.md).
 
 ## Getting started
 
-You need pappus from `github.com/carlosedp/Pappus` (`main`) on the norns,
-and this script on achene.
+You need pappus from `github.com/carlosedp/Pappus` on the norns, and this script on achene.
 
-1. **Put the script on achene.** The script is `achene/lib/pappus.lua` in the
-   pappus folder. Upload it with greenhouse (drag it onto the console, or use
-   **upload**) and run it from the launcher. To start it every time achene
-   powers up, highlight it in the launcher and turn **E2** clockwise, or type
-   `first("pappus.lua")` in the greenhouse console.
-2. **Connect achene to the norns** with a USB cable. The norns powers
-   achene. achene's screen says **waiting for pappus** until pappus
-   answers.
-3. **On the norns,** start pappus. **achene control** starts on **auto**, so pappus finds achene
-   on whichever MIDI slot the norns gave it. pappus releases it when you unplug it. You can plug
-   achene in before or after you start pappus.
+1. **Copy the script to achene.** The script is `achene/lib/pappus.lua` in the pappus folder. Drag it onto the greenhouse console, or use **upload**.
+2. **Run it** from achene's launcher. The screen says **waiting for pappus**.
+3. **Connect achene to the norns** with a USB cable. The norns powers achene.
+4. **Start pappus** on the norns. pappus finds achene, and achene shows the first page.
 
-achene asks for the page every two seconds until pappus answers, so the order
-you start things in doesn't matter. Once pappus answers, achene shows the
-first page.
+You can do steps 2 to 4 in any order. You can also disconnect achene and connect it again at any time.
 
-The settings are in **PARAMS > EDIT > ACHENE**:
+To start the script when achene powers on, highlight it in the launcher and turn **E2** clockwise. As an alternative, type `first("pappus.lua")` in the greenhouse console.
 
-| setting        | what                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------- |
-| achene control | **auto** (the default): on while an achene is plugged in. **on**: always, on **achene device**. **off** |
-| achene device  | the MIDI slot (**SYSTEM > DEVICES > MIDI**). On auto it follows achene by itself        |
-| achene channel | **16**, unless you changed `cfg.ch` in the script                                     |
-| pages follow | **both** (the default): turn the page on either and the other follows, and the norns' cursor goes to the knob you turn. **norns follows** or **achene follows**: one way only. **off**: each keeps its own page |
+### Settings on the norns
 
-While you hold a key or an encoder on achene, its page doesn't change. When you release it, achene
-goes to the norns' page. The norns' PAPPUS page has no match on achene, which stays where it is.
+The settings are in **PARAMS > EDIT > ACHENE**. pappus remembers them. They are not part of a PSET.
 
-auto recognises achene by the name the norns shows for it in SYSTEM > DEVICES > MIDI, which has
-"achene" in it. If auto doesn't find achene, use **on** and set **achene device** by hand. This
-can happen when all 16 slots were taken before achene was plugged in. pappus remembers these
-settings (they aren't part of a pset, since they're about your setup, not a sound).
+| setting        | function                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| achene control | **auto** (the default): on while an achene is connected. **on**: always, on **achene device**. **off**    |
+| achene device  | the MIDI slot, as in **SYSTEM > DEVICES > MIDI**. With auto, pappus sets it                                |
+| achene channel | **16**, unless you changed `cfg.ch` in the script                                                         |
+| pages follow   | **both** (the default): turn the page on one, and the other follows. **norns follows** or **achene follows**: one way only. **off**: each has its own page |
+
+With **both**, the cursor on the norns also goes to the knob that you turn. While you hold a key or an encoder, achene's page does not change. The PAPPUS page of the norns has no match on achene, so achene stays where it is.
+
+With auto, pappus looks for "achene" in the names of the MIDI slots. If all 16 slots were in use before you connected achene, auto cannot find it. Then select **on** and set **achene device**.
 
 ## A first session
 
-1. **Get sound in.** achene starts on **SWARM 1 BUFFER** (**K5**). Turn
-   **E6** (SRC) to choose an input, or turn it to FILE, press **K1** (LOAD)
-   and pick a file on the norns.
-2. **Bring the grains in.** Turn **E2**: it's SOS for swarm 1, on any page.
-   The top line shows the value. At 0 you hear the input straight through.
-3. **Shape the grains.** Press **K6** for GRAIN. Turn **E5** for PITCH,
-   **E6** for SIZE and **E8** for SPRAY. PITCH and SPRAY have a dot by their
-   name: push the knob and turn it to change the scale, or the kind of spray.
-4. **Freeze it.** Press **K4**, which says LOCK. The buffer stops recording. The grains keep
-   playing what's in it.
-5. **Add space.** Press **K13** for DELAY, and again for SPACE. Turn **E5**
-   (VERB) up, then **E7** (SHINE).
-6. **Make it move.** Hold **K15** (MOD). The top line says MOD LFO 1. Still
-   holding, press **K6** and turn **E9** (SLIDE) to +20%. Let go: a tick on
-   SLIDE's bar moves with the LFO.
-7. **Try something you'll take back.** Hold **K14** (TEMP), turn anything,
-   and let go.
-8. **Roll the dice.** Hold **K16** (SHIFT) and press **K1**. Don't like it?
-   SHIFT and **K2** put it back.
+1. **Get a sound.** achene starts on **SWARM 1 BUFFER** (**K5**). Turn **E6** (SRC) to select an input. For a file, turn it to FILE, press **K1** (LOAD) and select the file on the norns.
+2. **Bring in the grains.** Turn **E2**. It is SOS for swarm 1 on every page. At 0, you hear only the input.
+3. **Shape the grains.** Press **K6** for GRAIN. Turn **E5** for PITCH, **E6** for SIZE and **E8** for SPRAY. A dot after a name shows a second value: push the knob and turn it.
+4. **Hold the buffer.** Press **K4** (LOCK). The swarm stops its recording, and the grains continue.
+5. **Add space.** Press **K13** for DELAY, and again for SPACE. Raise **E5** (VERB), then **E7** (SHINE).
+6. **Make it move.** Hold **K15** (MOD). The top line says MOD LFO 1. Continue to hold it, press **K6** and turn **E9** (SLIDE) to +20%. Release K15. A tick on the bar of SLIDE moves with the LFO.
+7. **Try a change that you do not keep.** Hold **K14** (TEMP), turn anything, then release K14.
+8. **Roll the dice.** Hold **K16** (SHIFT) and press **K1**. To undo the roll, hold SHIFT and press **K2**.
 
 ## The controls
 
@@ -115,109 +73,82 @@ settings (they aren't part of a pset, since they're about your setup, not a soun
  what the screen says        SW1/2 PERF  SNAPS SIGNAL TEMP
 ```
 
-| control              | does                                                                            |
-| -------------------- | ------------------------------------------------------------------------------- |
-| E1                   | the page: clockwise forward, anticlockwise back                                 |
-| E2                   | swarm 1's SOS, on every page                                                    |
-| E3                   | swarm 2's SOS (on LITE: swarm 1's SWARM)                                        |
-| E4                   | LEVEL, the output level                                                         |
-| E5–E12               | the page's eight parameters: E5–E8 the top row, E9–E12 the bottom, as on screen |
-| E5–E12, push + turn  | the parameter's second value, where its name has a dot. Otherwise a fine turn   |
-| E5–E12 + SHIFT       | a fine turn                                                                     |
-| E5–E12 + SHIFT, push | the parameter goes back to its default                                          |
-| K1–K4                | the page's actions: see [K1–K4](#k1k4-the-pages-actions)                        |
-| K5–K8, K13           | the modules. Again: the module's next page                                      |
-| K9                   | swarm 1 (green) or swarm 2 (cyan): which one K5 and K6 show                     |
-| K10                  | PERFORM. Held, it maps a macro: see [Macros](#macros)                           |
-| K11, K12             | SNAPSHOTS, SIGNAL                                                               |
-| K14                  | [TEMP](#temp)                                                                   |
-| K15                  | MOD: see [Modulation](#modulation)                                              |
-| K16                  | SHIFT                                                                           |
-| E1 + E8, held 1 s    | leave the script, back to achene's launcher                                     |
+| control                | function                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| E1                     | the page: clockwise for the next one                                                          |
+| E2                     | SOS of swarm 1, on every page                                                                 |
+| E3                     | SOS of swarm 2. On LITE, SWARM of swarm 1                                                     |
+| E4                     | LEVEL, the output level                                                                       |
+| E5 to E12              | the eight controls of the page, in the same places as on the screen                           |
+| E5 to E12, push + turn | the second value, if the name has a dot. If not, a fine change                                |
+| SHIFT + E5 to E12      | a fine change                                                                                 |
+| SHIFT + push E5 to E12 | reset the control                                                                             |
+| K1 to K4               | the [actions](#k1-to-k4-the-actions) of the page                                              |
+| K5 to K8, K13          | the modules. Press again for the module's next page                                           |
+| K9                     | swarm 1 (green) or swarm 2 (cyan)                                                             |
+| K10                    | PERFORM. Hold it to map a [macro](#macros)                                                    |
+| K11, K12               | SNAPSHOTS, SIGNAL                                                                             |
+| K14                    | [TEMP](#temp)                                                                                 |
+| K15                    | [MOD](#modulation)                                                                            |
+| K16                    | SHIFT                                                                                         |
+| E1 + E8, hold for 1 s  | leave the script and go to achene's launcher                                                  |
 
-**Acceleration.** Turn quickly and a value moves further, up to eight steps a detent. Turn slowly
-and each detent is one step. A pause or a turn back starts slow again. Choices (MODEL, SRC, ...),
-switches and counts (VOICES) always move one step a detent, so a fast turn can't skip past what
-you wanted. Fine turns (a pushed knob, or SHIFT) are never accelerated. **DJ** goes a little
-further still. pappus does that part itself, so the setting below doesn't turn it off. To turn
-acceleration off, see [Settings](#settings).
+**Speed.** When you turn a knob quickly, the value moves further, by up to eight steps per click. When you turn it slowly, each click is one step. Lists, switches and counts always move one step per click. Fine changes do too. DJ moves a little further than the others.
 
-**Steps** are pappus's own: a turn on achene moves a parameter exactly as the same turn of a norns
-encoder does. A value changed on the norns stays where it is until you turn it from achene.
-Nothing jumps.
+**Values.** A turn moves a control by the same steps as an encoder on the norns. If a value changes on the norns, it stays there until you turn the knob. Values never jump.
 
 ## The screen
 
-![the SWARM 1 GRAIN page](images/page.png)
+![The SWARM 1 GRAIN page](images/screens/grain.png)
 
-- **The top line** has the page's name, then, from left to right:
-  - what each swarm's buffer is doing, swarm 1 first. A **hollow square** means no input, and a
-    **dot** means recording. **Two bars** mean held (LOCK, or SOS full), and a **triangle** means
-    playing a file
-  - three upright bars: where **E2**, **E3** and **E4** are (SOS 1, SOS 2, LEVEL)
-  - the norns' CPU load and, when pappus's CPU governor is holding back, its
-    step (G2). See "performance" in pappus's README for the governor.
-- **The grid** matches the encoders: four columns, two rows, E5 at the top
-  left and E12 at the bottom right. Each cell shows the parameter's name, its
-  value as the norns writes it, and a bar. A bar for a bipolar parameter
-  (PITCH, SHAPE, TILT) starts from a mark in the middle. A switch is a small
-  box, filled when it's on, and a choice has no bar.
-- **A dot after the name** means push + turn has a second value for you: a
-  mode, a scale, a type.
-- **A tick through the bar** is where modulation has the parameter right
-  now. The bar itself stays where the knob is. A choice has no bar, so it
-  gets a small square instead.
-- **The bottom line** names K1–K4. A name is lit while that switch is on.
-- **The name lights up** for a moment on the cell you're turning.
-- **The top line turns white** for a second to show what E2–E4 or a key just
-  did, so the page under it stays in view. Second values, and choices too long
-  for their cell, show there as you turn them.
+- **The top line** has the name of the page. After it are:
+  - the state of the two buffers, swarm 1 first. A **hollow square** is no input, and a **dot** is recording. **Two bars** are a held buffer, and a **triangle** is a file
+  - three upright bars, for **E2**, **E3** and **E4**
+  - the CPU load of the norns. A `G` and a number show that the CPU governor of pappus is at work
+- **The grid** matches the encoders. E5 is at the top left, and E12 is at the bottom right. Each cell has a name, a value and a bar.
+- **A dot after a name** shows that push + turn changes a second value.
+- **A tick on a bar** shows the value with modulation. The bar shows your own setting. A cell without a bar has a small square instead.
+- **The bottom line** names K1 to K4. The name of a switch is lit while the switch is on.
 
-![E2 turned: SOS 1 in the top line](images/popup.png) ![K4 pressed: LOCK 1 ON](images/lock.png)
+When you turn E2 to E4 or press a key, the top line turns white for a second and shows the result. It also shows second values, and values that are too long for a cell.
 
-A value too wide for its cell loses its unit first: "0.25 beats" shows as
-0.25.
+![E2 turned: SOS 1 in the top line](images/screens/popup.png)
+
+![K4 pressed: LOCK 1 is on](images/screens/lock.png)
 
 ## The pages
 
-E1 steps through every page, the modules in the order the sound goes through them: swarms,
-RESONATOR, FILTER, DELAY, COLOUR, SPACE. Each module has a key. Press it again to go to the
-module's next page. A key is lit in its colour while its module is up.
+E1 goes through every page, in the order of the sound. Each module also has a key. Press the key again to go to the module's next page. A key is lit in its colour while its module is open.
 
-| key | pages                                       | colour  |
-| --- | ------------------------------------------- | ------- |
-| K5  | SWARM BUFFER                                | amber   |
-| K6  | SWARM GRAIN (or TAPE), EUCLID, RANDOM       | green   |
-| K7  | RESONATOR, FILTER                           | cyan    |
-| K8  | COLOUR                                      | red     |
-| K13 | DELAY, SPACE                                | blue    |
-| K10 | PERFORM                                     | white   |
-| K11 | SNAPSHOTS                                   | white   |
-| K12 | SIGNAL                                      | white   |
-| K15 | MOD MATRIX, the source's page (a short tap) | magenta |
+| key | pages                                                | colour  |
+| --- | ---------------------------------------------------- | ------- |
+| K5  | SWARM BUFFER                                         | amber   |
+| K6  | SWARM GRAIN (or TAPE), EUCLID, RANDOM                | green   |
+| K7  | RESONATOR, FILTER                                    | cyan    |
+| K8  | COLOUR                                               | red     |
+| K13 | DELAY, SPACE                                         | blue    |
+| K10 | PERFORM                                              | white   |
+| K11 | SNAPSHOTS                                            | white   |
+| K12 | SIGNAL                                               | white   |
+| K15 | MOD MATRIX, then the page of the source (short press) | magenta |
 
-Three keys also move by themselves:
+Three keys also show something:
 
-- **K9** brightens on every beat (on LITE, where there's no second swarm to
-  pick, it only blinks).
-- **K5** glows with the input while a swarm is recording, and turns red when
-  the input clips.
-- **K15** swings with the modulation source last picked, once it's routed to
-  something.
+- **K9** is brighter on every beat.
+- **K5** follows the input level while a swarm records. It turns red when the input is too loud.
+- **K15** follows the modulation source that you selected last, if that source has a destination.
 
-K5 and K6 show the swarm **K9** has picked. On a swarm's page, K9 goes to the same page of the
-other swarm. Swarm 2 has the same pages as swarm 1, but not on [LITE](#lite).
+K5 and K6 show the swarm that **K9** selects. On a page of a swarm, K9 goes to the same page of the other swarm. The two swarms have the same pages.
 
-Names are the norns' own, and a control sits in the same place on both screens. Some cells are on
-the norns' pages but not on achene's (DRY IN, SOS). In their place, achene has something the norns
-reaches another way. SPACE's COMP, LIMIT, LEVEL and BPM are on the norns' SIGNAL page. When you
-move one, the norns goes to that page.
+The names are the same as on the norns, and a control is in the same place on both screens. Some controls are in different places. For example, COMP, LIMIT, LEVEL and BPM are on SIGNAL on the norns. When you turn one of these, the norns goes to its page.
 
 ### SWARM 1 BUFFER
 
+![SWARM 1 BUFFER](images/screens/buffer.png)
+
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
-| E5 | SOS | sound on sound: 0 records over, the middle layers new on old, the top freezes |  |
+| E5 | SOS | sound on sound: 0 records over the buffer, the middle keeps some of the old sound, the top holds it |  |
 | E6 | SRC | what the swarm records: OFF, STEREO, MONO L, MONO R, or FILE (plays a loaded file) |  |
 | E7 | BUFFR | the buffer's length, 0.5–60 s |  |
 | E8 | WIN.ST | where the grains' window starts in the buffer |  |
@@ -227,6 +158,8 @@ move one, the norns goes to that page.
 | E12 | TILT | a tilt EQ before the buffer: it shapes what's recorded |  |
 
 ### SWARM 1 GRAIN
+
+![SWARM 1 GRAIN](images/screens/grain.png)
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
@@ -241,7 +174,9 @@ move one, the norns goes to that page.
 
 ### SWARM 1 TAPE
 
-While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
+While MODE of swarm 1 is TAPE, this page replaces the GRAIN page.
+
+![SWARM 1 TAPE](images/screens/tape.png)
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
@@ -256,11 +191,13 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 
 ### SWARM 1 EUCLID
 
+![SWARM 1 EUCLID](images/screens/euclid.png)
+
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
 | E5 | EUCLID | how dense the rhythm is. 0 is off |  |
 | E6 | LEN | how many steps it has |  |
-| E7 | PHASE | how far apart the voices are: each one's pattern turned a little further, or with EUCLID off, strummed |  |
+| E7 | PHASE | how far apart the voices are in time: each plays the pattern from a different step. With EUCLID at 0, they start one after the other |  |
 | E8 | RATE | as on GRAIN | as on GRAIN |
 | E9 | VOICES | how many voices play at once |  |
 | E10 | V.SPRD | how far apart the voices sit on the scale |  |
@@ -269,7 +206,9 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 
 ### SWARM 1 RANDOM
 
-E5–E8 make every grain a little different from the others. At 0 they do nothing.
+E5 to E8 make each grain a little different from the others. At 0, they do nothing.
+
+![SWARM 1 RANDOM](images/screens/random.png)
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
@@ -284,6 +223,8 @@ E5–E8 make every grain a little different from the others. At 0 they do nothin
 
 ### RESONATOR
 
+![RESONATOR](images/screens/resonator.png)
+
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
 | E5 | FREQ | the resonator's pitch, ±48 semitones | its mode, as on the norns |
@@ -297,8 +238,9 @@ E5–E8 make every grain a little different from the others. At 0 they do nothin
 
 ### FILTER
 
-Between the resonator and the delay. It does nothing until WET is up. K1–K3 go
-straight to LP, BP and HP.
+The filter is between the resonator and the delay. It does nothing while WET is 0. K1 to K3 go directly to LP, BP and HP.
+
+![FILTER](images/screens/filter.png)
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
@@ -312,9 +254,11 @@ straight to LP, BP and HP.
 
 ### DELAY
 
+![DELAY](images/screens/delay.png)
+
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
-| E5 | RATE | the delay's rate: 50 is the grains' own, below divides, above multiplies | taps follow the grains, on or off |
+| E5 | RATE | the length of a delay cycle: 50 is one beat, lower is longer, higher is shorter | taps follow the grains, on or off |
 | E6 | FEEDBK | feedback |  |
 | E7 | SPREAD | how the taps spread | their pitch spread |
 | E8 | EUCLID | how many of the taps play, in a euclidean pattern | its length |
@@ -324,6 +268,8 @@ straight to LP, BP and HP.
 | E12 | VERB | reverb amount, as on SPACE |  |
 
 ### COLOUR
+
+![COLOUR](images/screens/colour.png)
 
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
@@ -338,6 +284,8 @@ straight to LP, BP and HP.
 
 ### SPACE
 
+![SPACE](images/screens/space.png)
+
 | knob | name | what it does | push + turn |
 | --- | --- | --- | --- |
 | E5 | VERB | reverb amount |  |
@@ -351,16 +299,15 @@ straight to LP, BP and HP.
 
 ### PERFORM
 
-Eight **macros** on E5–E12 and four **buttons** on K1–K4, each moving as many
-parameters as you like. See [Macros](#macros).
+![PERFORM: the macros](images/screens/perform.png)
 
-![PERFORM: the macros](images/perform.png)
+Eight macros are on E5 to E12, and four buttons are on K1 to K4. Each one moves as many controls as you like. See [Macros](#macros).
 
 ### SIGNAL
 
-How much of each swarm goes into each module: the top row of the norns'
-SIGNAL page, and DRY IN on its module pages. Setting one to 0 makes that swarm
-skip the module.
+This page sets how much of each swarm goes into each module. On the norns, these are the top row of SIGNAL and the DRY IN controls. At 0, the swarm does not enter the path at that module.
+
+![SIGNAL](images/screens/signal.png)
 
 | knob | name  | what it does                                                 |
 | ---- | ----- | ------------------------------------------------------------ |
@@ -373,289 +320,248 @@ skip the module.
 | E11  | DIR 1 | swarm 1 straight to the output                               |
 | E12  | DIR 2 | swarm 2 straight to the output                               |
 
-## K1–K4: the page's actions
+## K1 to K4: the actions
 
-Each key does what is written over it. A switch says what it did in the top line:
-LOCK 1 ON, DELAY HOLD OFF.
+Each key does what the screen says above it. When you press a switch, the top line shows its state, for example LOCK 1 ON.
 
 | page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| a swarm's | **REC** a loop, see [Loops](#loops). With SRC on FILE, **LOAD** a file: pick it on the norns | **TAPE** or grains | **REV**: the tape, or every grain, backwards | **LOCK** the buffer |
-| RESONATOR | **STRING** or MODAL | | | **FREEZE** what's ringing |
-| FILTER | **LP**: lowpass | **BP**: bandpass | **HP**: highpass | **24 DB**, or 12 |
+| a swarm's | **REC** a [loop](#loops). With SRC on FILE, **LOAD** a file | **TAPE** or grains | **REV**: play backwards | **LOCK** the buffer |
+| RESONATOR | **STRING** or MODAL | | | **FREEZE** what rings |
+| FILTER | **LP**: lowpass | **BP**: bandpass | **HP**: highpass | **24 DB** or 12 |
 | COLOUR | | | | **BYP**: bypass |
-| DELAY | **CLEAR** the delay | | | **HOLD** what's in the delay |
-| SPACE | | | | **FREEZE** the reverb's tail. Nothing new gets in |
+| DELAY | **CLEAR** the delay | | | **HOLD** what is in the delay |
+| SPACE | | | | **FREEZE** the reverb's tail |
 | PERFORM, while held | **REV**: every grain backwards | **FREEZE** both buffers and the delay | **HOLD** the delay | **CLEAN**: COLOUR off |
-| PERFORM (K10) held, any page | pick button 1 to map | button 2 | button 3 | button 4 |
-| PERFORM and SHIFT held | map the page's switches: whichever of K1–K4 has one | | | |
 | SNAPSHOTS | **LOAD** | | **CLEAR**, hold | **SAVE**, hold |
 | SIGNAL | | | | **DIM** the output |
-| MOD MATRIX | **REMOVE** the route. On a name, the row | **LEARN**: the next knob turned gets a route | **HOLD** the LFOs | **BYP**: modulation off |
+| MOD MATRIX | **REMOVE** the route. On a name, the row | **LEARN**: the next knob gets a route | **HOLD** the LFOs | **BYP**: modulation off |
 | an LFO, ENV | **SRC -** | **SRC +** | **HOLD** the LFOs | **BYP**: modulation off |
-| MOD held | **SRC -** | **SRC +** | | |
-| **SHIFT held**, any page | **DICE** | **UNDO** | **REV** every grain, while held | **FREEZE** everything, while held |
 
-The switches are the same ones as on the norns: flip one there and its name
-and key light here too.
+Some actions work on every page:
 
-**Punch-ins** (the "while held" ones) put everything back as it was when you release the key.
-REVERSE goes back to where it was on each swarm, and a swarm you locked yourself stays locked. If
-pappus stops or achene is unplugged while you're holding one, pappus puts things back too.
-PERFORM's four are only what the buttons start as: you can [map them](#macros) to anything.
+| hold | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| **SHIFT** | **DICE** | **UNDO** | **REV** every grain, while held | **FREEZE** everything, while held |
+| **MOD** | **SRC -** | **SRC +** | | |
+| **PERFORM** | map button 1 | map button 2 | map button 3 | map button 4 |
+| **PERFORM** and **SHIFT** | map the switches of the page | | | |
+
+The switches are the same as on the norns. If you change one there, its name and its light change here too.
+
+**Actions that work while you hold a key** return everything to its state when you release the key. A swarm that you locked stays locked. If pappus stops or achene disconnects while you hold a key, pappus also returns everything.
+
+The four PERFORM buttons are only a first set. You can [map them](#macros) to anything.
 
 ## Modulation
 
-![MOD held: LFO 1 moves WET through 20 % of its range](images/map.png)
+**Hold K15 (MOD) and turn a knob.** The source in the top line now moves that control.
 
-**Hold K15 (MOD) and turn a knob.** The source named at the top now modulates that parameter. How
-far you turn is how deep it goes, in percent of the parameter's range. One detent is 1 %, more
-when you turn fast, and 0.2 % with SHIFT. Turn left for a negative depth. The knob's own value
-doesn't move. While you hold MOD:
+![MOD held: LFO 1 moves WET through 20 % of its range](images/screens/map.png)
 
-- every cell shows the source's depth on it, or `--`
-- **K1** and **K2** step through the sources: LFO 1–8 and ENV, the envelope
-  follower
-- the page keys and E1 still turn the pages, so you can map a knob anywhere.
-  The keys of the modules the source already reaches are magenta
-- **pushing** a knob takes the modulation off it
-- E2–E4 can be modulated too
+The distance that you turn is the depth, in percent of the control's range. One click is 1 %, or 0.2 % with SHIFT. A fast turn moves it further. Turn to the left for a negative depth. Your own setting does not change.
 
-Each source has four routes: a fifth says L3 FULL.
+While you hold MOD:
 
-If you mapped something, letting go leaves you where you are. If you only
-picked a source, you land on its page.
+- Each cell shows the depth of the source on that control, or `--`.
+- **K1** and **K2** select the source: LFO 1 to 8, or ENV, the envelope follower.
+- The page keys and E1 still change the page, so you can reach any control. The keys of the modules that the source already moves are magenta.
+- **Push** a knob to remove its modulation.
+- E2 to E4 can have modulation too.
 
-**A tap on K15** goes to MOD MATRIX, and a second one to the page of the
-source last picked:
+Each source has four destinations. If all four are in use, the top line says FULL, for example L3 FULL.
 
-| knob | LFO 1–8 | ENV | push + turn |
+If you mapped something, you stay on the same page when you release K15. If you only selected a source, achene goes to the page of that source.
+
+### The page of a source
+
+**Press K15 shortly** for MOD MATRIX. Press it again for the page of the source that you selected last.
+
+![LFO 1 moves SWARM 1's PITCH and the resonator's WET. Two destinations are free](images/screens/source.png)
+
+| knob | LFO 1 to 8 | ENV | push + turn |
 | --- | --- | --- | --- |
 | E5 | RATE | ATTACK |  |
 | E6 | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE | RELEAS, release |  |
 | E7 | PHASE: does nothing on STEP and GLIDE | SRC, what it follows |  |
-| E8 | MACH: how much a STEP or GLIDE pattern repeats itself | SENS, sensitivity |  |
-| E9–E12 | DEST A to D: how much it moves each of its four destinations | the same | what it moves |
+| E8 | MACH: how much a STEP or GLIDE pattern repeats | SENS, sensitivity |  |
+| E9 to E12 | DEST A to D: the amount for each destination | the same | the destination |
 
-![LFO 1's page: it moves SWARM 1's PITCH and the resonator's WET, and two destinations are free](images/source.png)
-
-A destination in use has the name of what it moves. The number is the norns' own
-for the depth. It's gentler near the middle: an
-amount of 0.50 is a depth of 13 %.
+A destination in use has the name of the control that it moves. The amount is the same number as on the norns. It is gentler near the centre, so an amount of 0.50 is a depth of 13 %.
 
 ### MOD MATRIX
 
-![MOD MATRIX: LFO 1 on G1.PITCH, ENV negative on G1.SPRAY](images/matrix.png)
+![MOD MATRIX: LFO 1 to SWARM 1's PITCH, ENV to its SPRAY with a negative amount](images/screens/matrix.png)
 
-This is the same grid as the norns' MOD MATRIX page, with the same cursor. The eight LFOs and the
-envelope follower (E) are across the top. The destinations in use are down the side, four rows at
-a time. Each crossing with a route has a square as big as its amount: filled when positive, an
-outline when negative. A dot is a crossing with no route.
+This is the same grid as on the norns, with the same cursor. The eight LFOs and the envelope follower (E) are the columns. The destinations in use are the rows, and four of them show at a time. A larger square is a larger amount. An outline is a negative amount, and a dot is a crossing with no route.
 
-| knob | what it does                                                                        |
-| ---- | ----------------------------------------------------------------------------------- |
-| E5   | the row                                                                             |
-| E6   | the column: the names, then LFO 1–8 and E                                           |
-| E7   | on a crossing, the amount (a crossing with no route gets one). On a name, the destination |
-| E8   | the row's destination, wherever the cursor is. Every route on the row moves with it. On **+ ADD**, a destination for a new row |
+| knob | function |
+| ---- | -------- |
+| E5   | select the row |
+| E6   | select the column: the names, then LFO 1 to 8 and E |
+| E7   | on a crossing, the amount. If there is no route, this makes one. On a name, the destination |
+| E8   | the destination of the row, from any column. On **+ ADD**, a destination for a new row |
 
-**SHIFT + push E7** removes the route under the cursor, and **SHIFT + push
-E8** the whole row.
+**SHIFT + push E7** removes the route under the cursor. **SHIFT + push E8** removes the full row.
 
 ## Macros
 
-A macro moves many parameters with one knob, each by its own amount. It **adds** to them: their
-own values and knobs stay where they are, and with the macro at 0 they sound as they're set.
-E5–E12 on PERFORM run from −100 % to +100 %, with 0 in the middle. SHIFT + push puts one back
-to 0. K1–K4 are macros too, all the way in while you hold them.
+A macro moves many controls with one knob, each by its own amount. It adds to them, so their own settings do not change. On PERFORM, E5 to E12 go from −100 % to +100 %, with 0 in the centre. SHIFT + push sets a macro to 0. K1 to K4 are macros too, and are fully on while you hold them.
 
-They come mapped, to have something to play:
+The macros have a first set of controls:
 
 | knob | macro | turned up |
 | --- | --- | --- |
 | E5 | SIZE | longer grains on both swarms |
 | E6 | SCATTR | more SPRAY on both swarms |
 | E7 | SWARM | more SWARM on both swarms |
-| E8 | RING | the RESONATOR up, ringing longer |
+| E8 | RING | more resonator, and a longer ring |
 | E9 | DIRT | DRIVE and some CRUSH |
-| E10 | ECHO | the DELAY up, with more feedback |
-| E11 | SPACE | more reverb, with some SHINE |
+| E10 | ECHO | more delay, and more feedback |
+| E11 | SPACE | more reverb, and some SHINE |
 | E12 | WOW | tape drift |
 
-**To map one**, hold **K10** (PERFORM):
+**To map a macro:**
 
-1. On the PERFORM page, push the knob of the macro you want (or press one of K1–K4 for a button,
-   which works on any page). The top line says MAP and its name.
-2. Still holding, go to any page and turn the knobs it should move. How far
-   you turn is how far the macro takes each one at 100 %: 1 % a detent, more
-   when you turn fast, 0.2 % with SHIFT. Turn left for the other way. The top line says MAP and the macro, the cells show the
-   amounts, and the keys of the modules it reaches are lit white.
-3. Let go.
+1. Hold **K10** (PERFORM).
+2. On the PERFORM page, push the knob of the macro. For a button, press one of K1 to K4 on any page. The top line says MAP and the macro's name.
+3. Continue to hold K10. Go to any page and turn the knobs that the macro will move. The distance that you turn is how far the macro moves the control at 100 %.
+4. Release K10.
 
-![K10 held: SIZE moves LOSS by 30 %](images/mapmacro.png)
+![K10 held: SIZE moves LOSS by 30 %](images/screens/mapmacro.png)
 
-Still holding K10, a pushed knob is taken off the macro. Holding **SHIFT** too, K1–K4 map the
-page's switches (LOCK, HOLD, BYP), which have no knob. Press again to unmap. On the PERFORM page,
-SHIFT and a push clears that macro altogether.
+One click is 1 %, or 0.2 % with SHIFT. Turn to the left for the opposite direction. The cells show the amounts, and the keys of the modules that the macro moves are white.
 
-A macro can be modulated: hold K15 (MOD) and turn its knob, and one LFO moves
-everything it moves.
+While you hold K10:
 
-**On the norns**, PERFORM is the page after SIGNAL. It lists what the selected macro moves. E1
-continues from the knobs to the four buttons. There, turn E2 to the right to hold one in, and to
-the left to release it. Hold K3 to map it, turn controls on any page, and hold K3 again when done.
-While mapping, a held K2 takes the selected control off, or on PERFORM clears the macro. PARAMS >
-MACROS has their names (up to 8 characters), and all twelve can be put on any MIDI controller with
-norns' own MIDI mapping.
+- Push a knob to remove that control from the macro.
+- Hold **SHIFT** too, and K1 to K4 map the switches of the page, such as LOCK and HOLD. Press again to remove one.
+- On the PERFORM page, SHIFT + push clears the full macro.
 
-Snapshots don't touch the macros: loading one changes the sound under them.
-pappus remembers the mappings, and a pset saves and loads its own.
+A source can move a macro: hold K15 (MOD) and turn the macro's knob. One LFO then moves everything that the macro moves.
+
+A snapshot does not change the macros. pappus remembers them, and each PSET keeps its own.
+
+You can also map macros and change their names on the norns. See [the pappus manual](../docs/manual/Manual.md#perform).
 
 ## TEMP
 
-**Hold K14 and change anything**, on achene or on the norns. Let go, and
-every parameter goes back to where it was: a sweep or a drop you can leave
-in one move.
+**Hold K14 and change anything**, on achene or on the norns. When you release K14, every setting returns to its value.
 
-**Tap K14 twice** and TEMP stays on without holding. The next tap ends it.
-K14 is amber while TEMP is on.
+**Press K14 twice** to keep TEMP on without a hold. Press it once more to end it. K14 is amber while TEMP is on.
 
-TEMP can't un-record: what went into a buffer meanwhile stays. Don't load a
-snapshot while it's on: TEMP would put the old parameters back over it.
-achene's LOAD refuses to, but the norns' doesn't.
+> **Warning:** TEMP does not undo a recording. What went into a buffer stays there.
+
+Do not load a snapshot while TEMP is on, because TEMP then puts the old settings over it. LOAD on achene does not work during TEMP, but the norns still permits it.
 
 ## Loops
 
-**K1** on any page of a swarm records a loop into its buffer. The key says what
-it will do next, and it acts as you press it:
+**K1** on any page of a swarm records a loop into its buffer. The key shows what it will do next:
 
-1. **REC**: starts recording, over what was in the buffer. The key turns red.
-2. **PLAY**: closes the loop, which plays at once on TAPE.
-3. **DUB**: overdubs, red again, until you press it once more.
+1. **REC** starts to record over the buffer. The key turns red.
+2. **PLAY** closes the loop. The loop plays immediately, on TAPE.
+3. **DUB** adds a layer. The key is red again. Press it once more to stop.
 
-**Hold K1** for a bit under a second to clear the loop. The swarm then records
-as it did before it. A first pass can be half a second to a minute long.
+**Hold K1** for a little under a second to clear the loop. A loop is from half a second to one minute long.
 
-If SRC was OFF, the last input you used comes back. To load a file instead, turn
-SRC to FILE: K1 is then LOAD.
+If SRC was OFF, pappus selects the last input that you used. If SRC is FILE, K1 is LOAD instead.
 
-On the norns, **PARAMS > LOOP RECORDING** has *rec starts and ends*: at once,
-on the beat, or on the bar. On the beat or bar K1 says CANCEL while it waits.
-The loop is then a whole number of them, even if you press a little early or
-late. *overdub keeps* there fades the old layers as you add new ones.
+**PARAMS > LOOP RECORDING** on the norns has two settings for this. *rec starts and ends* can wait for the beat or the bar. K1 says CANCEL while it waits. *overdub keeps* makes old layers fade as you add new ones.
 
-Overdubbing needs the tape at 1× (SPEED 1 or −1, PITCH 0): K1 says SPEED NOT 1X
-otherwise. Turn MODE to GRAINS to granulate the loop. LOCK off, or a turn of
-BUFFR, and it is an ordinary buffer again. Don't start a loop while TEMP is
-on: letting go puts LOCK back, and the loop with it.
+An overdub works only at normal speed: SPEED at 1 or −1, and PITCH at 0. At other speeds, K1 says SPEED NOT 1X. If you unlock the buffer or turn BUFFR, the loop becomes an ordinary buffer.
+
+> **Note:** Do not start a loop while TEMP is on. When TEMP ends, it also sets LOCK to its old state, and you lose the loop.
 
 ## Snapshots
 
-**K11** has pappus's 120 snapshots. **E5** goes through them one at a time,
-**E6** a row at a time. A star after the number means the slot is in use.
+**K11** opens the 120 snapshots of pappus.
 
-**E7** shows the slot's name, if it has one. Names are typed on the norns:
-hold K1 and press K3 on its SNAPSHOTS page.
+![SNAPSHOTS](images/screens/snapshots.png)
 
-**E9 DICE** is how far a dice roll goes: see [Dice](#dice).
+| control | function |
+| --- | --- |
+| E5 | select a slot. A star after the number shows that the slot is in use |
+| E6 | select a row |
+| E7 | shows the name of the slot. To type a name, use the norns |
+| E8 | LAUNCH: how a snapshot loads |
+| E9 | DICE: how far a [dice](#dice) roll goes |
+| K1 | LOAD |
+| K3, hold | CLEAR |
+| K4, hold | SAVE |
 
-- **K1 LOAD** brings the slot in the way **E8 LAUNCH** says:
-  - **FADE**: a second out, everything changes, a second back in.
-  - **QUICK**: the same with a gap of about a quarter of a second.
-  - **NEXT BAR**: waits, and comes in on the next bar (four beats), with the grain clocks lined up
-    to it. Until then, LOAD on another slot takes its place, and LOAD on the same one cancels it.
-- **K4 SAVE** and **K3 CLEAR** replace what's in the slot, so hold them for more than half a
-  second. If you release the key sooner, nothing happens.
+| LAUNCH | function |
+| --- | --- |
+| FADE | the sound fades out in one second, everything changes, and the sound fades in |
+| QUICK | the same, with a gap of about a quarter of a second |
+| NEXT BAR | the snapshot starts on the next bar. LOAD on a different slot replaces it, and LOAD on the same slot cancels it |
 
-Saving locks the buffers, as it does on the norns.
+Hold SAVE and CLEAR for more than half a second. If you release the key sooner, nothing happens. A save also locks the buffers.
 
 ## Dice
 
-**SHIFT + K1** rolls the parameters of the page achene shows. Each one moves part of the way from
-where it is towards a random value. How far is **DICE**, E9 on the SNAPSHOTS page (the norns'
-**dice amount**, 30 % at first). Choices, second values included, switch only now and then. A
-small amount gives a variation on the patch. Another roll moves further from it.
+**SHIFT + K1** rolls the controls of the page. Each one moves part of the way to a random value. **DICE**, on E9 of the SNAPSHOTS page, sets how far. It starts at 30 %. Lists change only sometimes. Each new roll moves further from the start.
 
-**SHIFT + K2** undoes the last roll. While you hold SHIFT, K2 is white if
-there's one to undo.
+**SHIFT + K2** undoes the last roll. While you hold SHIFT, K2 is white if there is a roll to undo.
 
-A roll never changes these, even on a page that shows them:
+A roll never changes:
 
 - BUFFR, SRC, LEVEL, DJ and the limiter
-- the switches, LFO HOLD and LFO BYPASS
-- a modulation's destination
+- the switches, and LFO HOLD and BYPASS
+- the destinations of the sources
 - DICE itself
 
-This is the same dice as the norns' (hold K1, press K3), but it rolls achene's page, not the
-norns' page. Each has its own undo.
+The dice on the norns roll the page of the norns, and have their own undo.
 
 ## LITE
 
-On the LITE engine, pappus has one swarm. achene has 14 pages (no SWARM 2
-pages), **E3** is swarm 1's SWARM instead of swarm 2's SOS, and **K9**
-does nothing. Everything else is the same.
+With the LITE engine, pappus has one swarm. achene then has no pages for swarm 2, **E3** is SWARM of swarm 1, and **K9** only shows the beat. Everything else is the same.
 
-## Sharing the MIDI port with a keyboard
+## A keyboard on the same MIDI slot
 
-achene can use the same norns MIDI slot as a keyboard that plays pappus's voices (PARAMS > MIDI >
-device). pappus reads the CCs on achene's channel as achene's. Notes, on any channel, still play
-the voices. A keyboard that sends CCs on achene's channel (16) would turn achene's knobs, so keep
-its knobs on another channel.
+achene can use the same MIDI slot as a keyboard that plays pappus. pappus reads the CCs on achene's channel (16) as achene's. It still reads notes on every channel as notes. If the keyboard sends CCs, use a different channel for them.
 
-## Settings
+## Settings on achene
 
-At the top of the script, in the `cfg` table, or from the greenhouse console
-while it runs (for example `cfg.accel = false`):
+The settings are in the `cfg` table at the top of the script. You can also change them in the greenhouse console while the script runs, for example `cfg.accel = false`.
 
-| setting | default | what                                                                    |
-| ------- | ------- | ----------------------------------------------------------------------- |
-| `ch`    | 16      | the MIDI channel. Set the norns' **achene channel** to match            |
-| `accel` | true    | fast turns move values further. false: always a step a detent           |
+| setting | default | function |
+| ------- | ------- | -------- |
+| `ch`    | 16      | the MIDI channel. Set **achene channel** on the norns to the same number |
+| `accel` | true    | a fast turn moves a value further. With false, each click is one step |
 
 ## Troubleshooting
 
+**achene says "waiting for pappus".**
+Check that pappus runs on the norns, and that **achene control** is auto or on. With auto, check that SYSTEM > DEVICES > MIDI has achene in one of its slots. With on, check that **achene device** is that slot. Check that **achene channel** is the same as `cfg.ch`.
+
 **achene says "pappus stopped" or "pappus not answering".**
-"Stopped": the pappus script was closed on the norns (or another script
-loaded). "Not answering": achene hasn't heard from pappus for a few
-seconds, because the norns is off, unplugged or busy (loading a big
-sample, say). Its keys go dark. It keeps asking, and the page comes back
-on its own as soon as pappus answers again.
+"Stopped" means that pappus closed, or that another script started. "Not answering" means that achene received nothing for a few seconds. The norns can be off, disconnected or busy. The page comes back when pappus answers.
 
-**achene stays on "waiting for pappus".**
-Check that pappus is running and that **achene control** is auto or on.
-On auto, check that SYSTEM > DEVICES > MIDI lists achene in one of its slots.
-On on, check that **achene device** is that slot.
-Check that **achene channel** matches `cfg.ch`.
+**The screen shows a page, but the knobs do nothing.**
+The channels do not match. Set **achene channel** to the value of `cfg.ch`.
 
-**The screen shows a page, but turning does nothing.**
-The channel doesn't match: achene hears pappus, but pappus doesn't read
-achene's channel. Set **achene channel** to `cfg.ch`.
+**The knobs of a keyboard change pages or controls.**
+The keyboard sends CCs on achene's channel. See [A keyboard on the same MIDI slot](#a-keyboard-on-the-same-midi-slot).
 
-**A keyboard's knobs change pages or parameters.**
-It shares achene's slot and sends CCs on achene's channel. See
-[Sharing the MIDI port](#sharing-the-midi-port-with-a-keyboard).
+**A key is dark or does nothing.**
+K1 to K4 work only where the bottom line names them. K9 does nothing on LITE.
 
-**A key doesn't light or does nothing.**
-K9 does nothing on LITE. K1–K4 only do something where the bottom line of
-the screen names them.
+**The screen has no bottom line, or the keys do not match this manual.**
+The script on achene is older than pappus. Upload `achene/lib/pappus.lua` again. The waiting screen must say v2.2.0 or later.
 
-**There's no bottom line, and the keys don't match this manual.**
-achene has an older script than pappus. Upload `achene/lib/pappus.lua`
-again: the waiting screen says v2.2.0 or later.
-
-**The values on screen look stale after reloading pappus.**
-pappus sends the page again as it starts. If it doesn't, turn E1 or press
-K5 to ask for a page again.
+**The values look old after pappus starts again.**
+Turn E1 or press K5. pappus then sends the page again.
 
 ## How it works
 
-pappus holds the pages, not achene. achene sends its knobs and keys to the
-norns as MIDI CCs. A turn is sent as how far it went, not as a value, so
-pappus moves the parameter by its own steps. pappus sends back, as SysEx,
-what to draw: each slot's name, its value as the norns writes it, and where
-its bar is. It sends only what changes, up to 25 times a second. So when
-pappus changes, achene's script doesn't need to.
+The pages are in pappus, not on achene. achene sends its knobs and keys to the norns as MIDI CCs. A turn is a distance and not a value, so pappus moves each control by its own steps. pappus sends back, as SysEx, what achene must draw. It sends only what changes, up to 25 times a second.
 
-Left alone, this costs pappus about 0.1 ms every 25th of a second on a
-Raspberry Pi 3 norns: about 0.3 % of one core. The details of the protocol
-are at the top of `lib/achene.lua` in pappus.
+For this reason, new pages in pappus usually need no new script on achene. The top of `lib/achene.lua` in pappus describes the protocol.
+
+## Credits
+
+Carlos de Paula made this script, achene, and the version of pappus that it controls. Michael Manning created the original pappus.
+
+This version of pappus is a [glassgarden](https://glassgarden.cc) project.
+
+![glassgarden](../docs/manual/images/glassgarden-lockup-day.svg)

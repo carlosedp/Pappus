@@ -25,6 +25,9 @@
 --
 -- designed by
 -- Michael Manning
+-- this version by
+-- Carlos de Paula
+-- glassgarden.cc
 -- inspired by Torso S-4
 --
 -- heavy LLM usage
@@ -6399,7 +6402,7 @@ function draw_cells(pg)
       -- where it is not covering anything up.
       if cell.id == "clock_tempo" then
         screen.level(dim and 4 or (on and 15 or 9))
-        screen.move(bx, by + 4)
+        screen.move(bx, by + 3)              -- the last row on the screen
         screen.text(string.format("%.1f", clock_external()
           and clock.get_tempo() or params:get("clock_tempo")))
         goto dual_done
@@ -8347,11 +8350,18 @@ function draw_ritratt()
   -- the gestures, because there is no grid on some rigs and nothing else on
   -- this page says what the keys do
   screen.level(6)
+  -- (each on its own: as one line they ran off the edge in norns' font)
   screen.move(2, 62)
   if k1_down then
-    screen.text("K2 LAUNCH " .. params:string("snap_launch") .. "   K3 NAME")
+    screen.text("K2 LAUNCH " .. params:string("snap_launch"))
+    screen.move(127, 62)
+    screen.text_right("K3 NAME")
   else
-    screen.text("K2 LOAD   K3 SAVE   BOTH CLEAR")
+    screen.text("K2 LOAD")
+    screen.move(43, 62)
+    screen.text("K3 SAVE")
+    screen.move(127, 62)
+    screen.text_right("BOTH CLEAR")
   end
 
   -- TWO PATHS FOR A HUNDRED AND TWENTY SQUARES.

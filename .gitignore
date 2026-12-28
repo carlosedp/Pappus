@@ -1,1 +1,4 @@
 CLAUDE.md
+*.pdf
+docs/manual/tools/.shots/
+__pycache__/

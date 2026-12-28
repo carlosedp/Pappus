@@ -1,0 +1,40 @@
+/* pappus's own print rules, over the shared ones (VFM-Website/tools/docs/print.css) */
+
+/* a page's screen stays with the text or the table under it */
+p > img.screen:only-child {
+  width: 66mm !important;
+}
+p:has(> img.screen:only-child) {
+  break-after: avoid;
+}
+.backcover img {
+  width: 100mm !important;
+  image-rendering: pixelated;
+}
+/* the builder's footer names another maker */
+.backcover footer span:first-child {
+  display: none;
+}
+.backcover footer {
+  justify-content: flex-end;
+}
+/* the contents on one page */
+.toc li {
+  margin-top: 0 !important;
+  line-height: 1.25 !important;
+}
+.toc > ul > li,
+.toc > ol > li {
+  margin-top: 1.5mm !important;
+}
+
+/* glassgarden's logo: half a millimetre a pixel, on its own line */
+img[src$="glassgarden-lockup-day.svg"],
+.backcover .what svg {
+  display: block;
+  width: 43.5mm !important;
+  height: 16mm !important;
+}
+.backcover .what svg {
+  margin: 22mm auto 0;
+}
