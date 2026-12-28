@@ -263,6 +263,11 @@ position to control rate: that smears dense 1× clouds (measured).
    consecutive buffer numbers. `rscale` has the scale for PITCH. The page's kind
    is `grain3`; ask `GRAIN_KIND[kind]` for "a GRAINSWARM page".
 
+24. **Four destinations a source** (2026-12-28). `lfoN_d1`-`d4`/`a1`-`a4`, `env_`
+   the same; `MX.SLOTS` is the one list of them, for the matrix, `mod_apply`
+   and `param_reset`. One LFO a page (kind `magna`, field `lfo`), laid out as
+   achene's: no cell slides or swaps any more, `cell_idle` dims PHASE or MACH.
+
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
    renumbered 63 of them (7a5e8ee, repaired in 8d61489). Only ever add at its

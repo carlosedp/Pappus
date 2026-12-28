@@ -696,19 +696,19 @@ local PAGES = {
   },
   { name = "MODNI_LFO_PAGES" },   -- placeholder, expanded below
   {
-    name = "MODNI ENV",
-    short = "ENV",
+    name = "ENV",
     kind = "envmod",
     toggle = "mod_hold",
-    cols = 3,
     rows = 2,
     cells = {
       { id = "env_atk",  label = "ATTACK"  },
-      { id = "env_rel",  label = "RELEASE" },
+      { id = "env_rel",  label = "RELEAS" },
       { id = "env_src",  label = "SRC"     },
       { id = "env_sens", label = "SENS"    },
       { id = "env_a1",   label = "DEST A",  mode = "env_d1", bipolar = true },
       { id = "env_a2",   label = "DEST B",  mode = "env_d2", bipolar = true },
+      { id = "env_a3",   label = "DEST C",  mode = "env_d3", bipolar = true },
+      { id = "env_a4",   label = "DEST D",  mode = "env_d4", bipolar = true },
     },
   },
   {
@@ -789,47 +789,37 @@ local PAGES = {
   },
 }
 
--- The eight LFO pages, two LFOs each, built rather than typed out: the same
--- three cells eight times is exactly the kind of block that drifts when one
--- of them is edited and the others are not.
---
--- Three columns, not four. A whole word fits in 42 pixels where "1DSTA" was
--- all that fitted in 32, and the LFO's number has moved out of every label
--- and into the page name - so the page says WHICH pair and the cells say
--- WHAT. Top row is the first of the pair and lines up with the top lane of
--- the visualiser above it.
+-- The eight LFO pages, built rather than typed out: the same cells eight times
+-- is exactly the kind of block that drifts when one of them is edited and the
+-- others are not. One LFO a page, laid out as achene's page for it: what it is
+-- on the top row, its four destinations below. (It was two LFOs a page, which
+-- left room for two destinations each.)
 do
   local at
   for i, pg in ipairs(PAGES) do if pg.name == "MODNI_LFO_PAGES" then at = i end end
   table.remove(PAGES, at)
-  for k = 0, 3 do
-    local a, b = (k * 2) + 1, (k * 2) + 2
-    local cells = {}
-    for _, n in ipairs({ a, b }) do
-      local pre = "lfo" .. n .. "_"
-      cells[#cells + 1] = { id = pre .. "rate",  label = "RATE",
-                            mode = pre .. "shape" }
-      -- The swapping one. It is PHASE normally and MACHINE on STEP and
-      -- GLIDE, and `swap` is how the cell says so: same slot, same key, same
-      -- grid row, different parameter under it.
-      cells[#cells + 1] = { id = pre .. "phase", label = "PHASE",
-                            swap = { id = pre .. "machine", label = "MACHINE",
-                                     shape = pre .. "shape" } }
-      -- the cell's VALUE is the modulation amount and its MODE is the
-      -- destination, so one cell is a whole routing
-      cells[#cells + 1] = { id = pre .. "a1",    label = "DEST A",
-                            mode = pre .. "d1", bipolar = true }
-      cells[#cells + 1] = { id = pre .. "a2",    label = "DEST B",
-                            mode = pre .. "d2", bipolar = true }
+  for n = 1, 8 do
+    local pre = "lfo" .. n .. "_"
+    local cells = {
+      { id = pre .. "rate",  label = "RATE" },
+      { id = pre .. "shape", label = "SHAPE" },
+      -- one or the other: a pattern has no phase, a curve nothing to repeat
+      -- (cell_idle dims the one that does nothing)
+      { id = pre .. "phase",   label = "PHASE" },
+      { id = pre .. "machine", label = "MACH" },
+    }
+    -- a destination cell's VALUE is the modulation amount and its MODE is the
+    -- destination, so one cell is a whole routing
+    for k = 1, 4 do
+      cells[4 + k] = { id = pre .. "a" .. k, label = "DEST " .. ("ABCD"):sub(k, k),
+                       mode = pre .. "d" .. k, bipolar = true }
     end
-    table.insert(PAGES, at + k, {
-      name = string.format("MODNI %d-%d", a, b),
-      short = string.format("M%d-%d", a, b),
+    table.insert(PAGES, at + n - 1, {
+      name = "LFO " .. n,
       kind = "magna",
       toggle = "mod_hold",
-      cols = 3,
       rows = 2,
-      lfos = { a, b },
+      lfo = n,
       cells = cells,
     })
   end
@@ -983,23 +973,13 @@ function page_reachable(i)
 end
 
 
--- MACHINE's reveal, one per LFO. Progress runs 0..1 in real time and the
--- eased value is a smoothstep of it, so the cell accelerates away from the
--- edge and settles instead of arriving at full speed. The three cells beside
--- it are laid out against the SAME number, which is what makes them compress
--- rather than jump.
--- one table rather than three file-scope locals: this chunk is close to
--- Lua's 200-local ceiling and the reveal is one idea, not three
-local mach = { t = 0.26, p = {}, r = {} }
-
--- What is actually in a cell slot right now. Only the LFO pages use it, and
--- only for their middle cell; everywhere else it hands back what it was given.
+-- What is actually in a cell slot right now: PERFORM's cells are named after
+-- their macros, and a GRAINSWARM's first page has others on TAPE. Everywhere
+-- else it hands back what it was given.
 --
 -- Every reader goes through this - the draw, the encoders, the grid, the
 -- scene capture - so there is exactly one place that decides which parameter
--- a slot holds. The swap is at the halfway point of the reveal, which is also
--- where the cell is widest-changing, so the label crossfades under the slide
--- rather than popping before or after it.
+-- a slot holds.
 function cell_at(pg, i)
   local c = pg.cells[i]
   if not c then return nil end
@@ -1008,15 +988,15 @@ function cell_at(pg, i)
   if pg.tape and params:get(swid(pg.sw, "play")) == 2 then
     return pg.tape[i] or c
   end
-  local sw = c.swap
-  if not sw then return c end
-  if params:get(sw.shape) <= 2 then return sw end
   return c
 end
 
--- nothing hides any more: the middle cell always holds SOMETHING
-function cell_visible(pg, i)
-  return pg.cells[i] ~= nil
+-- a control that does nothing as things are: an LFO's PHASE on STEP and GLIDE,
+-- its MACH on the others. Drawn dim, but there to set.
+function cell_idle(c)
+  local n, what = c.id:match("^lfo(%d)_(%a+)$")
+  if what ~= "phase" and what ~= "machine" then return false end
+  return (params:get("lfo" .. n .. "_shape") <= 2) == (what == "phase")
 end
 
 
@@ -2290,7 +2270,7 @@ local MOD_MAX_HZ = 12
 -- and GLIDE only uses it to shift the ease between one hold and the next. So
 -- the cell that would otherwise be dead is the one MACHINE takes.
 local NLFO = 8
-local LFO_DEST = 2
+local LFO_DEST = 4
 
 -- Five characters each, deliberately. The header shows the selected cell's
 -- mode beside the page name, and "S&H HARD" was wide enough to squeeze
@@ -2471,9 +2451,7 @@ end
 local LFO_ID = {}
 for i = 1, NLFO do
   LFO_ID[i] = { rate = "lfo" .. i .. "_rate", phase = "lfo" .. i .. "_phase",
-                shape = "lfo" .. i .. "_shape", a1 = "lfo" .. i .. "_a1",
-                d1 = "lfo" .. i .. "_d1", a2 = "lfo" .. i .. "_a2",
-                d2 = "lfo" .. i .. "_d2",
+                shape = "lfo" .. i .. "_shape",
                 machine = "lfo" .. i .. "_machine" }
 end
 
@@ -2585,24 +2563,20 @@ local mod_seen = mod_assigned
 local mod_touched = {}
 local mod_stale = {}
 
--- ...and the eight LFO slots already had their ids precomputed in LFO_ID; the
--- envelope's two were still being concatenated here on every tick.
-local ENV_ID = { { d = "env_d1", a = "env_a1" }, { d = "env_d2", a = "env_a2" } }
-
 -- ---------------------------------------------------------------------------
 -- MOD MATRIX: every modulation route on one page, as a grid. Sources across
 -- (the eight LFOs and the envelope follower), the destinations in use down
 -- the side, a square at each crossing whose brightness is the amount.
 --
 -- It is a VIEW of the routing params, not a second copy of them: each
--- source still has its two slots (lfoN_d1/a1, lfoN_d2/a2, env_d1/a1,
--- env_d2/a2), and every edit here is a params:set on one of those - so the
--- MODNI pages, psets and snapshots see exactly what this page does. A row
+-- source has its four slots (lfoN_d1/a1 to d4/a4, env_d1/a1 to d4/a4), and
+-- every edit here is a params:set on one of those - so the
+-- LFO and ENV pages, psets and snapshots see exactly what this page does. A row
 -- is a destination some slot points at; the cell is that slot's amount.
 --
 --   E1 row, E2 column (0 is the name column), E3 the value:
 --     on a crossing, the amount; a crossing with no route takes the
---     source's free slot ("L3 FULL" in the header when both are used)
+--     source's free slot ("L3 FULL" in the header when all four are used)
 --     on a name, the destination: every route on the row moves with it
 --     on + ADD, a destination for a new row
 --   long K2: remove the route (on a name: the whole row)
@@ -2620,12 +2594,15 @@ MX.NSRC = 9
 MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E" }
 MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV" }
 
--- the two slots of source s: { dest param, amount param }
-function MX.slots(s)
-  if s == MX.NSRC then return { { "env_d1", "env_a1" }, { "env_d2", "env_a2" } } end
-  local pre = "lfo" .. s .. "_"
-  return { { pre .. "d1", pre .. "a1" }, { pre .. "d2", pre .. "a2" } }
+-- the slots of source s: { dest param, amount param } each. Made once: the
+-- modulation tick walks all of them.
+MX.SLOTS = {}
+for s = 1, MX.NSRC do
+  local pre = s == MX.NSRC and "env_" or ("lfo" .. s .. "_")
+  MX.SLOTS[s] = {}
+  for k = 1, LFO_DEST do MX.SLOTS[s][k] = { pre .. "d" .. k, pre .. "a" .. k } end
 end
+function MX.slots(s) return MX.SLOTS[s] end
 
 function MX.dest_name(di) return MOD_DESTS[di] and MOD_DESTS[di].name or "?" end
 function MX.ndest() return #MOD_DESTS end
@@ -2649,7 +2626,7 @@ function MX.used()
 end
 
 -- the rows: in the order they were added (MX.order), then any routed
--- elsewhere (MODNI, a pset) in MOD_DESTS order, appended to the order so
+-- elsewhere (an LFO page, a pset) in MOD_DESTS order, appended to the order so
 -- they keep their place; then + ADD (0)
 function MX.rows()
   local used = MX.used()
@@ -2862,10 +2839,8 @@ end
 
 -- does s reach anything at all
 function MX.routed(s)
-  local e = s == MX.NSRC
-  for k = 1, 2 do
-    local d, a = e and ENV_ID[k].d or ("lfo" .. s .. "_d" .. k), e and ENV_ID[k].a or ("lfo" .. s .. "_a" .. k)
-    if params:get(d) > 1 and params:get(a) ~= 0 then return true end
+  for _, sl in ipairs(MX.SLOTS[s]) do
+    if params:get(sl[1]) > 1 and params:get(sl[2]) ~= 0 then return true end
   end
   return false
 end
@@ -2919,13 +2894,13 @@ local function mod_apply()
   -- Signed, so a negative amount bends identically in the other direction.
   -- (The routing itself is mod_route, above.)
   if params:get("mod_bypass") ~= 2 then
-    for i = 1, NLFO do
-      local v = lfos[i].val
-      mod_route(params:get(LFO_ID[i].d1), params:get(LFO_ID[i].a1), v)
-      mod_route(params:get(LFO_ID[i].d2), params:get(LFO_ID[i].a2), v)
-    end
-    for s = 1, 2 do
-      mod_route(params:get(ENV_ID[s].d), params:get(ENV_ID[s].a), env.val)
+    for s = 1, MX.NSRC do
+      local v = s == MX.NSRC and env.val or lfos[s].val
+      for k = 1, LFO_DEST do
+        local sl = MX.SLOTS[s][k]
+        local di = params:get(sl[1])
+        if di > 1 then mod_route(di, params:get(sl[2]), v) end
+      end
     end
   end
 
@@ -3838,7 +3813,7 @@ local function add_params()
 
   params:add_control("env_sens", "env sensitivity",
     controlspec.new(0.5, 40, "exp", 0, 6, "x"))
-  for s = 1, 2 do
+  for s = 1, LFO_DEST do
     params:add_option("env_d" .. s, "env dest " .. s, MOD_NAMES, 1)
     params:set_action("env_d" .. s, function() mod_apply() end)
     params:add_control("env_a" .. s, "env amount " .. s,
@@ -4175,23 +4150,6 @@ local function sos_amount(w)
   return s
 end
 
--- how far MACHINE has slid out for LFO i, 0..1, eased
-function mach_reveal(i)
-  return mach.r[i] or 0
-end
-
-function mach_advance(dt)
-  for i = 1, NLFO do
-    local want = (params:get(LFO_ID[i].shape) <= 2) and 1 or 0
-    local p = mach.p[i] or 0
-    local step = dt / mach.t
-    if p < want then p = math.min(want, p + step)
-    elseif p > want then p = math.max(want, p - step) end
-    mach.p[i] = p
-    mach.r[i] = p * p * (3 - (2 * p))       -- smoothstep
-  end
-end
-
 -- The granulator display, run once per granulator. Everything in here reads
 -- that swarm's parameters and writes that swarm's VS entry; nothing is shared
 -- but the input level and the output envelope.
@@ -4462,12 +4420,12 @@ local scenes = {}
 local SCENE_EXTRA = {
   "m_scale", "m_rate_free", "m_euclid", "m_elen", "noise_dyn", "s_steps", "s_link",
   "m_lock", "s_hold", "p_freeze", "r_freeze", "bypass", "mx_dim",
-  "env_d1", "env_d2", "mod_bypass",
+  "mod_bypass",
   "n_euclid", "n_elen", "n_lock",
   "m_play", "m_speed", "m_tsync", "m_tpitch", "m_txfade",
   "n_play", "n_speed", "n_tsync", "n_tpitch", "n_txfade",
   "m_dub", "n_dub", "m_looplen", "n_looplen",
-  -- every LFO's shape and destination are cell MODES now, so scene_ids picks
+  -- every LFO's settings, destinations too, are on its page, so scene_ids picks
   -- them up from PAGES; they were listed here when there were two of them and
   -- the list would have to grow by hand every time an LFO was added
 }
@@ -4481,9 +4439,6 @@ local function scene_ids()
     if pg.kind ~= "ritratt" and pg.kind ~= "perform" then
       for _, c in ipairs(pg.cells) do
         add(c.id); add(c.mode); add(c.alt)
-        -- the swapped-in parameter is a real setting even when it is not the
-        -- one on screen, so a snapshot has to carry both
-        if c.swap then add(c.swap.id); add(c.swap.mode); add(c.swap.alt) end
       end
       for _, c in ipairs(pg.tape or {}) do add(c.id); add(c.mode); add(c.alt) end
     end
@@ -5430,7 +5385,6 @@ function init()
     end
     update_timing()
     advance(dt)
-    mach_advance(dt)
     wipe_advance(dt)
     snap_advance(dt)
     if spettru_strings then spettru_strings(dt) end
@@ -5572,9 +5526,6 @@ function enc(n, d)
   end
 
   if n == 1 then
-    -- step over cells that are not on screen. MACHINE only exists on STEP and
-    -- GLIDE, so on a sine LFO the cursor walks straight past it.
-    --
     -- On a GRAINSWARM page the cursor can also sit at ZERO, which is the
     -- WAVEFORM itself. SRC used to be a cell taking eighteen pixels off the
     -- row to say one word; the picture it describes is right there and four
@@ -5582,16 +5533,7 @@ function enc(n, d)
     -- the band and E2 changes what is being recorded.
     local vis_sel = grain_vis_page(pg)
     local lo = vis_sel and 0 or 1
-    local i, step = sel[page], (d > 0) and 1 or -1
-    for _ = 1, math.abs(d) do
-      local j = i
-      repeat
-        j = j + step
-      until j < lo or j > #pg.cells or j == 0 or cell_visible(pg, j)
-      if j < lo or j > #pg.cells then break end
-      i = j
-    end
-    sel[page] = i
+    sel[page] = util.clamp(sel[page] + d, lo, math.max(lo, #pg.cells))
     return
   end
   -- CELL ZERO: the waveform. E2 walks the source, E3 the PLAY mode -
@@ -5603,13 +5545,6 @@ function enc(n, d)
     return
   end
 
-  -- and if the shape changed under it, do not leave the cursor on a cell that
-  -- has since slid away
-  if not cell_visible(pg, sel[page]) then
-    local i = sel[page]
-    while i > 1 and not cell_visible(pg, i) do i = i - 1 end
-    sel[page] = i
-  end
   local c = cell_at(pg, sel[page])
   if not c then return end
   -- BPM is a cell on SIGNAL now rather than a special case on TRIQ's E1, so
@@ -5907,13 +5842,10 @@ function param_reset(id)
   local want
   for i, dest in ipairs(MOD_DESTS) do if dest.id == id then want = i end end
   if not want then return end
-  for i = 1, NLFO do
-    for _, k in ipairs({ "d1", "d2" }) do
-      if params:get(LFO_ID[i][k]) == want then params:set(LFO_ID[i][k], 1) end
+  for s = 1, MX.NSRC do
+    for _, sl in ipairs(MX.slots(s)) do
+      if params:get(sl[1]) == want then params:set(sl[1], 1) end
     end
-  end
-  for s2 = 1, 2 do
-    if params:get("env_d" .. s2) == want then params:set("env_d" .. s2, 1) end
   end
 end
 
@@ -6135,33 +6067,6 @@ function grain_cell_x(pg, i)
   return slot * 32, 32
 end
 
--- Where a cell sits on an LFO page, and how wide.
---
--- Three cells fill the row when MACHINE is away and four share it when it is
--- out, with everything driven off one number - so RATE, PHASE and DEST
--- narrow by exactly as much as MACHINE grows, and the whole row moves as one
--- piece. Returns nil while it is fully retracted, which is what keeps it off
--- the screen entirely rather than at zero width.
-function magna_cell_x(pg, i)
-  local row = math.floor((i - 1) / 4) + 1
-  local slot = ((i - 1) % 4) + 1
-  local rv = mach_reveal((pg.lfos or { 1, 2 })[row])
-  -- Four cells always. The middle one grows from 32 to 41 as MACHINE takes it
-  -- over, because "MACHINE" does not fit in 32 and a cell that has to
-  -- abbreviate its own label is a cell that is too narrow.
-  --
-  -- The nine pixels come from RATE alone, not shared across the row. Taking
-  -- three from each meant DEST A and DEST B both shaved to "DEST", which is
-  -- worse than any amount of squeeze - two cells you cannot tell apart. RATE
-  -- can afford it: four letters, and its value is in the header anyway.
-  local mid = 32 + (rv * 9)
-  local first = 32 - (rv * 9)
-  if slot == 1 then return 0, first end
-  if slot == 2 then return first, mid end
-  if slot == 3 then return first + mid, 32 end
-  return first + mid + 32, 32
-end
-
 -- A cell something else moved - MIDI, the grid, achene's second values - says
 -- its new value in place of its name for a moment. The selected one doesn't:
 -- the header has it. Many at once is a snapshot or a roll, and then the bars
@@ -6204,18 +6109,13 @@ function draw_cells(pg)
   local active = sel[page]
   -- A page can ask for fewer, wider columns. Four 32-pixel cells is as much as
   -- fits with five-character labels; three 42-pixel ones hold a whole word,
-  -- which is what MODNI needs now that there are eight LFOs and the number has
-  -- moved out of the label and into the page name.
+  -- which is what FILTER has the room for.
   local ncol = pg.cols or 4
-  local dyn = (pg.kind == "magna")
   local grainrow = (pg.kind == "grain")
   for i = 1, #pg.cells do
     local cell = cell_at(pg, i)
     local x, CELL_W, row
-    if dyn then
-      row = math.floor((i - 1) / 4) + 1
-      x, CELL_W = magna_cell_x(pg, i)
-    elseif grainrow then
+    if grainrow then
       row = (i <= 4) and 1 or 2
       x, CELL_W = grain_cell_x(pg, i)
     else
@@ -6227,8 +6127,6 @@ function draw_cells(pg)
       local y = rows[row]
       local on = (i == active)
 
-      -- widths are clamped because a cell can be MID-SLIDE and only a pixel
-      -- or two across; cairo will not take a negative rectangle
       local dim0 = (cell.id == "clock_tempo") and clock_external()
       -- THE SELECTION IS A BLOCK, not a frame. A one-pixel outline round a
       -- 32x13 cell is four thin lines competing with everything else drawn in
@@ -6243,13 +6141,13 @@ function draw_cells(pg)
       -- a parameter that cannot be moved is drawn as one: the label, the
       -- bar and the frame all drop, so it reads as unavailable rather than
       -- as merely unselected
-      local dim = (cell.id == "clock_tempo") and clock_external()
+      -- (one that only does nothing for now still shows the cursor on it)
+      local dim = dim0 or (not on and cell_idle(cell))
       local ink = dim and 2 or (on and 0 or 7)
       screen.level(ink)
       screen.move(x + 3, y + 6)
       -- Shave the label to the cell rather than let it run into its
-      -- neighbour. It is also the nicest part of MACHINE's entrance: as the
-      -- cell slides out from the edge the word arrives a letter at a time.
+      -- neighbour.
       --
       -- THE CHAIN LINK, drawn BEFORE the label rather than after it. Two
       -- things on the GRAINSWARM 2 pages are not swarm 2's own: RATE is a
@@ -6327,8 +6225,8 @@ function draw_cells(pg)
       -- got a pitch of 3.125 px, so the fifth segment straddled a pixel
       -- boundary the others did not and came out a pixel fatter - cairo was
       -- rendering exactly what it was asked for. Everything below is whole
-      -- pixels, starting from a floored origin, because MODNI's three columns
-      -- are 42.67 px wide and its cells do not begin on a pixel either.
+      -- pixels, starting from a floored origin, because three columns are
+      -- 42.67 px wide and their cells do not begin on a pixel either.
       local gx = math.floor(bx)
       local gw = math.floor(bw)
       local NSEG = util.clamp(math.floor((gw + 1) / 3), 2, 8)
@@ -7505,13 +7403,13 @@ function draw_spettru()
 end
 
 -- ---------------------------------------------------------------------------
--- MODNI visualiser
+-- LFO visualiser
 --
--- Two lanes, one per LFO, each drawing the shape it is actually running over
+-- The shape it is actually running, over
 -- one cycle with a dot riding at the current phase, so S&H HARD looks like
 -- steps and SAW looks like a saw rather than everything looking like a
 -- squiggle with a number next to it. The bar on the right is the live value.
--- The two small marks beside it are that LFO's two destinations, drawn at the
+-- The four small marks beside it are that LFO's destinations, drawn at the
 -- amount they are contributing right now - a routing sending nothing is
 -- visibly sending nothing.
 -- ---------------------------------------------------------------------------
@@ -7564,8 +7462,8 @@ function draw_lfo_lane(i, top, h)
     -- sampled every two pixels and joined with straight segments are
     -- indistinguishable at this size from the same curve sampled every one -
     -- the segments interpolate what was skipped - and it is half the calls.
-    -- Two lanes at ninety-seven points each was the single biggest thing
-    -- MODNI asked the screen for. SQUARE is the exception because its edge is
+    -- The curve is the single biggest thing this page asks the screen for.
+    -- SQUARE is the exception because its edge is
     -- vertical: sampled coarsely it comes back as a two-pixel diagonal, which
     -- reads as a drawing fault rather than as a gate.
     local off = params:get(LFO_ID[i].phase)
@@ -7602,11 +7500,10 @@ function draw_lfo_lane(i, top, h)
   screen.rect(bx - 1, cy - math.max(vh, 0), 3, math.max(math.abs(vh), 1))
   screen.fill()
 
-  -- the two destinations, at their present contribution
+  -- the destinations, at their present contribution
   for s = 1, LFO_DEST do
-    local dx = W + 14 + ((s - 1) * 7)
-    local di = params:get((s == 1) and LFO_ID[i].d1 or LFO_ID[i].d2)
-    local amt = params:get((s == 1) and LFO_ID[i].a1 or LFO_ID[i].a2)
+    local dx = W + 13 + ((s - 1) * 5)
+    local di, amt = params:get(MX.SLOTS[i][s][1]), params:get(MX.SLOTS[i][s][2])
     screen.level(1)
     screen.move(dx + 0.5, top + 1)
     screen.line(dx + 0.5, top + h - 1)
@@ -7618,10 +7515,6 @@ function draw_lfo_lane(i, top, h)
       screen.fill()
     end
   end
-
-  screen.level(4)
-  screen.move(1, top + 6)
-  screen.text(tostring(i))
 end
 
 -- MOD MATRIX (see MX). Names down the left, a column per source, a square
@@ -7931,19 +7824,16 @@ function draw_matrix()
 end
 
 function draw_magna()
-  local pair = PAGES[page].lfos or { 1, 2 }
   screen.aa(0)
-  -- top lane is the top row of cells, bottom lane the bottom row
-  draw_lfo_lane(pair[1], WAVE_TOP, 13)
-  draw_lfo_lane(pair[2], WAVE_TOP + 15, 13)
+  draw_lfo_lane(PAGES[page].lfo or 1, WAVE_TOP, WAVE_H)
 end
 
 -- ---------------------------------------------------------------------------
--- MODNI 2/2 visualiser
+-- ENV visualiser
 --
 -- A plain three-second time window of the follower, newest at the right. No
 -- cycle to index by, so unlike the LFO lanes this really is a scrolling
--- history. The two bars on the right are what each destination is receiving,
+-- history. The four bars on the right are what each destination is receiving,
 -- and the dotted line is unity - anything above it is the follower saturating,
 -- which is the thing you actually need to see when setting SENS.
 -- ---------------------------------------------------------------------------
@@ -7983,10 +7873,9 @@ function draw_envmod()
   screen.circle(W, base - (env.val * (h - 3)), 1.6)
   screen.fill()
 
-  for s = 1, 2 do
-    local dx = W + 10 + ((s - 1) * 9)
-    local di = params:get("env_d" .. s)
-    local amt = params:get("env_a" .. s)
+  for s = 1, LFO_DEST do
+    local dx = W + 9 + ((s - 1) * 6)
+    local di, amt = params:get("env_d" .. s), params:get("env_a" .. s)
     screen.level(1)
     screen.move(dx + 0.5, top + 1)
     screen.line(dx + 0.5, base)

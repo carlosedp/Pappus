@@ -334,7 +334,7 @@ do
   -- the other way: K2/K3 on the norns, not achene
   local function go(kind, sw, lfo)
     for i, pg in ipairs(pappus.pages) do
-      if pg.kind == kind and (not sw or pg.sw == sw) and (not lfo or pg.lfos[1] == lfo) then
+      if pg.kind == kind and (not sw or pg.sw == sw) and (not lfo or pg.lfo == lfo) then
         leave_page(); goto_page_index(i); return i
       end
     end
@@ -815,12 +815,24 @@ do
   -- turned back to nothing: no route left behind
   key(15, 1); turn(12, 3); turn(12, -3); key(15, 0)
   check(params:get("lfo2_d1") == 1, "a depth turned back to 0 kept its slot")
-  -- a third route: FULL, nothing lost
-  key(15, 1); turn(5, 5); turn(7, 5); turn(12, 5); key(15, 0)
-  check(params:get("lfo2_d1") == MX.index_of("p_freq") and params:get("lfo2_d2") == MX.index_of("p_bright"),
-        "a third route on LFO 2 replaced one")
-  key(15, 1); push(5, 1); push(7, 1); key(15, 0)
-  push(5, 0); push(7, 0)
+  -- four routes, and a fifth: FULL, nothing lost
+  key(15, 1); for _, e in ipairs({ 5, 6, 7, 8, 12 }) do turn(e, 5) end; key(15, 0)
+  for k, id in ipairs({ "p_freq", "p_structure", "p_bright", "p_damp" }) do
+    check(params:get("lfo2_d" .. k) == MX.index_of(id), "LFO 2's route " .. k .. " is not " .. id)
+  end
+  check(MX.said and MX.said.text == "L2 FULL", "a fifth route did not say FULL")
+  -- the source's page has them under their names, and push + turn moves one
+  do
+    local page
+    for _, pg in ipairs(S.pages) do if pg.source then page = pg end end
+    local slots = page.pick()
+    check(#slots == 8 and slots[8][1] == "lfo2_a4" and slots[8][2] == "F.DAMP" and slots[8][3] == "lfo2_d4",
+          "LFO 2's page does not name its fourth destination")
+    check(page.pick() == slots, "the source's page is sent again though nothing changed")
+  end
+  key(15, 1); for e = 5, 8 do push(e, 1) end; key(15, 0)
+  for e = 5, 8 do push(e, 0) end
+  check(params:get("lfo2_d4") == 1, "a push did not take the fourth route off")
   -- a tap: MOD MATRIX, then the source's page; a source picked: its page
   mock.advance_time(1)
   tap(15); check(at() == "MOD MATRIX", "a tap on MOD did not go to MOD MATRIX")

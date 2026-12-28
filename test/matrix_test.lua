@@ -100,13 +100,40 @@ others[1] = add_row()
 check(others[1] ~= pitch, "browsing landed on the PITCH row")
 enc(3, 3)
 check(params:get("lfo1_d2") == others[1], "LFO 1's second route did not take slot 2")
+-- the third and the fourth, and each really moves its own
+local extra = { add_row() }
+enc(3, 3)
+extra[2] = add_row()
+enc(3, 3)
+check(params:get("lfo1_d3") == extra[1] and params:get("lfo1_d4") == extra[2],
+      "LFO 1's third and fourth routes did not take slots 3 and 4")
+do
+  params:set("lfo1_a4", 1)
+  local id, lo, hi = nil, 1, 0
+  for _, pg in ipairs(pappus.pages) do
+    for _, c in ipairs(pg.cells) do
+      for _, cid in pairs({ c.id, c.alt, c.mode }) do if MX.index_of(cid) == extra[2] then id = cid end end
+    end
+  end
+  assert(id, "no param for destination " .. extra[2])
+  for _ = 1, 400 do
+    mock.advance_time(1 / 60); mock.metros[2].event()
+    local at = mod_pos(id)
+    lo, hi = math.min(lo, at), math.max(hi, at)
+  end
+  check(hi - lo > 0.3, "the fourth route does not move " .. id)
+end
 others[2] = add_row()
-local before = { params:get("lfo1_d1"), params:get("lfo1_d2") }
+local before = {}
+for k = 1, 4 do before[k] = params:get("lfo1_d" .. k) end
 dice_flash = nil
 enc(3, 3)
-check(params:get("lfo1_d1") == before[1] and params:get("lfo1_d2") == before[2],
-      "a third route on LFO 1 replaced one")
-check(dice_flash and dice_flash.text == "L1 FULL", "a third route did not say L1 FULL")
+for k = 1, 4 do
+  check(params:get("lfo1_d" .. k) == before[k], "a fifth route on LFO 1 replaced one")
+end
+check(dice_flash and dice_flash.text == "L1 FULL", "a fifth route did not say L1 FULL")
+for k = 3, 4 do params:set("lfo1_a" .. k, 0); params:set("lfo1_d" .. k, 1) end
+MX.follow(others[2])
 -- ENV is column 9
 enc(2, 20)
 check(MX.col == 9, "the last column is not ENV")

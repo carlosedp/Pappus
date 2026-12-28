@@ -156,18 +156,36 @@ local function swarm_pages(n, p, sw2)
       rate } }
 end
 
--- the modulation source's own page: the one last picked, on K15 or MATRIX
-local SOURCES = {}
+-- The modulation source's own page: the one last picked, on K15 or MATRIX.
+-- What it is on the top row, its four destinations below: the depth, under the
+-- name of what it moves; push + turn, where it goes. A new table when a
+-- destination changes, which is how A.tick knows to send the page again.
+local SOURCE_TOP, SOURCES = {}, {}
 for n = 1, 8 do
   local l = "lfo" .. n .. "_"
-  SOURCES[n] = {
-    { l .. "rate", "RATE" }, { l .. "shape", "SHAPE" }, { l .. "phase", "PHASE" },
-    { l .. "machine", "MACH" }, { l .. "d1", "DEST A" }, { l .. "a1", "AMT A" },
-    { l .. "d2", "DEST B" }, { l .. "a2", "AMT B" } }
+  SOURCE_TOP[n] = { { l .. "rate", "RATE" }, { l .. "shape", "SHAPE" },
+                    { l .. "phase", "PHASE" }, { l .. "machine", "MACH" } }
 end
-SOURCES[9] = {
-  { "env_atk", "ATTACK" }, { "env_rel", "RELEAS" }, { "env_src", "SRC" }, { "env_sens", "SENS" },
-  { "env_d1", "DEST A" }, { "env_a1", "AMT A" }, { "env_d2", "DEST B" }, { "env_a2", "AMT B" } }
+SOURCE_TOP[9] = { { "env_atk", "ATTACK" }, { "env_rel", "RELEAS" }, { "env_src", "SRC" },
+                  { "env_sens", "SENS" } }
+local function source_slots(s)
+  local pre = s == 9 and "env_" or ("lfo" .. s .. "_")
+  local to, key = {}, ""
+  for k = 1, 4 do
+    to[k] = params:get(pre .. "d" .. k)
+    key = key .. to[k] .. " "
+  end
+  local was = SOURCES[s]
+  if was and was.key == key then return was.slots end
+  local slots = { table.unpack(SOURCE_TOP[s]) }
+  for k = 1, 4 do
+    local name = "DEST " .. ("ABCD"):sub(k, k)
+    slots[4 + k] = { pre .. "a" .. k, to[k] > 1 and A.matrix and A.matrix.dest_name(to[k]) or name,
+                     pre .. "d" .. k, name }
+  end
+  SOURCES[s] = { key = key, slots = slots }
+  return slots
+end
 
 -- SNAPSHOTS' two knobs move its cursor, which is no param
 local SNAP_N, SNAP_W = 120, 15
@@ -264,15 +282,15 @@ do
   -- encoders drive A.matrix (the script's MX) directly
   { name = "MOD MATRIX", key = MOD, acts = "matrix", matrix = true,
     show = kind_is("matrix"), slots = {} },
-  { name = "LFO 1", key = MOD, acts = "source", source = true, slots = SOURCES[1],
+  { name = "LFO 1", key = MOD, acts = "source", source = true, slots = SOURCE_TOP[1],
     show = function(pg)
       local s = A.matrix and A.matrix.src or 1
       if s == 9 then return pg.kind == "envmod" end
-      return pg.lfos ~= nil and (pg.lfos[1] == s or pg.lfos[2] == s)
+      return pg.lfo == s
     end,
     pick = function()
       local s = A.matrix and A.matrix.src or 1
-      return SOURCES[s], A.matrix and A.matrix.src_name(s) or "LFO 1"
+      return source_slots(s), A.matrix and A.matrix.src_name(s) or "LFO 1"
     end })
 end
 
@@ -946,9 +964,7 @@ local function follow_norns()
     -- the source's page is one page for all nine: point it at the norns' first
     local M = A.matrix
     if M and np.kind == "envmod" then M.pick(M.NSRC)
-    elseif M and np.lfos and np.lfos[1] ~= M.src and np.lfos[2] ~= M.src then
-      M.pick(np.lfos[1])
-    end
+    elseif M and np.lfo then M.pick(np.lfo) end
     local to
     for i, pg in ipairs(S.pages) do
       -- already on one that goes with it (BUFFER and EUCLID share a norns page)

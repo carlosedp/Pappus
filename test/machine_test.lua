@@ -1,14 +1,12 @@
--- MACHINE: the Turing machine on the sample and hold, and its reveal.
+-- MACHINE: the Turing machine on the sample and hold, and its cell.
 --
 -- The behaviour that has to be true:
 --   MACHINE 0    every slot rewritten every lap - the free random it replaced
 --   MACHINE 1    nothing rewritten: a sixteen step loop, repeating exactly
 --   in between    some slots hold and some do not
 --
--- and the cell it lives in:
---   it TAKES the middle cell on STEP and GLIDE, where PHASE lives otherwise
---   PHASE is what that cell holds on the other three shapes
---   the cell widens to fit the longer word, and the row still fills 128
+-- and its cell: dim while the shape has no use for it, as PHASE is on the
+-- shapes that have none, but always there
 
 package.path = "test/?.lua;" .. package.path
 local mock = require("mock_norns")
@@ -111,103 +109,32 @@ params:set("lfo1_machine", 0)
 -- the cell
 -- ---------------------------------------------------------------------------
 
--- find an LFO page and the index of LFO 1's MACHINE cell
-local pg, mi, MSLOT
-for _, p in ipairs(pappus.pages) do
-  if p.kind == "magna" and p.lfos and p.lfos[1] == 1 then pg = p end
+-- One page an LFO: PHASE and MACH both there, and the one that does nothing
+-- with this shape is drawn dim. E1 reaches every cell all the same.
+local pg, pgi
+for i, p in ipairs(pappus.pages) do
+  if p.kind == "magna" and p.lfo == 1 then pg, pgi = p, i end
 end
-assert(pg, "no MODNI 1-2 page")
-for i, c in ipairs(pg.cells) do
-  if c.id == "lfo1_machine" then mi = i end
-  if c.swap and c.swap.id == "lfo1_machine" then MSLOT = i end
-end
-assert(MSLOT, "no cell swaps to lfo1_machine")
-check(MSLOT == 2, "the swapping cell should be second in the row, got "
-  .. tostring(MSLOT))
-mi = MSLOT
-
-local function settle_reveal(n)
-  for _ = 1, n do mach_advance(1 / 25) end
-end
-
-params:set("lfo1_shape", 3)          -- SINE
-check(cell_at(pg, mi).id == "lfo1_phase",
-  "the middle cell should be PHASE on a sine LFO, it is "
-  .. cell_at(pg, mi).id)
-settle_reveal(40)
-check(mach_reveal(1) < 0.001,
-  "reveal did not retract: " .. mach_reveal(1))
-do
-  local x, w = magna_cell_x(pg, 1)
-  check(math.abs(w - 32) < 0.01,
-    string.format("with PHASE showing RATE should be 32 wide, got %.1f", w))
-  check(x == 0, "RATE should start at the left edge")
-  local _, wm = magna_cell_x(pg, mi)
-  check(math.abs(wm - 32) < 0.01, "the middle cell should start at 32")
+assert(pg, "no page for LFO 1")
+local at = {}
+for i, c in ipairs(pg.cells) do at[c.id] = i end
+check(#pg.cells == 8, "LFO 1's page has " .. #pg.cells .. " cells")
+for shape = 1, 6 do
+  params:set("lfo1_shape", shape)
+  local pattern = shape <= 2
+  check(cell_idle(pg.cells[at.lfo1_phase]) == pattern, "PHASE dim or not, wrong on shape " .. shape)
+  check(cell_idle(pg.cells[at.lfo1_machine]) == not pattern, "MACH dim or not, wrong on shape " .. shape)
+  check(not cell_idle(pg.cells[at.lfo1_rate]) and not cell_idle(pg.cells[at.lfo1_a1]), "RATE or DEST A is dim")
 end
 
-params:set("lfo1_shape", 1)          -- STEP
-check(cell_at(pg, mi).id == "lfo1_machine",
-  "the middle cell should be MACHINE on a STEP LFO, it is "
-  .. cell_at(pg, mi).id)
--- mid-slide: narrower than its final width, and already on screen
-settle_reveal(3)
-do
-  local r = mach_reveal(1)
-  check(r > 0.001 and r < 0.999,
-    "reveal should be part way after three frames, got " .. r)
-  local _, w = magna_cell_x(pg, mi)
-  check(w > 32 and w < 41, "the middle cell should be growing, got " .. w)
-  local _, w1 = magna_cell_x(pg, 1)
-  check(w1 < 32 and w1 > 23, "RATE should be compressing, got " .. w1)
-  local _, w3 = magna_cell_x(pg, 3)
-  check(math.abs(w3 - 32) < 0.01,
-    "DEST A should not move - it is RATE that pays, got " .. w3)
-end
-settle_reveal(40)
-do
-  local _, w = magna_cell_x(pg, mi)
-  check(w > 36, "MACHINE should settle wider than a quarter row, got " .. w)
-  local _, w1 = magna_cell_x(pg, 1)
-  check(w1 < w, "RATE should end up narrower than MACHINE")
-end
--- the row fills exactly 128 at every point of the slide, or the cells drift
-for _, r in ipairs({ 0, 3, 6, 10, 40 }) do
-  params:set("lfo1_shape", 1)
-  for _ = 1, r do mach_advance(1 / 25) end
-  local x4, w4 = magna_cell_x(pg, 4)
-  check(math.abs((x4 + w4) - 128) < 0.01,
-    string.format("row ends at %.2f, not 128", x4 + w4))
-  local x1, w1 = magna_cell_x(pg, 1)
-  check(x1 == 0, "the row does not start at 0")
-  for k = 2, 4 do
-    local xp, wp = magna_cell_x(pg, k - 1)
-    local xk = magna_cell_x(pg, k)
-    check(math.abs(xk - (xp + wp)) < 0.01,
-      string.format("cell %d starts at %.2f, cell %d ended at %.2f",
-        k, xk, k - 1, xp + wp))
-  end
-end
-settle_reveal(40)
-
--- E1 walks past it when it is away, and onto it when it is not.
---
--- `sel` and `page` are locals inside the script, so this asks the question
--- the way a player would: step the cursor along and see whether E2 ever
--- reaches the parameter.
-local pgi
-for i, p in ipairs(pappus.pages) do if p == pg then pgi = i end end
--- MODNI is in the lower lane now, so K3 alone will never get there
-local function goto_pg(n)
-  assert(goto_page_index(n), "no page " .. n)
-end
-
+-- step the cursor along the way a player would and see whether E2 ever
+-- reaches the parameter
 local function reachable(id)
-  goto_pg(pgi)
-  for _ = 1, 20 do enc(1, -1) end
-  for _ = 1, 20 do
+  assert(goto_page_index(pgi), "no page " .. pgi)
+  enc(1, -20)
+  for _ = 1, 8 do
     local before = params:get(id)
-    enc(2, 1)
+    enc(2, 1); if params:get(id) == before then enc(2, -1) end
     local moved = params:get(id) ~= before
     params:set(id, before)
     if moved then return true end
@@ -215,30 +142,17 @@ local function reachable(id)
   end
   return false
 end
+for _, id in ipairs({ "rate", "shape", "phase", "machine", "a1", "a2", "a3", "a4" }) do
+  check(reachable("lfo1_" .. id), id .. " is not reachable")
+end
 
-params:set("lfo1_shape", 1)
-check(reachable("lfo1_machine"), "E1 cannot reach MACHINE on a STEP LFO")
-check(not reachable("lfo1_phase"), "PHASE is still reachable on a STEP LFO")
-params:set("lfo1_shape", 3)
-check(not reachable("lfo1_machine"), "E1 lands on MACHINE on a sine LFO")
-check(reachable("lfo1_phase"), "E1 cannot reach PHASE on a sine LFO")
--- and both destinations are on the row
-check(reachable("lfo1_a1"), "DEST A is not reachable")
-check(reachable("lfo1_a2"), "DEST B is not reachable")
-
--- the grid row follows the swap: the same key sets whichever is in the slot
-goto_pg(pgi)
-params:set("lfo1_shape", 3)
+-- the grid: a row a cell
+goto_page_index(pgi)
 params:set("lfo1_machine", 0); params:set("lfo1_phase", 0)
-mock.grid.key(16, mi, 1); mock.grid.key(16, mi, 0)
-check(params:get("lfo1_phase") == 1,
-  "the grid did not set PHASE on a sine LFO")
-check(params:get("lfo1_machine") == 0,
-  "the grid set MACHINE while PHASE was in the slot")
-params:set("lfo1_shape", 1)
-mock.grid.key(16, mi, 1); mock.grid.key(16, mi, 0)
-check(params:get("lfo1_machine") == 1,
-  "the grid did not set MACHINE on a STEP LFO")
+mock.grid.key(16, at.lfo1_phase, 1); mock.grid.key(16, at.lfo1_phase, 0)
+check(params:get("lfo1_phase") == 1 and params:get("lfo1_machine") == 0, "the grid's PHASE row")
+mock.grid.key(16, at.lfo1_machine, 1); mock.grid.key(16, at.lfo1_machine, 0)
+check(params:get("lfo1_machine") == 1, "the grid's MACH row")
 
 if #fails > 0 then
   for _, f in ipairs(fails) do print("  FAIL " .. f) end

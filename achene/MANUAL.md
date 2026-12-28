@@ -421,7 +421,7 @@ doesn't move. While you hold MOD:
 - **pushing** a knob takes the modulation off it
 - E2–E4 can be modulated too
 
-Each source has two routes: a third says L3 FULL.
+Each source has four routes: a fifth says L3 FULL.
 
 If you mapped something, letting go leaves you where you are. If you only
 picked a source, you land on its page.
@@ -429,18 +429,18 @@ picked a source, you land on its page.
 **A tap on K15** goes to MOD MATRIX, and a second one to the page of the
 source last picked:
 
-| knob | LFO 1–8                                               | ENV                  |
-| ---- | ----------------------------------------------------- | -------------------- |
-| E5   | RATE                                                  | ATTACK               |
-| E6   | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE          | RELEAS, release      |
-| E7   | PHASE                                                 | SRC, what it follows |
-| E8   | MACH: how much a STEP or GLIDE pattern repeats itself | SENS, sensitivity    |
-| E9   | DEST A, the first destination                         | the same             |
-| E10  | AMT A, its amount                                     | the same             |
-| E11  | DEST B, the second                                    | the same             |
-| E12  | AMT B                                                 | the same             |
+| knob | LFO 1–8 | ENV | push + turn |
+| --- | --- | --- | --- |
+| E5 | RATE | ATTACK |  |
+| E6 | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE | RELEAS, release |  |
+| E7 | PHASE: does nothing on STEP and GLIDE | SRC, what it follows |  |
+| E8 | MACH: how much a STEP or GLIDE pattern repeats itself | SENS, sensitivity |  |
+| E9–E12 | DEST A to D: how much it moves each of its four destinations | the same | what it moves |
 
-AMT is the norns' own number for the depth. It's gentler near the middle: an
+![LFO 1's page: it moves SWARM 1's PITCH and the resonator's WET, and two destinations are free](images/source.png)
+
+A destination in use has the name of what it moves. The number is the norns' own
+for the depth. It's gentler near the middle: an
 amount of 0.50 is a depth of 13 %.
 
 ### MOD MATRIX
@@ -641,7 +641,7 @@ the screen names them.
 
 **There's no bottom line, and the keys don't match this manual.**
 achene has an older script than pappus. Upload `achene/lib/pappus.lua`
-again: the waiting screen says v2.0.0 or later.
+again: the waiting screen says v2.2.0 or later.
 
 **The values on screen look stale after reloading pappus.**
 pappus sends the page again as it starts. If it doesn't, turn E1 or press

@@ -18,7 +18,7 @@ why that matters).
 
 Usage:  python3 test/norns_check.py HOST [phase ...]
 phases: ui delay modal sample sample2 record reverse dice snap signal midi
-        filter loop freeze random lag reload lite   (default: all, about eight
+        filter loop freeze random routes lag reload lite   (default: all, about eight
         minutes)
 """
 import array
@@ -585,7 +585,7 @@ def dice():
         local a, dst = false, true
         for _, k in ipairs(CHK_diff(CHK_a, CHK_dump())) do
           if k:match("_a%d$") then a = true end if k:match("_d%d$") then dst = false end end
-        for i = 1, 8 do for _, k in ipairs({ "a1", "a2" }) do param_reset("lfo" .. i .. "_" .. k) end
+        for i = 1, 8 do for _, k in ipairs({ "a1", "a2", "a3", "a4" }) do param_reset("lfo" .. i .. "_" .. k) end
           params:set("lfo" .. i .. "_d1", 1) end
         return a, dst''')
     ok(r == ["true", "true"], "9 LFO page: amounts move, destinations don't")
@@ -1046,6 +1046,35 @@ def rnd():
     lua.do('for _, id in ipairs({ "m_rate", "m_size", "m_scale" }) do param_reset(id) end')
 
 
+def routes():
+    """Four destinations a source: they move, and what a full matrix costs."""
+    setp(**QUIET)
+    r = lua.do('''local ids = { "drive", "p_wet", "s_wet", "r_verb" }
+        params:set("lfo1_shape", 3) params:set("lfo1_rate", 70)
+        for k, id in ipairs(ids) do params:set("lfo1_d" .. k, MX.index_of(id)) params:set("lfo1_a" .. k, 1) end
+        CHK_lo, CHK_hi = { 9, 9, 9, 9 }, { -9, -9, -9, -9 }
+        clock.run(function() for i = 1, 60 do clock.sleep(0.05)
+          for k, id in ipairs(ids) do local v = pval(id)
+            CHK_lo[k] = math.min(CHK_lo[k], v) CHK_hi[k] = math.max(CHK_hi[k], v) end end end)
+        return 1''')
+    time.sleep(3.6)
+    r = [float(v) for v in lua.do("return CHK_hi[1] - CHK_lo[1], CHK_hi[2] - CHK_lo[2], "
+                                  "CHK_hi[3] - CHK_lo[3], CHK_hi[4] - CHK_lo[4]")]
+    ok(min(r) > 0.5, "ROUTES one LFO moves four things", "by " + ", ".join("%.2f" % v for v in r))
+    timing = '''local ev for _, m in pairs(metro.metros) do
+          if type(m.event) == "function" and CHK_up(m.event, "mod_advance") then ev = m.event end end
+        local t = util.time()
+        for i = 1, 100 do ev() end return (util.time() - t) * 10'''
+    one = float(lua.do(timing))
+    lua.do('''for s = 1, MX.NSRC do for k, sl in ipairs(MX.slots(s)) do
+        params:set(sl[1], ((s - 1) * 4 + k) * 2) params:set(sl[2], 0.2) end end''')
+    full = float(lua.do(timing))
+    ok(full < 11, "ROUTES a full matrix fits its tick (33 ms at mod fps 30)",
+       "%.1f ms with 36 routes, %.1f with 4" % (full, one))
+    lua.do("for s = 1, MX.NSRC do for _, sl in ipairs(MX.slots(s)) do params:set(sl[2], 0) params:set(sl[1], 1) end end")
+    setp(lfo1_rate=50)
+
+
 def lag():
     """10: encoders under load. Turns arrive 60 a second for four seconds a
     page; how late the script gets to them, and what a frame costs."""
@@ -1059,7 +1088,7 @@ def lag():
     time.sleep(6)
     for kind, sw in (("grain", 1), ("grain2", 1), ("grain3", 1), ("spettru", None),
                      ("filter", None), ("shader", None), ("hallat", None),
-                     ("pappus", None)):
+                     ("pappus", None), ("magna", None)):
         lua.do('''CHK_go("%s", %s) CHK_sel(CHK_pg().cells[2] and 2 or 1) CHK_l = nil
           local real, n, sum, mx = redraw, 0, 0, 0
           redraw = function() local t = util.time() real() local d = util.time() - t
@@ -1130,6 +1159,7 @@ PHASES = [("ui", ui), ("delay", delay), ("modal", modal), ("sample", samples),
           ("sample2", samples2), ("record", over), ("reverse", reverse),
           ("dice", dice), ("snap", snap), ("signal", signal), ("midi", midi),
           ("filter", filters), ("loop", loops), ("freeze", freeze), ("random", rnd),
+          ("routes", routes),
           ("lag", lag), ("reload", reload), ("lite", lite)]
 
 

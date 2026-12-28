@@ -354,6 +354,12 @@ Left for ears and hands: the delay's and MODAL's sound (6), REVERSE at 50 %
 (8), K1's hold and the knobs' feel (9, 10), a real grid, MIDI clock and
 keyboard (11).
 
+**Four destinations a source** (2026-12-28, `norns_check.py HOST routes lag`):
+one LFO moves DRIVE, both WETs and SPACE at once. A modulation tick takes 2.1 ms
+with 4 routes and 6.8 ms with all 36, out of the 33 ms it has at the Pi 3's
+default of 30 a second. At 60 a second the same 6.8 ms would be out of 16.7. An
+LFO page holds 15 fps under a steady turn, at 4.6 ms a frame.
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this

@@ -56,7 +56,7 @@ for _ = 1, 30 do
 end
 check(seen["SIGNAL"], "K3 never reached SIGNAL")
 check(seen["SNAPSHOTS"], "K3 never reached the end of the lane")
-check(not seen["MODNI 1-2"], "K3 reached a MODNI page")
+check(not seen["LFO 1"], "K3 reached an LFO page")
 
 -- ...and back
 for _ = 1, 30 do

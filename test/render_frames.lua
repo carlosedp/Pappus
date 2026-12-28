@@ -331,9 +331,9 @@ params:set("loss", 0)
 -- page 6, MAGNA
 goto_page(PG[8])
 local ML = {
-  { name = "6 MODNI sine + saw",  s1 = 3, s2 = 5 },
-  { name = "6 MODNI S&H hard",    s1 = 1, s2 = 1, ph = 0.35 },
-  { name = "6 MODNI S&H soft/tri", s1 = 2, s2 = 4 },
+  { name = "6 LFO sine",  s1 = 3, s2 = 5 },
+  { name = "6 LFO STEP",    s1 = 1, s2 = 1, ph = 0.35 },
+  { name = "6 LFO GLIDE", s1 = 2, s2 = 4 },
 }
 for _, f in ipairs(ML) do
   params:set("lfo1_shape", f.s1); params:set("lfo2_shape", f.s2)
@@ -348,43 +348,22 @@ end
 params:set("lfo1_a1", 0); params:set("lfo2_a1", 0); params:set("lfo3_a1", 0)
 params:set("lfo1_d1", 1); params:set("lfo2_d1", 1); params:set("lfo3_d1", 1)
 
--- MACHINE sliding in. Shape SINE has no held value to lock so the cell is
--- away; switching LFO 1 to STEP brings it out over about a quarter second,
--- compressing RATE, PHASE and DEST as it comes.
-goto_page(PG[8])
-params:set("lfo1_shape", 3); params:set("lfo2_shape", 3)
-params:set("lfo1_rate", 40)
-settle(30, 0.3, true); shot("6 MACHINE away (sine)")
-params:set("lfo1_shape", 1)
-for i = 1, 5 do
-  settle(1, 0.3, true)
-  shot("6 MACHINE sliding " .. i)
-end
-settle(30, 0.3, true)
-params:set("lfo1_machine", 0.65)
-settle(4, 0.3, true); shot("6 MACHINE out, LOCK 65%")
-params:set("lfo1_machine", 1)
-settle(4, 0.3, true); shot("6 MACHINE locked")
-params:set("lfo1_machine", 0); params:set("lfo1_shape", 3)
-settle(30, 0.3, true)
-
--- a later LFO pair, to prove the page/lane pairing follows the page
-goto_page(PG[8] + 3)
-params:set("lfo7_shape", 4); params:set("lfo8_shape", 2)
-params:set("lfo7_rate", 40); params:set("lfo8_rate", 70)
+goto_page(PG[8] + 6)
+params:set("lfo7_shape", 1); params:set("lfo7_rate", 40); params:set("lfo7_machine", 0.65)
 params:set("lfo7_a1", 0.7); params:set("lfo7_d1", 5)
 params:set("lfo7_a2", -0.4); params:set("lfo7_d2", 9)
-params:set("lfo8_a1", -0.9); params:set("lfo8_d1", 14)
-settle(35, 0.3, true); shot("9 MODNI 7-8")
-params:set("lfo7_a1", 0); params:set("lfo8_a1", 0); params:set("lfo7_a2", 0)
-params:set("lfo7_d1", 1); params:set("lfo8_d1", 1); params:set("lfo7_d2", 1)
+params:set("lfo7_a3", 0.9); params:set("lfo7_d3", 14)
+settle(35, 0.3, true); shot("9 LFO 7, three routes")
+goto_cell(3); settle(2, 0.3, true); shot("9 LFO 7, on PHASE")
+for k = 1, 3 do params:set("lfo7_a" .. k, 0); params:set("lfo7_d" .. k, 1) end
+params:set("lfo7_shape", 3); params:set("lfo7_machine", 0)
 
--- MODNI ENV
+-- ENV
 goto_page(PG[9])
 params:set("env_sens", 8); params:set("env_atk", 0.01); params:set("env_rel", 0.4)
 params:set("env_a1", 0.8); params:set("env_d1", 12)
 params:set("env_a2", -0.6); params:set("env_d2", 20)
-settle(60, 0.4, true); shot("10 MODNI ENV follower")
+settle(60, 0.4, true); shot("10 ENV follower")
 params:set("env_a1", 0); params:set("env_a2", 0)
 params:set("env_d1", 1); params:set("env_d2", 1)
 

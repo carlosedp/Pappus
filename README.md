@@ -264,6 +264,13 @@ Both can be modulated or mapped to a macro (FL.CUTOFF and so on, S.DJ).
 
 ## mod matrix
 
+Each of the eight LFOs has its own page, and so has the envelope follower
+(ENV). K2 + K3 goes down to them and back up. The top row is what the source
+does: RATE, SHAPE, PHASE and MACH for an LFO. PHASE does nothing on STEP and
+GLIDE, and MACH does nothing on the other shapes, so the one that does nothing
+is dim. The bottom row is its **four destinations**: E2 sets the amount and E3
+picks what it moves. A cell is named after what it moves.
+
 **MOD MATRIX**, the page just before SIGNAL, shows every modulation route on
 one grid. The eight LFOs and the envelope follower are across the top, and the
 destinations in use are down the side. There is a square at each crossing. A
@@ -273,8 +280,8 @@ through it. Squares pulse with their source.
 - **E1** moves between rows, **E2** between columns (the first column is the
   destination's name).
 - **E3 on a crossing** sets the amount. A crossing with no route takes the
-  source's free slot. Each source has two, and the header says `L3 FULL` when
-  both are used.
+  source's free slot. Each source has four, and the header says `L3 FULL`
+  when all of them are used.
 - **E3 on a name** changes the destination, and every route on that row
   moves with it. On **+ ADD** it picks a destination for a new row, which
   goes to the bottom. Destinations that already have a row are skipped.
@@ -284,7 +291,7 @@ through it. Squares pulse with their source.
   control you turn, on any page, becomes that source's destination, at an
   amount of 0.5. Long K3 again cancels it.
 
-The page edits the same routing params as the MODNI pages, so psets, snapshots
+The page edits the same routing params as the LFO and ENV pages, so psets, snapshots
 and those pages all agree with it. Amounts are gentle near the middle: 0.5
 moves a parameter through an eighth of its range. A negative amount pulls the
 other way, so ENV can duck. achene has the same grid (E5 row, E6 column, E7
@@ -517,7 +524,7 @@ is not always fast enough.
 
 - **mod fps** — 60 (default) or 30. This setting has a cost. The modulators
   run on their own metro, faster than the screen, because an LFO at the
-  screen's rate has visible steps. Each update advances eight LFOs, adds up 16
+  screen's rate has visible steps. Each update advances eight LFOs, adds up to 36
   routings and sends every changed destination again. This runs on the same
   thread as the screen and the encoders. At 30, that work is halved.
 
