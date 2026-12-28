@@ -12,7 +12,7 @@ import sys
 ENGINE = os.path.join(os.path.dirname(__file__), "..", "lib", "Engine_Pappus.sc")
 
 CAPTURE_BUF = 0
-ENV_BUF0 = 1          # 17 envelope buffers, 1..17
+ENV_BUF0 = 40         # 17 envelope shapes, then the same at 7 lower levels
 PAT_BUF = 18
 DEL_BUF = 19
 METER_BUS = 60        # six control-bus channels for SIGNAL's meters
@@ -104,14 +104,15 @@ def alloc_msgs(fill_env=True):
         "[0.0, ['/b_setn', %d, 0, %d, %s]]"
         % (PAT_BUF, len(PATTERN), ", ".join(str(v) for v in PATTERN)),
     ]
-    for i in range(17):
+    for i in range(17 * 8):
         n = ENV_BUF0 + i
+        level = 1 - i // 17 / 8
         msgs.append("[0.0, ['/b_alloc', %d, %d, 1]]" % (n, ENVSIZE))
         if fill_env:
-            vals = env_values((i / 8.0) - 1.0)
+            vals = env_values((i % 17 / 8.0) - 1.0)
             msgs.append(
                 "[0.0, ['/b_setn', %d, 0, %d, %s]]"
-                % (n, ENVSIZE, ", ".join("%.5f" % v for v in vals))
+                % (n, ENVSIZE, ", ".join("%.5f" % (v * level) for v in vals))
             )
     return msgs
 

@@ -431,15 +431,18 @@ end
 -- The three movable stages, and every order of them. Stored as ONE option
 -- param rather than three, so a pset or a scene carries the routing as a
 -- single value and cannot describe an impossible chain.
+-- the pages of a GRAINSWARM: they have its waveform, its badge and its grid
+GRAIN_KIND = { grain = true, grain2 = true, grain3 = true }
+
 local PAGES = {
-  -- The two granulators, four pages, numbered 1/4 .. 4/4. The bare numbers
-  -- read as "there are four granulators", which is exactly the wrong thing
-  -- for a page name to say - the "of four" is what makes it a position.
+  -- The two granulators, three pages each, numbered 1/6 .. 6/6. The bare
+  -- numbers read as "there are six granulators", which is exactly the wrong
+  -- thing for a page name to say - the "of six" is what makes it a position.
   --
-  -- Page number and granulator number are now two different things - page 3
+  -- Page number and granulator number are now two different things - page 4
   -- belongs to granulator 2 - so the badge down the left of the visualiser
   -- says "G2" rather than a bare numeral. A bare 2 next to a header reading
-  -- GRAINSWARM 3 is a puzzle; the G answers it.
+  -- GRAINSWARM 4 is a puzzle; the G answers it.
   --
   -- THE ORDER OF THE CELLS is achene's (lib/achene.lua): a control sits in the
   -- same place on both screens. Where a page here has one achene's hasn't
@@ -447,7 +450,7 @@ local PAGES = {
   {
     name = "GRAINSWARM",
     short = "GR.SW",
-    dots = { 1, 4 },
+    dots = { 1, 6 },
     sw = 1,
     kind = "grain",
     toggle = "m_lock",
@@ -477,7 +480,7 @@ local PAGES = {
   {
     name = "GRAINSWARM",
     short = "GR.SW",
-    dots = { 2, 4 },
+    dots = { 2, 6 },
     sw = 1,
     kind = "grain2",
     toggle = "m_lock",
@@ -496,9 +499,30 @@ local PAGES = {
     },
   },
   {
+    -- what each grain has of its own (rnddef in the graph), and under it what
+    -- was there already: where it is read, which way, how far its copies
+    -- drift, and the RATE that TIMING strays from
+    name = "RANDOM",
+    dots = { 3, 6 },
+    sw = 1,
+    kind = "grain3",
+    toggle = "m_lock",
+    rows = 2,
+    cells = {
+      { id = "m_rpitch",  label = "PITCH", mode = "m_scale" },
+      { id = "m_rsize",   label = "SIZE"   },
+      { id = "m_rtime",   label = "TIMING" },
+      { id = "m_rlevel",  label = "LEVEL"  },
+      { id = "m_spray",   label = "SPRAY", mode = "m_spray_mode" },
+      { id = "m_reverse", label = "REV"    },
+      { id = "m_swarm",   label = "SWARM", mode = "m_swarm_mode" },
+      { id = "m_rate",    label = "RATE",  alt = "m_rate_free" },
+    },
+  },
+  {
     name = "GRAINSWARM",
     short = "GR.SW",
-    dots = { 3, 4 },
+    dots = { 4, 6 },
     sw = 2,
     kind = "grain",
     toggle = "n_lock",
@@ -537,7 +561,7 @@ local PAGES = {
   {
     name = "GRAINSWARM",
     short = "GR.SW",
-    dots = { 4, 4 },
+    dots = { 5, 6 },
     sw = 2,
     kind = "grain2",
     toggle = "n_lock",
@@ -551,6 +575,28 @@ local PAGES = {
       { id = "n_elen",      label = "LEN"    },
       { id = "n_strum",     label = "PHASE"  },
       { id = "n_vspread",   label = "V.SPRD", mode = "m_scale" },
+    },
+  },
+  {
+    -- what each grain has of its own (rnddef in the graph), and under it what
+    -- was there already: where it is read, which way, how far its copies
+    -- drift, and the RATE that TIMING strays from
+    name = "RANDOM",
+    dots = { 6, 6 },
+    sw = 2,
+    kind = "grain3",
+    toggle = "n_lock",
+    rows = 2,
+    cells = {
+      { id = "n_rpitch",  label = "PITCH", mode = "m_scale" },
+      { id = "n_rsize",   label = "SIZE"   },
+      { id = "n_rtime",   label = "TIMING" },
+      { id = "n_rlevel",  label = "LEVEL"  },
+      { id = "n_spray",   label = "SPRAY", mode = "n_spray_mode" },
+      { id = "n_reverse", label = "REV"    },
+      { id = "n_swarm",   label = "SWARM", mode = "n_swarm_mode" },
+      { id = "n_rate_div", alt = "n_rate", label = "RATE",
+        linkwhen = "n_rate_div" },
     },
   },
   {
@@ -794,7 +840,7 @@ end
 -- that decides whether there is anything to hear.
 for i = 1, #PAGES do
   local k = PAGES[i].kind
-  sel[i] = ((k == "grain" or k == "grain2") and PAGES[i].sw) and 0 or 1
+  sel[i] = (GRAIN_KIND[k] and PAGES[i].sw) and 0 or 1
 end
 
 -- Two LANES, stacked. The audio chain runs left to right and the modulators
@@ -815,7 +861,7 @@ end
 -- Which pages have a selectable visualiser. Only the granulator pages: it is
 -- the waveform that carries a control, and the other visualisers are readouts.
 function grain_vis_page(pg)
-  return pg and (pg.kind == "grain" or pg.kind == "grain2") and pg.sw or nil
+  return pg and (GRAIN_KIND[pg.kind]) and pg.sw or nil
 end
 
 function vis_swarm()
@@ -824,7 +870,7 @@ function vis_swarm()
 end
 
 --
--- ON LITE, GRAINSWARM 2'S TWO PAGES ARE NOT IN EITHER LANE. The engine has no
+-- ON LITE, GRAINSWARM 2'S PAGES ARE NOT IN EITHER LANE. The engine has no
 -- second granulator to drive (see the LITE note in Engine_Pappus.sc), and two
 -- pages of live-looking controls over silence is the worst of the three
 -- options - worse than not having them, and much worse than saying so.
@@ -846,11 +892,11 @@ for i, pg in ipairs(PAGES) do
   end
 end
 
--- ...and the remaining pair says "1/2" and "2/2" rather than 1/4 and 2/4 of a
+-- ...and the remaining three say "1/3" and so on rather than 1/6 of a
 -- set half of which cannot be reached. The dots are display only.
 if LITE then
   for _, pg in ipairs(PAGES) do
-    if pg.sw == 1 and pg.dots then pg.dots[2] = 2 end
+    if pg.sw == 1 and pg.dots then pg.dots[2] = 3 end
   end
 end
 
@@ -1258,6 +1304,13 @@ local function send_voices(w)
     p[i] = snap_to_scale(semi, sc)
     gt[i] = st.on and st.lvl or 0
     pr[i] = st.prob
+  end
+  -- RANDOM's PITCH: from each of the twelve to the nearest in the scale
+  if sent.rscale ~= sc then
+    sent.rscale = sc
+    local c = {}
+    for i = 0, 11 do c[i + 1] = snap_to_scale(i, sc) - i end
+    engine.rscale(table.unpack(c))
   end
   if w == 2 then
     engine.pitches2(p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8])
@@ -2358,6 +2411,8 @@ local MOD_LIST = {
   "r_freeze R.FREEZE",
   "f_freq FL.CUTOFF", "f_res FL.RES", "f_morph FL.MORPH",
   "f_spread FL.SPREAD", "f_slope FL.SLOPE", "f_wet FL.WET", "mx_dj S.DJ",
+  "m_rpitch G1.R.PITCH", "m_rsize G1.R.SIZE", "m_rtime G1.R.TIME", "m_rlevel G1.R.LEVEL",
+  "n_rpitch G2.R.PITCH", "n_rsize G2.R.SIZE", "n_rtime G2.R.TIME", "n_rlevel G2.R.LEVEL",
 }
 
 -- The window ends push each other apart through params:set, which would drag
@@ -3005,6 +3060,25 @@ function FLT.fast(d)
   return (d < 0) and -by or by
 end
 
+-- RANDOM: how much of its own each grain gets. PITCH is in semitones either
+-- way, and the engine takes it to the nearest note of the scale (send_voices
+-- tells it which those are).
+function random_params(w)
+  local p, e = (w == 2) and "n_" or "m_", (w == 2) and "n" or "m"
+  local pre = (w == 2) and "2 random " or "random "
+  local function add(id, name, spec, text)
+    params:add_control(p .. id, pre .. name, spec, function(q) return text(q:get()) end)
+    params:set_action(p .. id, function(x) engine[e .. id](x) end)
+  end
+  local function percent(x) return x <= 0 and "OFF" or string.format("%d%%", math.floor(x * 100 + 0.5)) end
+  add("rpitch", "pitch", controlspec.new(0, 24, "lin", 1, 0, "st"), function(x)
+    return x < 0.5 and "OFF" or string.format("+-%d ST", math.floor(x + 0.5))
+  end)
+  for _, v in ipairs({ { "rsize", "size" }, { "rtime", "timing" }, { "rlevel", "level" } }) do
+    add(v[1], v[2], controlspec.new(0, 1, "lin", 0, 0, ""), percent)
+  end
+end
+
 function FLT.dj(x)
   local f, side = FLT.dj_at(x)
   if not f then return "OFF" end
@@ -3084,6 +3158,7 @@ local function add_params()
   params:add_control("m_reverse", "reverse",
     controlspec.new(0, 1, "lin", 0, 0, ""))
   params:set_action("m_reverse", function(x) engine.mreverse(x) end)
+  random_params(1)
 
   params:add_control("m_scan", "slide",
     controlspec.new(0, 1, "lin", 0, 0.666, ""))
@@ -3293,6 +3368,7 @@ local function add_params()
   params:add_control("n_reverse", "2 reverse",
     controlspec.new(0, 1, "lin", 0, 0, ""))
   params:set_action("n_reverse", function(x) engine.nreverse(x) end)
+  random_params(2)
 
   params:add_control("n_scan", "2 slide",
     controlspec.new(0, 1, "lin", 0, 0.666, ""))
@@ -4250,13 +4326,18 @@ local function advance_swarm(dt, w)
       if st.on and euclid_hit(v, V.flash.step, w)
         and (math.random() < (st.prob or 1)) and #V.marks < MAX_MARKS then
         local off = (math.random() * 2 - 1) * spray * 0.25
+        -- RANDOM shows in the dot too: how high, how big, how long
+        local rp = pval(swid(w, "rpitch"))
+        local rl, rs = pval(swid(w, "rlevel")), pval(swid(w, "rsize"))
+        local up = rp > 0.5 and ((math.random() * 2 - 1) * rp) or 0
         table.insert(V.marks, {
           pos = win_map((V.spos + off) % 1, w),
           age = 0,
-          life = util.clamp((sent[pre .. "size"] or 0.1) * 2.5, 0.30, 1.4),
+          life = util.clamp((sent[pre .. "size"] or 0.1) * 2.5
+            * 2 ^ (-3 * rs * math.random()), 0.30, 1.4),
           voice = v,
-          pitch = snap_to_scale(base + st.semi + (OCTAVES[st.oct] * 12), sc),
-          amp = out_amp_disp,
+          pitch = snap_to_scale(base + st.semi + (OCTAVES[st.oct] * 12) + up, sc),
+          amp = out_amp_disp * (1 - (rl * math.random() * 0.875)),
         })
         V.flash[v] = 1
         -- the V.flash lasts as long as the GRAIN does, so a long SIZE holds the
@@ -5477,7 +5558,7 @@ function enc(n, d)
   end
 
   -- a held grain key takes the encoders over
-  if held_voice and (pg.kind == "grain" or pg.kind == "grain2") then
+  if held_voice and (GRAIN_KIND[pg.kind]) then
     local w = pg.sw or 1
     local st = gr(w)[held_voice]
     if n == 2 then
@@ -8805,7 +8886,7 @@ function redraw()
   screen.move(tx, 7)
   screen.text(title)
   if dots then
-    local dx = tx + screen.text_extents(title) + 3
+    local dx = math.floor(tx + screen.text_extents(title) + 3)
     for i = 1, dots[2] do
       screen.level((i == dots[1]) and 15 or 3)
       screen.rect(dx + ((i - 1) * 4), 3, 2, 2)
@@ -8814,7 +8895,7 @@ function redraw()
   end
   -- What both swarms' buffers are doing, after the name, where it fits. A
   -- GRAINSWARM page has its own on the badge instead.
-  if k ~= "grain" and k ~= "grain2" then
+  if not GRAIN_KIND[k] then
     local n = LITE and 1 or 2
     local x = tx + screen.text_extents(title) + dotw + 4
     local stop = mid and (right - screen.text_extents(mid)) or (right + 4)
@@ -8837,7 +8918,7 @@ function redraw()
       cell_at(pg, sel[page]).id] then
     draw_euclid()
     draw_vis_bracket(pg)
-  elseif k == "grain" or k == "grain2" then
+  elseif GRAIN_KIND[k] then
     draw_waveform()
     draw_vis_bracket(pg)
   elseif k == "spettru" then
@@ -8928,7 +9009,7 @@ function g.key(x, y, z)
   -- probability. It is the only spare dimension on a grid whose rows and
   -- columns are both already spoken for, and it means the two most performative
   -- per-voice controls need no page of their own.
-  if kind == "grain" or kind == "grain2" then
+  if GRAIN_KIND[kind] then
     if z == 1 then
       held_voice = y
     elseif held_voice == y then
@@ -8940,7 +9021,7 @@ function g.key(x, y, z)
   -- the release too, to finish a hold-to-save started on this page.
   if z == 0 and kind ~= "ritratt" and kind ~= "pappus" then return end
 
-  if kind == "grain" or kind == "grain2" then
+  if GRAIN_KIND[kind] then
     -- the chord you edit is the one belonging to the granulator whose page
     -- you are on
     local w = PAGES[page].sw or 1
@@ -9114,7 +9195,7 @@ function grid_redraw()
   local nn = cols()
   local kind = PAGES[page].kind
 
-  if kind == "grain" or kind == "grain2" then
+  if GRAIN_KIND[kind] then
     local G = gr(PAGES[page].sw or 1)
     for row = 1, NVOICE do
       local st = G[row]

@@ -220,7 +220,7 @@ var clockdef = { arg name, pfx, sfx, bufdur;
 			melen = k.("elen", 1),
 			mswarm = k.("swarm", 0), mswarmmode = k.("swarmmode", 1),
 			mlock = k.("lock", 0), msos = k.("sos", 0),
-			mplay = k.("play", 1), msrc = k.("src", 1);
+			mplay = k.("play", 1), msrc = k.("src", 1), mrsize = k.("rsize", 0);
 		var gates = ("gates" ++ sfx).asSymbol.kr([1, 0, 0, 0, 0, 0, 0, 0]);
 		var envnums = \envnums.kr(0 ! 17);
 		var run = \run.kr(1), t_sync = \t_sync.tr(0);
@@ -328,7 +328,10 @@ var clockdef = { arg name, pfx, sfx, bufdur;
 		// quieter. SOURCE FILE plays the buffer at full, as LOCK does.
 		// PLAY: the cloud is silent in TAPE mode (the tape node plays the
 		// buffer instead), faded over 50 ms so the switch doesn't click.
-		gover = (Lag.kr(msize, lagt) * Lag.kr(mrate, lagt)).min(gcap).clip(2, 40);
+		// RANDOM's SIZE shortens grains, on average to about 2 ** (-1.25 *
+		// amount) of their length: that much less overlap.
+		gover = (Lag.kr(msize, lagt) * Lag.kr(mrate, lagt)).min(gcap);
+		gover = (gover * (2 ** (Lag.kr(mrsize, lagt) * -1.25))).clip(2, 40);
 		sxf = (Lag.kr(msos, lagt).max(mlock).max(Lag.kr(msrc > 4.5, lagt))
 			.clip(0, 1) / 0.6).clip(0, 1);
 		gscale = (1 / nvoices.sqrt) * (2 / gover).sqrt * 1.66
@@ -352,6 +355,50 @@ var clockdef = { arg name, pfx, sfx, bufdur;
 	})
 };
 
+// RANDOM: values of its own for every grain of every row, drawn here and
+// added on by the rows. vr has four channels a row: PITCH (semitones), SIZE
+// (0 or less, as a share of the length), TIMING (seconds late), LEVEL (which
+// copy of the envelopes, below). All are 0 at rest, and a control bus keeps
+// its value, so the node is paused while its four knobs are at 0. Its cond
+// is those knobs alone: paused with a knob up, it would leave values behind.
+//
+// - PITCH moves a grain up or down by as much as the knob says, to a note of
+//   the scale: rscale has, for each of the twelve, how far to the nearest.
+// - SIZE only shortens (to 1/8 at most). The seam guard works with the full
+//   length, and a grain shorter than it thinks is always safe.
+// - TIMING only delays, and less than one step of RATE with PHASE's delay
+//   counted in: the clock keeps the tempo, and no grain is still waiting
+//   when the next is due (TDelay would drop that one).
+// - LEVEL picks a quieter copy of the grain's envelope. The output can't be
+//   scaled per grain - grains overlap - but each keeps the envelope it
+//   started with, so this costs the rows one addition.
+// The engine makes the copies: nenv shapes in a row, at full, and then again
+// at each lower level, down to 1/envlevels.
+var envlevels = 8, nenv = 17;
+var rnddef = { arg name, pfx, sfx;
+	var k = { arg n, d; (pfx ++ n).asSymbol.kr(d) };
+	SynthDef(name, {
+		var pitches = ("pitches" ++ sfx).asSymbol.kr(0 ! 8);
+		var rscale = \rscale.kr(0 ! 12);
+		var vk = In.kr(\bvk.ir(0), vkn);
+		var ktrig = vk[vki[\ktrig]], dur = vk[vki[\dur]], strumsp = vk[vki[\strumsp]];
+		var rpitch = k.("rpitch", 0), rsize = k.("rsize", 0) * -3,
+			rtime = k.("rtime", 0), rlevel = k.("rlevel", 0) * (envlevels - 1);
+		var room = 0.95 / k.("rate", 8).max(0.05), some = rpitch > 0.5;
+		var least = (0.002 / dur).min(1) - 1;
+		Out.kr(\bvr.ir(0), 8.collect({ arg i;
+			var u = { TRand.kr(0, 1, ktrig) };
+			var to = (pitches[i] + (TRand.kr(-1, 1, ktrig) * rpitch)).round(1);
+			[
+				(to + Select.kr(to % 12, rscale) - pitches[i]) * some,
+				((2 ** (u.() * rsize)) - 1).max(least),
+				(room - (strumsp * i)).max(0) * (u.() * rtime),
+				(u.() * rlevel).round(1) * nenv
+			]
+		}).flat);
+	})
+};
+
 // One voice (row i) of a swarm: its grains, from the clock's buses. Only
 // what differs between rows is computed here (see the vk channels above).
 // Buses and buffers are fixed for the engine's life, so they're .ir.
@@ -367,7 +414,10 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		var vc = In.ar(\bvc.ir(0), 3), vk = In.kr(\bvk.ir(0), vkn);
 		var trig = vc[0], estep = vc[1], scanpos = vc[2];
 		var x = { arg key; vk[vki[key]] };
-		var dur = x.(\dur), ktrig = x.(\ktrig), durs = x.(\durs),
+		// this row's draws from RANDOM, all 0 while it is paused
+		var vr = In.kr(\bvr.ir(0) + (i * 4), 4);
+		var dur = x.(\dur) + (x.(\dur) * vr[1]), envsel = x.(\envsel) + vr[3];
+		var ktrig = x.(\ktrig), durs = x.(\durs),
 			wlen = x.(\wlen), headk = x.(\headk), vallow = vk[vki[\vallow] + i];
 		var sm = mspraymode - 1;
 		var vtrig, dtrig, rnd, rnd2, off, pan, o, pos, g, coin, egate;
@@ -381,14 +431,14 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		coin = ((x.(\prnd) + frnd[i]).wrap(0, 1)) < probs[i];
 		egate = Index.ar(gpat, (estep + (mephase * i)).floor % melen.max(1));
 		vtrig = TDelay.ar(trig * egate * ((gates[i] > 0.001) * vallow * coin),
-			x.(\strumsp) * i);
+			(x.(\strumsp) * i) + vr[2]);
 		dtrig = vtrig * x.(\dupon);
 		rnd = TRand.kr(-1, 1, ktrig);
 		rnd2 = TRand.kr(-1, 1, ktrig);
 		off = Select.kr(sm, [rnd, rnd, x.(\warpa), x.(\warpa)]) * x.(\sprayq);
 		pan = Select.kr(sm, [rnd2, 0, x.(\warpb), 0]) * x.(\sprayl);
 		o = off + (TRand.kr(-1, 1, ktrig) * x.(\jit));
-		rate = pitches[i].midiratio;
+		rate = (pitches[i] + vr[0]).midiratio;
 
 		// THE SEAM GUARD. While the buffer is recording, the record head
 		// is a seam: new audio on one side, the previous lap on the
@@ -437,16 +487,16 @@ var slotdef = { arg name, pfx, sfx, bufdur, i;
 		g = Lag.kr(gates[i] * vallow, 0.02);
 
 		main = Balance2.ar(
-			GrainBuf.ar(1, vtrig, dur, bufl, rs, pos, 2, 0, x.(\envsel), 16),
-			GrainBuf.ar(1, vtrig, dur, bufr, rs, pos, 2, 0, x.(\envsel), 16),
+			GrainBuf.ar(1, vtrig, dur, bufl, rs, pos, 2, 0, envsel, 16),
+			GrainBuf.ar(1, vtrig, dur, bufr, rs, pos, 2, 0, envsel, 16),
 			pan);
 
 		da = (LFNoise2.kr(0.07 + (i * 0.011)) * x.(\namp)) + x.(\swa);
 		db = (LFNoise2.kr(0.09 + (i * 0.013)) * x.(\namp)) + x.(\swb);
 		dupa = GrainBuf.ar(2, dtrig, dur, bufl, rs * da.midiratio, pos, 2,
-			(pan - x.(\sw7)).clip2(1), x.(\envsel), 8)
+			(pan - x.(\sw7)).clip2(1), envsel, 8)
 			+ GrainBuf.ar(2, dtrig, dur, bufr, rs * db.midiratio, pos, 2,
-				(pan + x.(\sw7)).clip2(1), x.(\envsel), 8);
+				(pan + x.(\sw7)).clip2(1), envsel, 8);
 
 		// the grains, plus the duplicates, at the row's gain: one
 		// control-rate factor (vg), applied once
@@ -462,11 +512,14 @@ var rows = { arg p;
 	p[\gates].count({ arg g; g > 0.001 }).max(p[\gates2].count({ arg g; g > 0.001 }))
 };
 
-// the rows of swarm n's grain voices, in the order list (after its clock)
+// RANDOM and the rows of swarm n's grain voices, in the order list (after its
+// clock)
 var slotrows = { arg n, ph, g, buf, bufr, pat;
-	8.collect({ arg i;
+	[[("rnd" ++ n).asSymbol, ("pappus_rnd" ++ n).asSymbol, true,
+		[\bvk, ("vk" ++ n).asSymbol, \bvr, ("vr" ++ n).asSymbol]]]
+	++ 8.collect({ arg i;
 		[("v" ++ n ++ "s" ++ i).asSymbol, ("pappus_v" ++ n ++ "s" ++ i).asSymbol, true,
-			[\bvc, ("vc" ++ n).asSymbol, \bvk, ("vk" ++ n).asSymbol, \bout, g,
+			[\bvc, ("vc" ++ n).asSymbol, \bvk, ("vk" ++ n).asSymbol, \bvr, ("vr" ++ n).asSymbol, \bout, g,
 				\bufl, buf, \bufr, bufr, \pat, pat]]
 	})
 };
@@ -657,6 +710,7 @@ defs: { arg e;
 	defs.add(capdef.(\pappus_cap1, "m"));
 	defs.add(clockdef.(\pappus_voice1, "m", "", bufdur));
 	8.do({ arg i; defs.add(slotdef.(("pappus_v1s" ++ i).asSymbol, "m", "", bufdur, i)) });
+	defs.add(rnddef.(\pappus_rnd1, "m", ""));
 	defs.add(tapedef.(\pappus_tape1, "m"));
 	defs.add(recdef.(\pappus_rec1, "m"));
 	if(lite.not) {
@@ -665,6 +719,7 @@ defs: { arg e;
 		defs.add(capdef.(\pappus_cap2, "n"));
 		defs.add(clockdef.(\pappus_voice2, "n", "2", bufdur));
 		8.do({ arg i; defs.add(slotdef.(("pappus_v2s" ++ i).asSymbol, "n", "2", bufdur, i)) });
+		defs.add(rnddef.(\pappus_rnd2, "n", "2"));
 		defs.add(tapedef.(\pappus_tape2, "n"));
 		defs.add(recdef.(\pappus_rec2, "n"));
 	};
@@ -1207,7 +1262,7 @@ buses: (in: 2, ci1: 2, ci2: 2, cd: 2, g1: 2, g2: 2, ph1: 1, ph2: 1, nz: 1, pana:
 	lp1: 1, lp2: 1),
 
 // Control buses: key -> channels (the grain clocks to their voices).
-kbuses: (vk1: vkn, vk2: vkn),
+kbuses: (vk1: vkn, vk2: vkn, vr1: 32, vr2: 32),
 
 // When each pausable node is needed, from the current parameter values.
 // A node is only ever paused when its contribution is already zero, so
@@ -1228,6 +1283,8 @@ conds: ({ arg c;
 		and: { p[\gates].sum > 0.001 } and: { p[\mplay] < 1.5 } },
 	voice2: { arg p; (p[\nsos].max(p[\nlock]).max((p[\nsrc] > 4.5).binaryValue) > 0)
 		and: { p[\gates2].sum > 0.001 } and: { p[\nplay] < 1.5 } },
+	rnd1: { arg p; #[\mrpitch, \mrsize, \mrtime, \mrlevel].any({ arg c; p[c] > 0 }) },
+	rnd2: { arg p; #[\nrpitch, \nrsize, \nrtime, \nrlevel].any({ arg c; p[c] > 0 }) },
 	// ...and REC and OVERDUB go by the tape's position, whatever is heard
 	tape1: { arg p; ((p[\msos].max(p[\mlock]).max((p[\msrc] > 4.5).binaryValue) > 0)
 		and: { p[\mplay] > 1.5 }) or: { #[1, 3].includes(p[\mloop].asInteger) } },
@@ -1305,6 +1362,8 @@ defaults: (
 	msos: 0, mlock: 0, gates: [1, 0, 0, 0, 0, 0, 0, 0], msize: 0.12, mplay: 1, msrc: 1,
 	nsos: 0, nlock: 0, gates2: [1, 0, 0, 0, 0, 0, 0, 0], nsize: 0.12, nplay: 1, nsrc: 1,
 	mloop: 0, nloop: 0, mbuflen: 8, nbuflen: 8,
+	mrpitch: 0, mrsize: 0, mrtime: 0, mrlevel: 0,
+	nrpitch: 0, nrsize: 0, nrtime: 0, nrlevel: 0,
 	pwet: 0, pgrain: 0, pmodel: 1, fwet: 0, djf: 0, swet: 0, sdiffuse: 0,
 	loss: 0, noise: 0, rverb: 0, rshimmer: 0,
 	mtilt: 0, ntilt: 0, drive: 0, crush: 0,
@@ -1319,7 +1378,7 @@ defaults: (
 
 // What LITE leaves out, and what it swaps: the engine and the tests both
 // read these, so the two cannot disagree about which instrument LITE is.
-liteskip: [\sel2, \tilt2, \cap2, \voice2, \tape2, \rec2, \modal_b, \string_b, \losslite]
+liteskip: [\sel2, \tilt2, \cap2, \voice2, \rnd2, \tape2, \rec2, \modal_b, \string_b, \losslite]
 	++ 8.collect({ arg i; ("v2s" ++ i).asSymbol }),
 liteswap: (loss: \pappus_losslite)
 )

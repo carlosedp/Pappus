@@ -233,7 +233,7 @@ position to control rate: that smears dense 1× clouds (measured).
    `follow_norns` in `lib/achene.lua` compares the norns' page each tick with
    `S.npage`, so only a page turned on the norns moves achene.
 
-21. **Loop recording** (2026-12-23; desktop-tested only so far). `lib/loops.lua`
+21. **Loop recording** (2026-12-23; checked on the norns by script 2026-12-28). `lib/loops.lua`
    and `recdef` (nodes `rec1`/`rec2`, paused unless recording). `mloop`: 0 none,
    1 first pass, 2 loop, 3 overdub. LOCK is on in 1-3, so the capture node
    leaves the buffer alone. The TAPE node is the loop's clock and puts its
@@ -252,6 +252,16 @@ position to control rate: that smears dense 1× clouds (measured).
    the knobs read and the curves drawn: keep its numbers those of the graph.
    On achene FILTER is K7's second page, and DICE's amount moved from SPACE to
    SNAPSHOTS to make room for DJ.
+
+23. **RANDOM** (2026-12-28; checked on the norns by script, not by ear).
+   `rnddef` (nodes `rnd1`/`rnd2`) draws four values a row for every grain into
+   `vr1`/`vr2`; the rows add them on. All are 0 at rest and a control bus keeps
+   its value, so its cond is its own four knobs and nothing else: paused with
+   one up, it would leave values behind. SIZE only shortens, which the seam
+   guard allows; TIMING only delays, less than a step. LEVEL picks a quieter
+   copy of the grain's envelope: the engine makes 17 shapes at 8 levels, with
+   consecutive buffer numbers. `rscale` has the scale for PITCH. The page's kind
+   is `grain3`; ask `GRAIN_KIND[kind]` for "a GRAINSWARM page".
 
    **Destination numbers:** psets and snapshots store a modulation destination
    as its number in `MOD_LIST`. It was built from PAGES until a cell reorder
@@ -347,6 +357,7 @@ The suite (from the repo root):
 | `python3 test/click_test.py` | clicks/s with a sine input. Two extreme cases are allowed some. |
 | `python3 test/reverse_test.py` | reversed grains really play backwards (chirp input). |
 | `python3 test/filter_test.py` | FILTER and DJ: their curves against the analogue filter's, exact passthrough at rest, and no clicks when the knobs are thrown. |
+| `python3 test/random_test.py` | RANDOM: each grain's pitch, length, moment and level, read off the output: each knob moves its own, as far as it says. |
 | `python3 test/freeze_test.py` | the reverb's FREEZE holds the tail's level, SHINE up too, and lets nothing new in. |
 | `python3 test/loop_test.py` | loop recording in the engine: the output nulls against itself one loop ago (length sent on time, early, late; overdubs, at -1x too), and the join doesn't click. `LOOP_DEBUG=1` says where a difference is. |
 | `python3 test/tape_test.py` | TAPE: pitch at each speed, level against the dry input, no clicks at the loop point or the record head (a 3.003 s buffer leaves a seam there), and a chirp plays backwards at negative speed. |

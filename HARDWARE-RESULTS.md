@@ -333,6 +333,23 @@ draws in 3.4 ms, the cheapest there is.
 Found by it: a key pressed while pappus was still loading raised an error
 ("invalid paramset index: m_src"). Keys and encoders now wait for `init`.
 
+**Loop recording, FREEZE and RANDOM** (2026-12-28, `norns_check.py HOST loop
+freeze random`). All pass.
+
+- Loops: pressed by hand, or 80 ms early and late with REC on the beat, a loop
+  is exactly as long as it should be and its output is the same one loop later
+  to -105 dB. With the overdub and through a snapshot too. With the input open
+  that is -49 dB: the sound card's own noise plays along.
+- FREEZE: the tail keeps its level within 2 dB over 12 s, SHINE up or not, and
+  a tone played meanwhile doesn't get in.
+- RANDOM: each knob moves its own thing and nothing else, PITCH on notes of the
+  scale only. It costs 0.7 points of avgCPU a swarm while up, and what it saves
+  with SIZE up (shorter grains) is more. At rest, sixteen voices went from 50.8
+  to 51.1 and 49.8 %: no difference that can be measured.
+
+After a boot the norns' clock can jump by hours when it finds the network. A
+script loading at that moment never starts: load it again (`_norns.reset()`).
+
 Left for ears and hands: the delay's and MODAL's sound (6), REVERSE at 50 %
 (8), K1's hold and the knobs' feel (9, 10), a real grid, MIDI clock and
 keyboard (11).

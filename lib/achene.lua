@@ -147,7 +147,13 @@ local function swarm_pages(n, p, sw2)
     { name = pre .. " EUCLID", key = 6, sw = n, acts = "swarm", show = kind_is("grain2", n), slots = {
       { p .. "_euclid", "EUCLID" }, { p .. "_elen", "LEN" }, { p .. "_strum", "PHASE" },
       rate, { p .. "_voices", "VOICES" }, { p .. "_vspread", "V.SPRD" },
-      { "m_scale", "SCALE" }, { p .. "_pitch", "PITCH" } } }
+      { "m_scale", "SCALE" }, { p .. "_pitch", "PITCH" } } },
+    { name = pre .. " RANDOM", key = 6, sw = n, acts = "swarm", show = kind_is("grain3", n), slots = {
+      { p .. "_rpitch", "PITCH", "m_scale", "SCALE" }, { p .. "_rsize", "SIZE" },
+      { p .. "_rtime", "TIMING" }, { p .. "_rlevel", "LEVEL" },
+      { p .. "_spray", "SPRAY", p .. "_spray_mode", "SPRAY MODE" },
+      { p .. "_reverse", "REV" }, { p .. "_swarm", "SWARM", p .. "_swarm_mode", "SWARM MODE" },
+      rate } }
 end
 
 -- the modulation source's own page: the one last picked, on K15 or MATRIX

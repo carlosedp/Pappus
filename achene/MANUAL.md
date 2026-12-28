@@ -187,7 +187,7 @@ module's next page. A key is lit in its colour while its module is up.
 | key | pages                                       | colour  |
 | --- | ------------------------------------------- | ------- |
 | K5  | SWARM BUFFER                                | amber   |
-| K6  | SWARM GRAIN (or SWARM TAPE), SWARM EUCLID   | green   |
+| K6  | SWARM GRAIN (or TAPE), EUCLID, RANDOM       | green   |
 | K7  | RESONATOR, FILTER                           | cyan    |
 | K8  | COLOUR                                      | red     |
 | K13 | DELAY, SPACE                                | blue    |
@@ -266,6 +266,21 @@ While swarm 1's MODE is TAPE, its GRAIN page is this one instead:
 | E10 | V.SPRD | how far apart the voices sit on the scale |  |
 | E11 | SCALE | the scale, shared by both swarms |  |
 | E12 | PITCH | as on GRAIN |  |
+
+### SWARM 1 RANDOM
+
+E5–E8 make every grain a little different from the others. At 0 they do nothing.
+
+| knob | name | what it does | push + turn |
+| --- | --- | --- | --- |
+| E5 | PITCH | each grain up or down, by up to 24 semitones, to a note of the scale | the scale |
+| E6 | SIZE | each grain shorter, down to an eighth |  |
+| E7 | TIMING | each grain later, but never past the next one's turn: the tempo holds |  |
+| E8 | LEVEL | each grain quieter, by up to 18 dB |  |
+| E9 | SPRAY | as on GRAIN | as on GRAIN |
+| E10 | REV | as on GRAIN |  |
+| E11 | SWARM | as on GRAIN | as on GRAIN |
+| E12 | RATE | as on GRAIN | as on GRAIN |
 
 ### RESONATOR
 
@@ -576,7 +591,7 @@ norns' page. Each has its own undo.
 
 ## LITE
 
-On the LITE engine, pappus has one swarm. achene has 13 pages (no SWARM 2
+On the LITE engine, pappus has one swarm. achene has 14 pages (no SWARM 2
 pages), **E3** is swarm 1's SWARM instead of swarm 2's SOS, and **K9**
 does nothing. Everything else is the same.
 

@@ -60,6 +60,8 @@ CASES = [
      "reverse"),
     ("0.5 s +-12, half reversed", dict(LONG, msize=0.5, mbuflen=8, mreverse=0.5),
      "reverse"),
+    ("0.5 s +-12, all of RANDOM", dict(LONG, msize=0.5, mbuflen=8, mreverse=0.5, mrpitch=12,
+                                       mrsize=1, mrtime=1, mrlevel=1), "random"),
     ("delay-follow +12, recording", dict(LONG, mscanmode=3, mdelay=0.3,
                                          pitches=[12, 12, 0, 0, 0, 0, 0, 0]),
      "record head"),

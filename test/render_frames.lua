@@ -467,6 +467,15 @@ params:set("p_in1", 0.9); params:set("p_in2", 0.5)
 params:set("k_in1", 0.7); params:set("o_in2", 0.6)
 for q = 1, 3 do settle(2, 0.4, true); shot("10 SIGNAL flow " .. q) end
 
+-- RANDOM
+do
+  for i, pg in ipairs(pappus.pages) do if pg.kind == "grain3" and pg.sw == 1 then goto_page(i) end end
+  settle(4, 0.3, true); shot("1 RANDOM at rest")
+  params:set("m_rpitch", 7); params:set("m_rsize", 0.4); params:set("m_rlevel", 0.3); goto_cell(1)
+  settle(4, 0.3, true); shot("1 RANDOM up")
+  for _, id in ipairs({ "m_rpitch", "m_rsize", "m_rlevel" }) do param_reset(id) end
+end
+
 -- FILTER
 do
   for i, pg in ipairs(pappus.pages) do if pg.kind == "filter" then goto_page(i) end end

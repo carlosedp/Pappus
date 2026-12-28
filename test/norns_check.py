@@ -18,7 +18,8 @@ why that matters).
 
 Usage:  python3 test/norns_check.py HOST [phase ...]
 phases: ui delay modal sample sample2 record reverse dice snap signal midi
-        filter lag reload lite   (default: all, about six minutes)
+        filter loop freeze random lag reload lite   (default: all, about eight
+        minutes)
 """
 import array
 import io
@@ -806,6 +807,245 @@ def filters():
     lua.do('for _, id in ipairs({ "f_freq", "f_res", "f_slope", "f_morph" }) do param_reset(id) end')
 
 
+def input_synth():
+    """A sweep that never repeats (50 Hz a second up from 200), a steady
+    3 kHz and noise on the engine's input, each off until asked for."""
+    sc.later('''var s = Crone.server, i = Crone.engine.context.in_b;
+        i = i.isArray.if({ i[0].index }, { i.index });
+        SynthDef(\\pappus_chk_in2, { arg out = 0, sweep = 0, tone = 0, noise = 0;
+            Out.ar(out, (SinOsc.ar(Line.kr(200, 6200, 120), 0, Lag.kr(sweep, 0.005))
+                + SinOsc.ar(3000, 0, Lag.kr(tone, 0.005))
+                + PinkNoise.ar(Lag.kr(noise, 0.005))) ! 2) }).add;
+        s.sync; ~pappusChk = Synth.before(Crone.engine.slotAt(\\grp), \\pappus_chk_in2, [\\out, i]);
+        s.sync''')
+
+
+def feed(**kv):
+    sc.do("~pappusChk.set(%s)" % ", ".join("\\%s, %g" % x for x in kv.items()))
+
+
+def loops():
+    """REC, close, OVERDUB, CLEAR and a loop in a snapshot. A loop is right
+    when the output is what it was one loop ago: what is left of the
+    difference is given in dB under the signal."""
+    setp(**QUIET)
+    setp(**dict(TAPE, m_play=1, m_src=2, m_buflen=8, loop_quant=1, clock_tempo=120, m_dub=1))
+    lua.do('CHK_go("grain", 1) CHK_sel(0)')
+    input_synth()
+
+    def rec_key():
+        key(1, 1)
+        time.sleep(0.4)
+        key(3, 1)
+        key(3, 0)
+        key(1, 0)
+
+    def repeats(label, want=None, tone_db=None):
+        # the input closed: a real one has a noise floor, and it plays along
+        setp(m_src=1)
+        time.sleep(0.3)
+        n = round(getp("m_buflen") * SR)
+        x = record(2 * n / SR + 0.3)[0]
+        setp(m_src=2)
+        d = [b - a for a, b in zip(x, x[n:])]
+        left = 20 * math.log10(max(rms(d), 1e-6) / max(rms(x), 1e-6))
+        w = [pitch(x[i:i + 2400])[0] for i in range(0, n, 2400)]
+        span = max(w) - min(w)
+        good = rms(x) > 0.02 and left < -80
+        if want:            # the sweep's rise is the loop's own length
+            good = good and abs(span / 50 - want) < 0.2
+        ok(good, label, "%.3f s, %.0f dB%s" % (
+            n / SR, left, ", sweep %.0f Hz" % span if want else ""))
+        return x, n
+
+    def says():
+        return lua.do("return LOOP.says(1), params:get('m_lock'), params:get('m_play')")
+
+    try:
+        feed(sweep=0.25)
+        # on GRAINS the pair is dice, so REC needs TAPE first
+        setp(m_play=2)
+        rec_key()
+        time.sleep(1.5)
+        r = says()
+        ok(r[0].startswith("REC"), "LOOP K1 + K3 on the waveform records", " ".join(r))
+        rec_key()
+        time.sleep(0.2)
+        feed(sweep=0)
+        r = says()
+        ok(r == ["LOOP", "2", "2"], "LOOP again closes it: LOCK on, TAPE", " ".join(r))
+        time.sleep(0.6)
+        repeats("LOOP repeats itself, as long as it was played", getp("m_buflen"))
+
+        # on the beat, both presses a little off: timed on the norns
+        for label, late in (("late", 0.08), ("early", -0.08)):
+            setp(loop_quant=2, m_recclear=1)
+            time.sleep(0.3)
+            feed(sweep=0.25)
+            lua.do('''CHK_l = nil clock.run(function() clock.sync(1) clock.sleep(0.3)
+                LOOP.press(1) clock.sync(1) clock.sleep(%g) LOOP.press(1) CHK_l = 1 end)'''
+                   % (2 + late))
+            time.sleep(4)
+            feed(sweep=0)
+            time.sleep(0.3)
+            b = getp("m_buflen")
+            ok(abs(b - 2) < 1e-6, "LOOP on the beat, closed %s: four beats" % label, "%.6f s" % b)
+            x, n = repeats("LOOP ... and repeats itself", 2)
+
+        # overdub a steady tone for a part of one pass
+        sweep = rms(x)
+        lua.do("CHK_d = LOOP.press(1)")
+        feed(tone=0.1)
+        r = says()
+        time.sleep(1)
+        feed(tone=0)
+        time.sleep(0.1)
+        lua.do("LOOP.press(1)")
+        time.sleep(0.6)
+        ok(r[0] == "DUB", "LOOP OVERDUB is on")
+        x, n = repeats("LOOP with the overdub repeats itself")
+        t = max(tone(x[i:i + 4800], 3000) for i in range(0, n, 4800))
+        t0 = min(tone(x[i:i + 4800], 3000) for i in range(0, n, 4800))
+        ok(rms(x) >= sweep * 0.98 and -23 < t < -17 and t0 < -35, "LOOP both layers are there",
+           "3 kHz from %.0f to %.0f dB, the whole %.1f dB up"
+           % (t0, t, 20 * math.log10(rms(x) / sweep)))
+
+        # into a snapshot and back
+        setp(snap_launch=2)
+        lua.do("snap_store(120)")
+        time.sleep(3)
+        setp(m_recclear=1)
+        time.sleep(0.4)
+        r = lua.do("return LOOP.has(1), params:get('m_lock')")
+        ok(r == ["false", "1"], "LOOP CLEAR lets go", " ".join(r))
+        lua.do("snap_recall(120)")
+        time.sleep(3)
+        ok(lua.do("return LOOP.has(1)") == "true", "LOOP a snapshot brings it back as a loop")
+        y, _ = repeats("LOOP ... and it repeats itself")
+        ok(abs(rms(y) / rms(x) - 1) < 0.03, "LOOP ... with both layers",
+           "%.2f dB" % (20 * math.log10(rms(y) / rms(x))))
+    finally:
+        sc.later("~pappusChk.free")
+        lua.do("if snap_occupied(120) then snap_clear(120) end LOOP.drop(1)")
+        setp(loop_quant=1, snap_launch=1, m_buflen=8, m_lock=1, m_play=1)
+        setp(**QUIET)
+
+
+def freeze():
+    """The reverb's FREEZE: the tail stays, nothing new gets in."""
+    setp(**QUIET)
+    setp(**dict(TAPE, m_play=1, m_src=2, r_verb=1, r_decay=0.15))
+    input_synth()
+
+    def level():
+        return 20 * math.log10(max(rms(record(0.6)[0]), 1e-6))
+
+    def hold():
+        key(3, 1)
+        time.sleep(0.6)
+        key(3, 0)
+
+    try:
+        lua.do('CHK_go("space")')
+        for shine in (0, 0.7):
+            name = "FREEZE%s" % (" with SHINE" if shine else "")
+            setp(r_shimmer=shine)
+            feed(noise=0.4)
+            time.sleep(2)
+            hold()
+            on = getp("r_freeze")
+            feed(noise=0)
+            time.sleep(0.8)
+            v = [level()]
+            c = cpu(1)
+            time.sleep(4)
+            v.append(level())
+            feed(tone=0.3)
+            time.sleep(1)
+            x = record(0.6)[0]
+            feed(tone=0)
+            time.sleep(3)
+            v.append(level())
+            ok(on == 2 and v[0] > -50 and max(v) - min(v) < 3, name + " holds the tail",
+               "%s dB over 12 s, %.0f %% CPU" % (", ".join("%.1f" % a for a in v), c))
+            # the frozen noise has some 3 kHz of its own: next to its neighbours
+            near3 = max(tone(x, f) for f in (2700, 2850, 3150, 3300))
+            ok(tone(x, 3000) < near3 + 6, name + " lets nothing in",
+               "3 kHz %.0f dB, next to it %.0f" % (tone(x, 3000), near3))
+            hold()
+            time.sleep(4)
+            ok(getp("r_freeze") == 1 and level() < v[0] - 25, name + " off: it dies away",
+               "%.0f dB" % level())
+    finally:
+        sc.later("~pappusChk.free")
+        setp(r_freeze=1, r_decay=0.5)
+        setp(**QUIET)
+
+
+def islands(x, top=0.01):
+    """Grains with silence between them: (start, length, semitones from 300 Hz,
+    peak) of each."""
+    out, start, last = [], None, 0
+    for i, v in enumerate(x):
+        if abs(v) > top:
+            if start is None:
+                start = i
+            last = i
+        elif start is not None and i - last > 240:
+            seg = x[start:last + 1]
+            f = pitch(seg)[0]
+            out.append((start / SR, len(seg) / SR, 12 * math.log2(f / 300) if f else 0,
+                        max(map(abs, seg))))
+            start = None
+    return out[1:]
+
+
+def rnd():
+    """RANDOM: each knob on its own, and what it costs."""
+    sox("sox -n -r 48000 -c 2 -b 16 s300.wav synth 4 sine 300 gain -9")
+    setp(**QUIET)
+    ok(sample("s300.wav", 1) and sample("s300.wav", 2), "RANDOM a steady tone loaded")
+    setp(m_voices=8, n_voices=8)
+    time.sleep(4)
+    c0 = cpu(8)
+    note("RANDOM at rest, sixteen voices", "%.1f %% CPU" % c0)
+    if lua.do('return params.lookup["m_rpitch"] ~= nil') != "true":
+        return
+    setp(m_rpitch=12, m_rtime=0.5, m_rlevel=0.5)
+    time.sleep(3)
+    note("RANDOM on for one swarm", "%+.1f points" % (cpu(8) - c0))
+    setp(m_rsize=1)
+    time.sleep(3)
+    note("... with SIZE full too: shorter grains", "%+.1f points" % (cpu(8) - c0))
+    setp(m_rpitch=0, m_rsize=0, m_rtime=0, m_rlevel=0, m_voices=1, **{
+        k: v for k, v in dict(TAPE, m_play=1).items()})
+    setp(clock_tempo=120, m_rate=6, m_size=0.12, m_scale=7, n_voices=1)
+    time.sleep(1)
+    rest = islands(record(5)[0])
+    gap = min(b[0] - a[0] for a, b in zip(rest, rest[1:]))
+    for name, kv in (("at rest", {}), ("PITCH", dict(m_rpitch=12)), ("SIZE", dict(m_rsize=1)),
+                     ("TIMING", dict(m_rtime=0.4)), ("LEVEL", dict(m_rlevel=1))):
+        setp(**kv)
+        time.sleep(0.8)
+        g = islands(record(6)[0], 0.002)
+        setp(**{k: 0 for k in kv})
+        p = [round(a[2], 1) for a in g]
+        d = [a[1] * 1000 for a in g]
+        t = [b[0] - a[0] for a, b in zip(g, g[1:])]
+        v = [a[3] for a in g]
+        moved = dict(PITCH=max(p) - min(p) > 10, SIZE=max(d) > 2.5 * min(d),
+                     TIMING=max(t) - min(t) > 0.2 * gap, LEVEL=max(v) > 2 * min(v))
+        want = [name] if kv else []
+        good = len(g) >= 6 and [k for k, m in moved.items() if m] == want
+        if name == "PITCH":         # the scale is fifths and octaves
+            good = good and all(min(abs(a % 12 - n) for n in (0, 7, 12)) < 0.25 for a in p)
+        ok(good, "RANDOM %s%s" % (name, " and nothing else" if kv else ": grains all alike"),
+           "%d grains, %+.0f..%+.0f st, %.0f..%.0f ms, %.2f..%.2f s apart, peak %.2f..%.2f"
+           % (len(g), min(p), max(p), min(d), max(d), min(t), max(t), min(v), max(v)))
+    setp(**QUIET)
+    lua.do('for _, id in ipairs({ "m_rate", "m_size", "m_scale" }) do param_reset(id) end')
+
+
 def lag():
     """10: encoders under load. Turns arrive 60 a second for four seconds a
     page; how late the script gets to them, and what a frame costs."""
@@ -817,7 +1057,7 @@ def lag():
     lua.do('for w = 1, 2 do for i = 1, 6 do gr(w)[i].on = true gr(w)[i].semi = (i * 5) % 12 end end '
            'params:set("m_voices", 5) params:set("m_voices", 6)')
     time.sleep(6)
-    for kind, sw in (("grain", 1), ("grain2", 1), ("spettru", None),
+    for kind, sw in (("grain", 1), ("grain2", 1), ("grain3", 1), ("spettru", None),
                      ("filter", None), ("shader", None), ("hallat", None),
                      ("pappus", None)):
         lua.do('''CHK_go("%s", %s) CHK_sel(CHK_pg().cells[2] and 2 or 1) CHK_l = nil
@@ -889,7 +1129,7 @@ def lite():
 PHASES = [("ui", ui), ("delay", delay), ("modal", modal), ("sample", samples),
           ("sample2", samples2), ("record", over), ("reverse", reverse),
           ("dice", dice), ("snap", snap), ("signal", signal), ("midi", midi),
-          ("filter", filters),
+          ("filter", filters), ("loop", loops), ("freeze", freeze), ("random", rnd),
           ("lag", lag), ("reload", reload), ("lite", lite)]
 
 

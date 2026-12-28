@@ -37,7 +37,9 @@ NEW_COMMANDS = {"budget": "f", "sampleload": "is", "mreverse": "f", "nreverse": 
                 "mloop": "i", "nloop": "i", "mdub": "f", "ndub": "f",
                 "gsync": "i", "tapesync": "i", "loopstart": "i",
                 "ffreq": "f", "fres": "f", "fmorph": "f", "fslope": "i",
-                "fspread": "f", "fwet": "f", "djf": "f"}
+                "fspread": "f", "fwet": "f", "djf": "f",
+                "rscale": "f" * 12,
+                **{s + "r" + n: "f" for s in "mn" for n in ("pitch", "size", "time", "level")}}
 
 STUB = r'''
 CronePollRegistry {

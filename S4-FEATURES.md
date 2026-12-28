@@ -44,7 +44,7 @@ everything idle): none (Lua only) · low · medium · high.
 | [x] | Pitch, scale quantisation                        | ✅     |           |        | PITCH with a scale, per voice                                                                                                                                |
 | [x] | Free or tempo-locked grain rate                  | ✅     |           |        | RATE / free Hz                                                                                                                                               |
 | [x] | Grain pan / spray, size, density                 | ✅     |           |        | SPRAY, SIZE, RATE, euclid gating                                                                                                                             |
-| [ ] | Random pitch, size, rate and level **per grain** | 🟡     | low       | M      | SWARM detunes and SPRAY scatters, but size, rate and level aren't random per grain, and neither is pitch picked from the scale. The S-4 has a knob for each. |
+| [x] | Random pitch, size, rate and level **per grain** | ✅     | low       |        | 2026-12-28. The RANDOM page, per swarm: PITCH in the scale, SIZE, TIMING (keeps the tempo) and LEVEL. 0.7 points of CPU on a Pi 3 while up. |
 | [x] | Freeze and scan through it (OS 2.2)              | ✅     |           |        | LOCK + SLIDE                                                                                                                                                 |
 | [ ] | PATTERN: a fixed pseudo-random pitch sequence    | 🟡     | none      | S      | Euclid patterns and per-voice pitches; nothing like PATTERN's one knob.                                                                                      |
 | [x] | 64 grains at once                                | ✅     |           |        | 8 voices × 16 grains on paper; the governor caps that on a busy Pi 3.                                                                                        |
@@ -147,9 +147,9 @@ Ideas from going through every screen as rendered on the desktop
 3. ~~**Macros + assignable punch-ins.**~~ Done 2026-12-23, not yet tried on the hardware.
 4. **Screens, layout and feedback** (above): the small ones, on both and one name and order for each parameter (done 2026-12-23, not yet tried on the hardware), before steps 5 and 6 add more to every screen. achene's pictures can come later.
 5. ~~**Quick, quantised snapshot launch**, and Program Change~~: done 2026-12-23.
-6. ~~**Loop recording** (REC / OVERDUB)~~: done 2026-12-23, not yet tried on the hardware.
+6. ~~**Loop recording** (REC / OVERDUB)~~: done 2026-12-23, checked on the norns by script 2026-12-28.
 7. ~~**Morph filter** and **DJ filter**~~: done 2026-12-23, checked on the norns by script; not yet judged by ear.
-8. More destinations per source, ADSR, per-grain random.
+8. More destinations per source, ADSR. ~~Per-grain random~~: done 2026-12-28, checked on the norns by script.
 9. Later: grain feedback, slices, varispeed recording, scene chains, DISC. **POLY** only if there's CPU to spare.
 
 Everything that adds DSP must follow the rules in `AGENTS.md`: its own

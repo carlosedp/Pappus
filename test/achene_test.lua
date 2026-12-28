@@ -343,7 +343,8 @@ do
   local where = { { "RESONATOR", "spettru" }, { "DELAY", "delay" }, { "FILTER", "filter" }, { "COLOUR", "shader" },
     { "SPACE", "space" }, { "MOD MATRIX", "matrix" }, { "SIGNAL", "hallat" },
     { "PERFORM", "perform" }, { "SNAPSHOTS", "ritratt" }, { "LFO 5", "magna", nil, 5 },
-    { "SWARM 2 BUFFER", "grain2", 2 }, { "SWARM 1 GRAIN", "grain", 1 } }
+    { "SWARM 2 BUFFER", "grain2", 2 }, { "SWARM 1 GRAIN", "grain", 1 },
+    { "SWARM 1 RANDOM", "grain3", 1 } }
   if LITE then table.remove(where, 11) end     -- no swarm 2
   for _, w in ipairs(where) do
     local i = go(w[2], w[3], w[4])
@@ -878,7 +879,7 @@ if LITE then
   check(n2 == 0, "LITE has swarm 2 pages")
   check(S.globals[3][1] == "m_swarm", "LITE's E3 is not SWARM")
 else
-  check(n2 == 3, "FULL is missing swarm 2 pages")
+  check(n2 == 4, "FULL is missing swarm 2 pages")
 end
 
 -- a second load of the script picks them up

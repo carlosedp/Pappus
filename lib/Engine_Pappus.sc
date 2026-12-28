@@ -193,7 +193,10 @@ Engine_Pappus : CroneEngine {
 		// syncs with the server per buffer, which on a Pi is eighteen round
 		// trips inside alloc; alloc blocking is what leaves norns on
 		// "loading..." forever, so keep it to two.
-		envbufs = (0..16).collect { Buffer.alloc(srv, 256, 1) };
+		// Every shape at eight levels, for RANDOM's LEVEL (see rnddef in the
+		// graph). The rows go from one level to the next by adding 17, so the
+		// numbers have to be consecutive.
+		envbufs = Buffer.allocConsecutive(17 * 8, srv, 256, 1);
 		patbuf = Buffer.alloc(srv, patvals.size, 1);
 		patbuf2 = Buffer.alloc(srv, patvals.size, 1);
 		// SEVEN METERS, on a control bus. SIGNAL draws the signal flow with a
@@ -206,14 +209,17 @@ Engine_Pappus : CroneEngine {
 		mlast = Array.fill(7, 0);
 		srv.sync;
 
-		envbufs.do { arg b, i;
+		17.do { arg i;
 			var c = (i / 8) - 1;
 			var p = (0.5 + (c * 0.5)).clip(0.04, 0.96);
-			b.setn(0, Env([0, 1, 0], [p, 1 - p], \sine).discretize(256).as(Array));
+			var env = Env([0, 1, 0], [p, 1 - p], \sine).discretize(256).as(Array);
+			8.do { arg lev; envbufs[i + (lev * 17)].setn(0, env * (1 - (lev / 8))) };
+			// 170 KB in all: not in one go, or the server's socket could drop some
+			if(i % 4 == 3) { srv.sync };
 		};
 		patbuf.setn(0, patvals);
 		patbuf2.setn(0, patvals);
-		envnums = envbufs.collect({ arg b; b.bufnum });
+		envnums = envbufs.keep(17).collect({ arg b; b.bufnum });
 
 		srv.sync;
 
@@ -296,7 +302,8 @@ Engine_Pappus : CroneEngine {
 		#[
 			\mrate, \msize, \mcontour, \mscan, \mscanmode, \mdelay, \mspray,
 			\mspraymode, \melen, \mephase, \mswarm, \mswarmmode, \mlock,
-			\mreverse, \nreverse, \mplay, \mspeed, \nplay, \nspeed,
+			\mreverse, \nreverse, \mrpitch, \mrsize, \mrtime, \mrlevel,
+			\nrpitch, \nrsize, \nrtime, \nrlevel, \mplay, \mspeed, \nplay, \nspeed,
 			\mxfade, \nxfade, \mloop, \nloop, \mdub, \ndub,
 			\msos, \mbuflen, \mwinstart, \mwinend, \mstrum, \mtilt, \msrc,
 			\nrate, \nsize, \ncontour, \nscan, \nscanmode, \ndelay, \nspray,
@@ -323,7 +330,7 @@ Engine_Pappus : CroneEngine {
 		[
 			[\pfrq, 48], [\pamp, 48], [\pvfrq, 8], [\pvamp, 8],
 			[\pitches, 8], [\probs, 8], [\gates, 8],
-			[\pitches2, 8], [\probs2, 8], [\gates2, 8],
+			[\pitches2, 8], [\probs2, 8], [\gates2, 8], [\rscale, 12],
 			[\taptimes, 8], [\taplevels, 8], [\tappans, 8], [\tappitch, 8]
 		// COMMANDS END
 		].do({ arg row;
@@ -543,7 +550,7 @@ Engine_Pappus : CroneEngine {
 	prCommonArgs {
 		var a = [\bg1, abus[\g1].index, \bg2, abus[\g2].index,
 			\inbusl, context.in_b[0].index, \inbusr, context.in_b[1].index,
-			\envnums, envbufs.collect({ arg b; b.bufnum })];
+			\envnums, envbufs.keep(17).collect({ arg b; b.bufnum })];
 		if(loopbufs.size > 0) {
 			a = a ++ [\loopnums, loopbufs.collect({ arg b; b.bufnum })];
 		};

@@ -32,8 +32,7 @@ This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
 was to run the full instrument on a factory norns (Raspberry Pi 3). There,
 upstream's FULL mode used 90–100% CPU and needed the smaller LITE. Later work
 added more ways to play it. Everything below was tested on a Pi 3 norns,
-except the newest features. Those are loop recording, snapshot launch, the
-macros, achene's status line and moving lights, and the norns' marks and
+except the newest features. Those are snapshot launch, the macros, achene's status line and moving lights, and the norns' marks and
 values. The numbers are in `HARDWARE-RESULTS.md`.
 
 **Runs FULL on a Pi 3**
@@ -62,6 +61,9 @@ n` while it's working. With every stage lit, a Pi 3 holds at about 70-75%.
 - **[FILTER](#filter)**: a page after RESONATOR, with one filter that morphs
   from lowpass through bandpass to highpass. **DJ**, on SPACE, is one knob over
   the whole mix: left takes the highs away, right the lows.
+- **[RANDOM](#random)**: a page for each swarm that gives every grain a pitch,
+  size, timing and level of its own. Pitches stay in the scale and grains stay
+  in time.
 - **[REVERSE](#grain-direction)**: the chance that each grain plays
   backwards.
 - **[MOD MATRIX](#mod-matrix)**: every LFO and envelope route on one grid
@@ -222,6 +224,23 @@ save a snapshot before it.
 grain plays backwards. A reversed grain covers the same stretch of buffer a
 forward one would, read from the end. So a higher REVERSE turns the cloud
 around without moving it. It is modulatable like any other E3 control.
+
+## random
+
+**RANDOM** is the third page of each GRAINSWARM. Its top row says how much each
+grain may differ from the others:
+
+- **PITCH**: up or down by as many as 24 semitones, always to a note of the
+  scale. OFF at 0.
+- **SIZE**: shorter than SIZE, down to an eighth of it at 100 %. Never longer.
+- **TIMING**: later than its step, by almost a whole step at 100 %. The next
+  step is still on time, so the cloud loosens but keeps the tempo.
+- **LEVEL**: quieter, by up to 18 dB at 100 %.
+
+Every voice draws its own values for every grain. The bottom row has the
+controls these work with: SPRAY, REV, SWARM and RATE. All of them can be
+modulated or mapped to a macro (G1.R.PITCH and so on), and dice rolls the page.
+They act on grains, so they do nothing in TAPE mode.
 
 ## filter
 
@@ -420,6 +439,7 @@ and a paused node costs no CPU:
 | node                                | paused while                                     |
 | ----------------------------------- | ------------------------------------------------ |
 | GRAINSWARM voices                   | SOS and LOCK are both at 0, or no voice is gated |
+| GRAINSWARM RANDOM                   | its PITCH, SIZE, TIMING and LEVEL are all 0      |
 | one GRAINSWARM voice (grid row)     | that row is not gated, or the governor stole it  |
 | RESONATOR MODAL / STRING            | WET is 0, or the other model is selected         |
 | RESONATOR grain layer               | GRAIN or WET is 0                                |
@@ -442,7 +462,7 @@ LITE.
 
 |                                        | FULL                                | LITE                                                                |
 | -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------- |
-| granulators                            | 2                                   | **1**. GRAINSWARM 2's two pages and its box on SIGNAL are gone      |
+| granulators                            | 2                                   | **1**. GRAINSWARM 2's pages and its box on SIGNAL are gone      |
 | RESONATOR MODAL                        | 48 resonators, six partials a voice | **24**, the first three of each voice                               |
 | RESONATOR STRING                       | two combs a voice                   | **one**. STRUCTURE's dispersion is MODAL-only                       |
 | LOSS                                   | a real short-time Fourier transform | **two cascaded lowpasses**: the bandwidth half of it, not the holes |
