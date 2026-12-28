@@ -23,7 +23,7 @@ This manual describes achene's side. For the sound of each module, see [the papp
 
 ## Getting started
 
-You need pappus from `github.com/carlosedp/Pappus` on the norns, and this script on achene.
+You need pappus from `github.com/glassgarden/pappus` on the norns, and this script on achene.
 
 1. **Copy the script to achene.** The script is `achene/lib/pappus.lua` in the pappus folder. Drag it onto the greenhouse console, or use **upload**.
 2. **Run it** from achene's launcher. The screen says **waiting for pappus**.

@@ -11,7 +11,7 @@ const colours = { plum: "#23405a", night: "#0c141c", ink: "#16202a", muted: "#5f
 export default {
   name: "pappus",
   what: `for norns · Michael Manning & Carlos de Paula${logo}`,
-  site: "github.com/carlosedp/Pappus",
+  site: "github.com/glassgarden/pappus",
   back: "images/screens/norns-pappus.png",
   cover: () => windDrawing({ ink: colours.plum }),
   caption: "pappus: seeds on the wind",

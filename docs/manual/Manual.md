@@ -19,18 +19,17 @@ pappus is a granular instrument for the monome norns. Two swarms of grains play 
 | Control    | the norns alone, a grid, MIDI, or an [achene](../../achene/MANUAL.md) controller          |
 | Machine    | the full instrument runs on a factory norns (Raspberry Pi 3)                             |
 
-Michael Manning created pappus. This manual is for the version by Carlos de Paula, at `github.com/carlosedp/Pappus`. See [Credits](#credits).
+Michael Manning created pappus. This manual is for the version by Carlos de Paula, at `github.com/glassgarden/pappus`. See [Credits](#credits).
 
 ## Installation
 
 You need a norns with a network connection. A grid is optional.
 
-1. Connect to the norns over SSH: `ssh we@norns.local`.
-2. Run these commands:
+1. Open maiden in a web browser: `http://norns.local`.
+2. Type this command in the maiden console:
 
    ```
-   cd ~/dust/code
-   git clone https://github.com/carlosedp/Pappus.git pappus
+   ;install https://github.com/glassgarden/pappus
    ```
 
 3. On the norns, select **SYSTEM > RESTART**. The norns compiles the sound engine when it starts.
@@ -38,7 +37,9 @@ You need a norns with a network connection. A grid is optional.
 
 To update pappus, run `git pull` in `~/dust/code/pappus`. Then select **SYSTEM > RESTART** again.
 
-> **Note:** Do not install this version with maiden's `;install` command. That command names the folder `Pappus`, with a capital P, and pappus then uses a different data folder.
+You can also install pappus over SSH (`ssh we@norns.local`). Run `git clone https://github.com/glassgarden/pappus.git` in `~/dust/code`.
+
+> **Note:** If the norns already has the original pappus, move its `pappus` folder out of `~/dust/code` first. Both versions use that name.
 
 ## First sounds
 
@@ -725,7 +726,7 @@ Select **SYSTEM > RESTART**. The norns must compile the sound engine again.
 
 **Michael Manning** created pappus: the instrument, its sound and its pages. The original is at `github.com/FoundSoundsMM/pappus`.
 
-**Carlos de Paula** develops this version, at `github.com/carlosedp/Pappus`. It adds:
+**Carlos de Paula** develops this version, at `github.com/glassgarden/pappus`. It adds:
 
 - an engine that runs the full instrument on a factory norns, with the CPU governor
 - TAPE, loop recording, sound files, RANDOM and REVERSE

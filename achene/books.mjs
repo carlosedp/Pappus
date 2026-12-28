@@ -5,7 +5,7 @@ import { windDrawing } from "../docs/manual/tools/cover.mjs";
 export default {
   name: "pappus on achene",
   what: "pappus on achene · a control surface for the norns script",
-  site: "github.com/carlosedp/Pappus",
+  site: "github.com/glassgarden/pappus",
   back: "images/achene.svg",
   cover: windDrawing,
   caption: "pappus: seeds on the wind",

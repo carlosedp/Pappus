@@ -1,4 +1,4 @@
-# AGENTS.md: pappus, carlosedp fork
+# AGENTS.md: pappus, glassgarden fork
 
 Context for anyone (agent or human) picking this work up in a new session.
 Read this first. Then read `README.md` for the instrument itself, and
@@ -19,7 +19,8 @@ a cut-down LITE mode. Forum thread with the user reports:
 `llllllll.co/t/pappus-scatter-to-the-wind-norns-script/75202`. Second goal:
 more ways to play it, hands on (`S4-FEATURES.md` is the working list).
 
-- Fork: `github.com/carlosedp/Pappus`, git remote `fork`. Work goes on
+- Fork: `github.com/glassgarden/pappus` (moved from `carlosedp/Pappus` on
+  2026-12-28, which redirects), git remote `fork`. Work goes on
   `main` (the `pi3-engine-split` branch was merged into it and deleted on
   2026-12-16). `origin` = upstream.
 - Owner: Carlos de Paula. **Hardware testing started 2026-12-14** on their

@@ -35,7 +35,7 @@ Heavy LLM usage disclaimer. 100% Claude code.
 
 ## what's new in this fork
 
-This is [carlosedp/Pappus](https://github.com/carlosedp/Pappus), a fork of
+This is [glassgarden/pappus](https://github.com/glassgarden/pappus), a fork of
 [FoundSoundsMM/pappus](https://github.com/FoundSoundsMM/pappus). Its first aim
 was to run the full instrument on a factory norns (Raspberry Pi 3). There,
 upstream's FULL mode used 90–100% CPU and needed the smaller LITE. Later work
@@ -120,14 +120,21 @@ You need a norns. A grid is optional. You can reach everything without one.
 
 ## install
 
-To install this fork, connect to the norns over SSH (`ssh we@norns.local`) and
-clone it into the usual `pappus` folder. Don't use maiden's `;install`: it
-would name the folder `Pappus`, after the repo, with its own data folder.
+In maiden, run:
+
+```
+;install https://github.com/glassgarden/pappus
+```
+
+Or connect to the norns over SSH (`ssh we@norns.local`) and clone it:
 
 ```
 cd ~/dust/code
-git clone https://github.com/carlosedp/Pappus.git pappus
+git clone https://github.com/glassgarden/pappus.git
 ```
+
+If the norns already has the original pappus, move its `pappus` folder out of
+`~/dust/code` first. Both use that name.
 
 Then SYSTEM > RESTART: the engine is compiled at startup. To update later,
 run `git pull` in that folder and restart.
