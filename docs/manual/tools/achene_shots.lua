@@ -48,3 +48,9 @@ key(13) rt() enc(6, 20) enc(8, 10) enc(11, 40) shot("delay")
 key(13) rt() enc(5, 50) enc(6, 40) enc(7, 30) shot("space")
 key(12) rt() shot("signal")
 key(11) rt() shot("snapshots")
+-- the ADSR: MOD held, SRC + to the last source; let go, its page
+key(12) rt()
+key(15, 1) rt()
+for _ = 1, 9 do key(2) rt() end
+key(15, 0) rt()
+enc(5, 20) enc(6, 10) enc(9, 60) shot("adsr")

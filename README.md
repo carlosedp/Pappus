@@ -73,11 +73,13 @@ n` while it's working. With every stage lit, a Pi 3 holds at about 70-75%.
   in time.
 - **[REVERSE](docs/manual/Manual.md#the-grain-page)**: the chance that each grain plays
   backwards.
-- **[MOD MATRIX](docs/manual/Manual.md#mod-matrix)**: every LFO and envelope route on one grid
+- **[MOD MATRIX](docs/manual/Manual.md#mod-matrix)**: every modulation route on one grid
   page, with LEARN (arm a source, turn any control).
 - **Page picker**: hold K1 and turn E1 to see every page on one screen, the LFOs
   too. E2 goes a row at a time. Let go of K1 to open the page, or press K2 or K3
   to stay where you were. Each swarm opens on the page you last used.
+- **[ADSR](docs/manual/Manual.md#the-adsr)**: an envelope that MIDI notes or grid keys play, as a
+  modulation source with four destinations.
 - **[DICE](docs/manual/Manual.md#dice)**: hold K1 and press K3 to roll the page, or K2 to undo.
 - **[Macros](docs/manual/Manual.md#perform)**: eight knobs and four buttons on a PERFORM page, each
   moving as many parameters as you like, on top of their settings.
@@ -277,7 +279,7 @@ is not always fast enough.
 
 - **mod fps** — 60 (default) or 30. This setting has a cost. The modulators
   run on their own metro, faster than the screen, because an LFO at the
-  screen's rate has visible steps. Each update advances eight LFOs, adds up to 36
+  screen's rate has visible steps. Each update advances eight LFOs, adds up to 40
   routings and sends every changed destination again. This runs on the same
   thread as the screen and the encoders. At 30, that work is halved.
 

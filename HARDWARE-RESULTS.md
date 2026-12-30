@@ -360,6 +360,11 @@ with 4 routes and 6.8 ms with all 36, out of the 33 ms it has at the Pi 3's
 default of 30 a second. At 60 a second the same 6.8 ms would be out of 16.7. An
 LFO page holds 15 fps under a steady turn, at 4.6 ms a frame.
 
+**ADSR** (2026-12-28, `norns_check.py HOST adsr routes`): a note put in at the
+norns' MIDI port takes DRIVE to SUST and back to 0. Its page draws in 2.5 ms. A
+tick with all 40 routes takes 7.3 ms. Not tried with a real keyboard or grid:
+that, and the rest for ears and hands, is in `LISTENING.md`.
+
 ## What follows from this
 
 On a Pi 3, FULL with the governor on is usable and clean. Done after this

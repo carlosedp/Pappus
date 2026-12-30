@@ -33,7 +33,7 @@ local function name()
   return pappus.pages[current_page()].name
 end
 
-local MOD = { magna = true, envmod = true }
+local MOD = { magna = true, envmod = true, adsrmod = true }
 
 -- walk the whole audio lane forwards: never a modulator
 
@@ -230,10 +230,10 @@ do
     key(1, 1); enc(1, -50); enc(1, k - 1); key(1, 0)
     check(PICK.stop_of(current_page()) == k, "the picker did not open " .. PICK.stops[k].name)
   end
-  check(name() == "ENV", "the last stop is " .. name())
+  check(name() == "ADSR", "the last stop is " .. name())
 
   -- it is the lane's place too: K2 goes on from there
-  tap(2); check(name() == "LFO 8", "K2 after the picker went to " .. name())
+  tap(2); tap(2); check(name() == "LFO 8", "K2 after the picker went to " .. name())
 
   -- a swarm opens where it was left
   goto_page_index(first()); tap(3); tap(3)
@@ -284,7 +284,7 @@ do
     goto_page_index(mi)
     enc(2, -20); enc(2, src)
     both()
-    check(name() == (src == MX.NSRC and "ENV" or "LFO " .. src),
+    check(name() == MX.NAME[src],
           "K2 + K3 on column " .. src .. " went to " .. name())
     both()
     check(current_page() == mi, "K2 + K3 did not go back to the matrix")

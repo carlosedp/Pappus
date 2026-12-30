@@ -18,7 +18,7 @@ why that matters).
 
 Usage:  python3 test/norns_check.py HOST [phase ...]
 phases: ui delay modal sample sample2 record reverse dice snap signal midi
-        filter loop freeze random routes picker lag reload lite   (default: all, about eight
+        filter loop freeze random routes adsr picker lag reload lite   (default: all, about eight
         minutes)
 """
 import array
@@ -1070,9 +1070,29 @@ def routes():
         params:set(sl[1], ((s - 1) * 4 + k) * 2) params:set(sl[2], 0.2) end end''')
     full = float(lua.do(timing))
     ok(full < 11, "ROUTES a full matrix fits its tick (33 ms at mod fps 30)",
-       "%.1f ms with 36 routes, %.1f with 4" % (full, one))
+       "%.1f ms with 40 routes, %.1f with 4" % (full, one))
     lua.do("for s = 1, MX.NSRC do for _, sl in ipairs(MX.slots(s)) do params:set(sl[2], 0) params:set(sl[1], 1) end end")
     setp(lfo1_rate=50)
+
+
+def adsr():
+    """A note through the norns' MIDI port opens the ADSR, and it costs little to draw."""
+    setp(**QUIET)
+    setp(adsr_trig=1, adsr_atk=0.05, adsr_dec=0.1, adsr_sus=0.5, adsr_rel=0.3, mi_ch=1)
+    lua.do('params:set("adsr_d1", MX.index_of("drive")) params:set("adsr_a1", 1)')
+    note = 'midi.vports[params:get("mi_dev")].event({%s}) return 1'
+    lua.do(note % "0x90, 60, 100")
+    time.sleep(0.8)
+    up = float(lua.do('return pval("drive")'))
+    lua.do(note % "0x80, 60, 0")
+    time.sleep(0.8)
+    down = float(lua.do('return pval("drive")'))
+    ok(abs(up - 0.5) < 0.03 and down == 0, "ADSR a held note moves DRIVE to SUSTAIN and back",
+       "%.2f held, %.2f after" % (up, down))
+    ms = float(lua.do('CHK_go("adsrmod") local t = util.time() for i = 1, 50 do redraw() end '
+                      "return (util.time() - t) * 20"))
+    ok(ms < 20, "ADSR its page draws in time", "%.1f ms a frame" % ms)
+    lua.do('params:set("adsr_a1", 0) params:set("adsr_d1", 1)')
 
 
 def picker():
@@ -1178,6 +1198,7 @@ PHASES = [("ui", ui), ("delay", delay), ("modal", modal), ("sample", samples),
           ("dice", dice), ("snap", snap), ("signal", signal), ("midi", midi),
           ("filter", filters), ("loop", loops), ("freeze", freeze), ("random", rnd),
           ("routes", routes),
+          ("adsr", adsr),
           ("picker", picker),
           ("lag", lag), ("reload", reload), ("lite", lite)]
 

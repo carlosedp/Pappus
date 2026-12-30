@@ -336,7 +336,7 @@ Each key does what the screen says above it. When you press a switch, the top li
 | SNAPSHOTS | **LOAD** | | **CLEAR**, hold | **SAVE**, hold |
 | SIGNAL | | | | **DIM** the output |
 | MOD MATRIX | **REMOVE** the route. On a name, the row | **LEARN**: the next knob gets a route | **HOLD** the LFOs | **BYP**: modulation off |
-| an LFO, ENV | **SRC -** | **SRC +** | **HOLD** the LFOs | **BYP**: modulation off |
+| an LFO, ENV, ADSR | **SRC -** | **SRC +** | **HOLD** the LFOs | **BYP**: modulation off |
 
 Some actions work on every page:
 
@@ -364,7 +364,7 @@ The distance that you turn is the depth, in percent of the control's range. One 
 While you hold MOD:
 
 - Each cell shows the depth of the source on that control, or `--`.
-- **K1** and **K2** select the source: LFO 1 to 8, or ENV, the envelope follower.
+- **K1** and **K2** select the source: LFO 1 to 8, ENV (the envelope follower) or ADSR.
 - The page keys and E1 still change the page, so you can reach any control. The keys of the modules that the source already moves are magenta.
 - **Push** a knob to remove its modulation.
 - E2 to E4 can have modulation too.
@@ -379,13 +379,17 @@ If you mapped something, you stay on the same page when you release K15. If you 
 
 ![LFO 1 moves SWARM 1's PITCH and the resonator's WET. Two destinations are free](images/screens/source.png)
 
-| knob | LFO 1 to 8 | ENV | push + turn |
-| --- | --- | --- | --- |
-| E5 | RATE | ATTACK |  |
-| E6 | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE | RELEAS, release |  |
-| E7 | PHASE: does nothing on STEP and GLIDE | SRC, what it follows |  |
-| E8 | MACH: how much a STEP or GLIDE pattern repeats | SENS, sensitivity |  |
-| E9 to E12 | DEST A to D: the amount for each destination | the same | the destination |
+| knob | LFO 1 to 8 | ENV | ADSR | push + turn |
+| --- | --- | --- | --- | --- |
+| E5 | RATE | ATTACK | ATTACK | on ADSR, what plays it |
+| E6 | SHAPE: STEP, GLIDE, SINE, TRI, SAW or SQUARE | RELEAS, release | DECAY |  |
+| E7 | PHASE: does nothing on STEP and GLIDE | SRC, what it follows | SUST, the level of a held note |  |
+| E8 | MACH: how much a STEP or GLIDE pattern repeats | SENS, sensitivity | RELEAS, release |  |
+| E9 to E12 | DEST A to D: the amount for each destination | the same | the same | the destination |
+
+![ADSR: notes and grid keys play it](images/screens/adsr.png)
+
+**ADSR** starts when you play a MIDI note or a note key on a grid. achene's own knobs and keys do not play it.
 
 A destination in use has the name of the control that it moves. The amount is the same number as on the norns. It is gentler near the centre, so an amount of 0.50 is a depth of 13 %.
 
@@ -393,12 +397,12 @@ A destination in use has the name of the control that it moves. The amount is th
 
 ![MOD MATRIX: LFO 1 to SWARM 1's PITCH, ENV to its SPRAY with a negative amount](images/screens/matrix.png)
 
-This is the same grid as on the norns, with the same cursor. The eight LFOs and the envelope follower (E) are the columns. The destinations in use are the rows, and four of them show at a time. A larger square is a larger amount. An outline is a negative amount, and a dot is a crossing with no route.
+This is the same grid as on the norns, with the same cursor. The eight LFOs, the envelope follower (E) and the ADSR (A) are the columns. The destinations in use are the rows, and four of them show at a time. A larger square is a larger amount. An outline is a negative amount, and a dot is a crossing with no route.
 
 | knob | function |
 | ---- | -------- |
 | E5   | select the row |
-| E6   | select the column: the names, then LFO 1 to 8 and E |
+| E6   | select the column: the names, then LFO 1 to 8, E and A |
 | E7   | on a crossing, the amount. If there is no route, this makes one. On a name, the destination |
 | E8   | the destination of the row, from any column. On **+ ADD**, a destination for a new row |
 
@@ -547,7 +551,10 @@ The keyboard sends CCs on achene's channel. See [A keyboard on the same MIDI slo
 K1 to K4 work only where the bottom line names them. K9 does nothing on LITE.
 
 **The screen has no bottom line, or the keys do not match this manual.**
-The script on achene is older than pappus. Upload `achene/lib/pappus.lua` again. The waiting screen must say v2.2.0 or later.
+The script on achene is older than pappus. Upload `achene/lib/pappus.lua` again. The waiting screen must say v2.3.0 or later.
+
+**MOD MATRIX on achene shows wrong names or squares.**
+The cause is the same: the script on achene is older than pappus. Upload it again.
 
 **The values look old after pappus starts again.**
 Turn E1 or press K5. pappus then sends the page again.

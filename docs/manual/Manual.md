@@ -2,7 +2,7 @@
 
 _scatter to the wind_
 
-pappus is a granular instrument for the monome norns. Two swarms of grains play sound that you record or load. The sound then goes through a resonator, a filter, a delay, a colour stage and a reverb. Eight LFOs, an envelope follower and eight macros can move almost every control.
+pappus is a granular instrument for the monome norns. Two swarms of grains play sound that you record or load. The sound then goes through a resonator, a filter, a delay, a colour stage and a reverb. Eight LFOs, two envelopes and eight macros can move almost every control.
 
 ![The first GRAINSWARM page: a buffer, the grains that play it and eight controls](images/screens/norns-grain.png)
 
@@ -14,7 +14,7 @@ pappus is a granular instrument for the monome norns. Two swarms of grains play 
 | Playback   | grains, or TAPE: the buffer as a loop, at −3× to +3× speed                               |
 | Recording  | live input, sound files, or a loop with overdubs                                         |
 | Effects    | RESONATOR, FILTER, DELAY, COLOUR, reverb (SPACE) and a DJ filter                         |
-| Modulation | 8 LFOs and an envelope follower, with 4 destinations each                                |
+| Modulation | 8 LFOs, an envelope follower and an ADSR, with 4 destinations each                       |
 | Performing | 8 macro knobs, 4 macro buttons, 120 snapshots, dice with undo                            |
 | Control    | the norns alone, a grid, MIDI, or an [achene](../../achene/MANUAL.md) controller          |
 | Machine    | the full instrument runs on a factory norns (Raspberry Pi 3)                             |
@@ -90,7 +90,7 @@ Hold K3 for the switch of the page you are on:
 | DELAY               | HOLD: repeat what is in the delay              |
 | COLOUR              | BYPASS                                         |
 | SPACE               | FREEZE: hold the reverb's tail                 |
-| LFO, ENV            | LFO HOLD: stop all modulation where it is      |
+| LFO, ENV, ADSR      | LFO HOLD: stop all modulation where it is      |
 | SIGNAL              | DIM: lower the output by 15 dB                 |
 
 While a switch is on, its name replaces the page's name in the header.
@@ -127,7 +127,7 @@ Each swarm is one item in the picker. It opens the page of that swarm that you u
 
 ![SPRAY and PITCH under modulation](images/screens/norns-modulated.png)
 
-A small mark over a name shows that an LFO, ENV or a macro moves that control. A bright tick on the bar shows the value that you hear. Your own setting does not change.
+A small mark over a name shows that an LFO, ENV, ADSR or a macro moves that control. A bright tick on the bar shows the value that you hear. Your own setting does not change.
 
 If something else moves a control, such as MIDI or a grid, its new value replaces its name for a second.
 
@@ -388,7 +388,7 @@ Hold **K3** to freeze the tail. The tail then stays as it is, and no new sound g
 
 ### The LFOs
 
-Press **K2** and **K3** together to go to the LFO pages. There is one page for each of the eight LFOs, and one for the envelope follower.
+Press **K2** and **K3** together to go to the LFO pages. There is one page for each of the eight LFOs, one for the envelope follower and one for the ADSR.
 
 ![LFO 1 moves SPRAY and CUTOFF](images/screens/norns-lfo.png)
 
@@ -421,11 +421,32 @@ A destination in use has the name of the control that it moves. For example, G1.
 
 A negative amount makes a control go down when the sound is loud. For example, ENV to VERB with a negative amount keeps the reverb out of the way of the notes.
 
+### The ADSR
+
+![A held note: the ADSR stays at SUST](images/screens/norns-adsr.png)
+
+**ADSR** is an envelope that you play. It starts when you press a key, and it has four destinations. The dot shows where it is now.
+
+| control | E2                                                         | E3                                 |
+| ------- | ---------------------------------------------------------- | ---------------------------------- |
+| ATTACK  | the time to go to the top, 2 ms to 8 s                     | what plays it: MIDI+GRID, MIDI or GRID |
+| DECAY   | the time to go from the top to SUST                        | fine                               |
+| SUST    | the level while you hold the key                           | fine                               |
+| RELEAS  | the time to go to 0 after you release the last key         | fine                               |
+
+**From MIDI**, every note on the channel in **PARAMS > MIDI** starts it. This works when **notes** is off too. A keyboard can then play the envelope without a change to the voices.
+
+**From a grid**, the note keys on GRAINSWARM and RESONATOR start it. They also change the note on that row.
+
+A new note starts the envelope again from its present level. LFO HOLD stops the ADSR where it is.
+
+For example, send ADSR to CUTOFF on FILTER. Each note then opens the filter.
+
 ### MOD MATRIX
 
-![MOD MATRIX: four LFO routes, and ENV to VERB with a negative amount](images/screens/norns-matrix.png)
+![MOD MATRIX: routes from three LFOs and the ADSR, and ENV to VERB with a negative amount](images/screens/norns-matrix.png)
 
-**MOD MATRIX** shows every route on one page. The columns are the eight LFOs and ENV (E). The rows are the destinations in use. A bright square is a large amount. An outline with a bar is a negative amount.
+**MOD MATRIX** shows every route on one page. The columns are the eight LFOs, ENV (E) and ADSR (A). The rows are the destinations in use. A bright square is a large amount. An outline with a bar is a negative amount.
 
 | control                | function                                                                    |
 | ---------------------- | --------------------------------------------------------------------------- |
@@ -436,7 +457,7 @@ A negative amount makes a control go down when the sound is loud. For example, E
 | E3 on **+ ADD**        | select a destination for a new row                                          |
 | hold K2                | remove the route. On a name, remove the row                                 |
 | hold K3 on a square    | LEARN: the next control that you turn becomes a destination of this source  |
-| K2 + K3                | go to the page of the selected LFO or ENV, and back                         |
+| K2 + K3                | go to the page of the selected source, and back                         |
 
 If all four destinations of a source are in use, the header says FULL, for example `L3 FULL`. To cancel LEARN, hold K3 again.
 
@@ -496,7 +517,7 @@ The four **buttons** are macros too. They are fully on while you hold them. They
 
 While you map, hold **K2** on PERFORM to clear the full macro.
 
-An LFO or ENV can move a macro: select MACRO 1 to MACRO 8 as the destination. **PARAMS > MACROS** has the names of the macros. You can put all twelve on a MIDI controller there.
+An LFO, ENV or ADSR can move a macro: select MACRO 1 to MACRO 8 as the destination. **PARAMS > MACROS** has the names of the macros. You can put all twelve on a MIDI controller there.
 
 ## SNAPSHOTS
 
@@ -545,7 +566,7 @@ Dice never changes:
 - the output level, the limiter, DIM and DJ
 - BUFFR, the source and the file
 - LOCK, HOLD, FREEZE and BYPASS
-- the destinations of the LFOs and ENV
+- the destinations of the modulation sources, and what plays the ADSR
 
 > **Note:** On a TAPE page with the waveform selected, K1 + K3 records a loop instead. On SNAPSHOTS, it opens the name.
 
@@ -598,6 +619,8 @@ The MIDI settings are in **PARAMS > MIDI**.
 Program changes load snapshots as LAUNCH says, and ignore empty slots. Some devices count programs from 0, and send 0 for slot 1.
 
 You can put any parameter on a MIDI controller with the norns' own **PARAMS > MAP**.
+
+MIDI notes also start the [ADSR](#the-adsr), with every setting of **notes**.
 
 **Clock.** pappus follows the norns clock (**PARAMS > CLOCK**). With an external clock, the swarms run until the first start or stop message. After that, they follow the transport. Delays and reverbs continue when the transport stops.
 
@@ -679,7 +702,7 @@ SOS is at 0. Raise it, or hold K3 to lock the buffer.
 Raise its WET control. Then check on SIGNAL that a swarm goes into that part of the path.
 
 **A control does not stay at my value.**
-A mark over its name means that an LFO, ENV or a macro moves it. Hold K2 on the control to reset it and remove its LFO and ENV routes. For a macro, turn the macro to 0.
+A mark over its name means that an LFO, ENV, ADSR or a macro moves it. Hold K2 on the control to reset it and remove its modulation routes. For a macro, turn the macro to 0.
 
 **I hear clicks, or the header shows a high CPU load.**
 Check that **cpu budget** is not OFF. Then try 70 %, or LITE.
@@ -715,6 +738,7 @@ Select **SYSTEM > RESTART**. The norns must compile the sound engine again.
 | SNAPSHOTS  | 120 slots                                                             | save      |
 | LFO 1 to 8 | RATE, SHAPE, PHASE, MACH / DEST A, B, C, D                            | LFO HOLD  |
 | ENV        | ATTACK, RELEAS, SRC, SENS / DEST A, B, C, D                           | LFO HOLD  |
+| ADSR       | ATTACK, DECAY, SUST, RELEAS / DEST A, B, C, D                         | LFO HOLD  |
 
 | K1 held, and | on most pages | on TAPE, waveform selected | on SNAPSHOTS |
 | ------------ | ------------- | -------------------------- | ------------ |
@@ -731,7 +755,7 @@ Select **SYSTEM > RESTART**. The norns must compile the sound engine again.
 - an engine that runs the full instrument on a factory norns, with the CPU governor
 - TAPE, loop recording, sound files, RANDOM and REVERSE
 - FILTER, the DJ filter and the reverb's FREEZE
-- MOD MATRIX, four destinations for each source, macros and dice
+- MOD MATRIX, the ADSR, four destinations for each source, macros and dice
 - LAUNCH and names for snapshots, and the page picker
 - the achene controller script, and these manuals
 

@@ -87,7 +87,7 @@ everything idle): none (Lua only) · low · medium · high.
 | [x] | **Mapping by hand**: hold MOD, turn a knob                    | ✅     | none      |        | On achene (2026-12-23), with the depth in the cells and the live value on every bar.                                                                                                                                                                                  |
 | [x] | A source on **any number** of destinations                    | ✅     | none      |        | 2026-12-28. Four each, for the eight LFOs and ENV. One page a source, on the norns too. Old psets and snapshots load as they were. |
 | [ ] | SPREAD: the modulation out of phase left to right             | ⬜     | medium    | L      | Every destination would need a value per side. Not worth it.                                                                                                                                                                                                          |
-| [ ] | **ADSR** modulator, triggered by MIDI notes or the grid       | ⬜     | none      | S      | Lua, on the existing mod metro, like the follower. Pairs well with MIDI notes.                                                                                                                                                                                        |
+| [x] | **ADSR** modulator, triggered by MIDI notes or the grid       | ✅     | none      | S      | Done 2026-12-28: ADSR, beside ENV. MIDI notes (with "notes" off too) or the grid's note keys play it. |
 | [ ] | WAVE's SKEW, FOLD, CURVE and OFFSET                           | 🟡     | none      | S      | In Lua, in the LFO shaper.                                                                                                                                                                                                                                            |
 | [x] | **Macros**: PERFORM's 8 knobs, each moving several parameters | ✅     | none      |        | 2026-12-23. `lib/macros.lua`, a PERFORM page on the norns and on achene (hold K10 and turn). They add to the settings, belong to the set-up rather than a snapshot, can be modulated and renamed.                                                                     |
 | [x] | **Punch-ins**, 4 momentary buttons                            | ✅     | none      |        | 2026-12-23. Macros 9-12, on achene's K1-K4 on PERFORM; they start as REV, FREEZE, HOLD, CLEAN.                                                                                                                                                                        |
@@ -111,7 +111,7 @@ everything idle): none (Lua only) · low · medium · high.
 
 |     | feature                                                 | status | effort | notes                                                                                                                         |
 | --- | ------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| [ ] | Getting-started guide                                   | ⬜     | S      | Forum (WaxNWire, SPIKE). On-screen hints are done (this branch); a short README walkthrough or video script is still missing. |
+| [x] | Getting-started guide                                   | ✅     | S      | Forum (WaxNWire, SPIKE). On-screen hints are done (this branch); FIRST SOUNDS in `docs/manual/Manual.md` is the walkthrough (2026-12-28). |
 | [ ] | Motion recording (record knob moves, loop them per bar) | ⬜     | M      | Lua. Overlaps with macros; S-4 doesn't advertise it.                                                                          |
 | [ ] | Sample folder browse as a NOISE / GRAIN source          | 🟡     | S      | `audio/` loops are scanned at load; a param pointing at any folder would generalise it. Forum (Tardus).                       |
 
@@ -149,7 +149,7 @@ Ideas from going through every screen as rendered on the desktop
 5. ~~**Quick, quantised snapshot launch**, and Program Change~~: done 2026-12-23.
 6. ~~**Loop recording** (REC / OVERDUB)~~: done 2026-12-23, checked on the norns by script 2026-12-28.
 7. ~~**Morph filter** and **DJ filter**~~: done 2026-12-23, checked on the norns by script; not yet judged by ear.
-8. ~~More destinations per source~~: done 2026-12-28. ADSR. ~~Per-grain random~~: done 2026-12-28, checked on the norns by script.
+8. ~~More destinations per source~~, ~~ADSR~~: done 2026-12-28. ~~Per-grain random~~: done 2026-12-28, checked on the norns by script.
 9. Later: grain feedback, slices, varispeed recording, scene chains, DISC. **POLY** only if there's CPU to spare.
 
 Everything that adds DSP must follow the rules in `AGENTS.md`: its own

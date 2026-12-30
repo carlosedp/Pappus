@@ -354,7 +354,9 @@ do
     if w[3] then check(S.swarm == w[3], "achene's swarm did not follow to " .. w[1]) end
   end
   go("envmod"); A.tick()
-  check(MX.src == MX.NSRC and S.pages[S.page].source, "achene did not follow to ENV")
+  check(MX.src == 9 and S.pages[S.page].source, "achene did not follow to ENV")
+  go("adsrmod"); A.tick()
+  check(MX.src == 10 and at() == "ADSR", "achene did not follow to ADSR: " .. at())
   -- a key press: the real way round
   go("spettru"); A.tick()
   _G.key(3, 1); _G.key(3, 0); A.tick()
@@ -728,7 +730,7 @@ local function matrix_msg(m)
               total = r.byte(), top = r.byte(), rows = {} }
   for i = 1, math.min(4, t.total - t.top + 1) do
     local row = { name = r.str(), amt = {} }
-    for s = 1, 9 do row.amt[s] = r.byte() end
+    for s = 1, MX.NSRC do row.amt[s] = r.byte() end
     t.rows[i] = row
   end
   return t
@@ -745,7 +747,7 @@ do
   local t = mm and matrix_msg(mm)
   check(t and t.total == 1 and t.rows[1].name == "+ ADD", "an empty MATRIX is not just + ADD")
   -- E8: a destination for the new row; E6: LFO 1; E7: its amount
-  turn(6, -9)                              -- the names
+  turn(6, -10)                             -- the names
   turn(8, 1); turn(6, 1); turn(7, 10)
   check(params:get("lfo1_d1") == MX.index_of("m_pitch"), "E6/E7/E8 did not route LFO 1 to G1 PITCH")
   check(params:get("lfo1_a1") > 0, "E7 did not raise LFO 1's amount")

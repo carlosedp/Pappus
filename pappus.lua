@@ -703,6 +703,7 @@ local PAGES = {
     kind = "envmod",
     toggle = "mod_hold",
     rows = 2,
+    src = 9,        -- its number among the modulation sources (MX.NAME)
     cells = {
       { id = "env_atk",  label = "ATTACK"  },
       { id = "env_rel",  label = "RELEAS" },
@@ -712,6 +713,24 @@ local PAGES = {
       { id = "env_a2",   label = "DEST B",  mode = "env_d2", bipolar = true },
       { id = "env_a3",   label = "DEST C",  mode = "env_d3", bipolar = true },
       { id = "env_a4",   label = "DEST D",  mode = "env_d4", bipolar = true },
+    },
+  },
+  {
+    -- the envelope that notes play (ADSR, below)
+    name = "ADSR",
+    kind = "adsrmod",
+    toggle = "mod_hold",
+    rows = 2,
+    src = 10,
+    cells = {
+      { id = "adsr_atk", label = "ATTACK", mode = "adsr_trig" },
+      { id = "adsr_dec", label = "DECAY"  },
+      { id = "adsr_sus", label = "SUST" },
+      { id = "adsr_rel", label = "RELEAS" },
+      { id = "adsr_a1",  label = "DEST A",  mode = "adsr_d1", bipolar = true },
+      { id = "adsr_a2",  label = "DEST B",  mode = "adsr_d2", bipolar = true },
+      { id = "adsr_a3",  label = "DEST C",  mode = "adsr_d3", bipolar = true },
+      { id = "adsr_a4",  label = "DEST D",  mode = "adsr_d4", bipolar = true },
     },
   },
   {
@@ -823,6 +842,7 @@ do
       toggle = "mod_hold",
       rows = 2,
       lfo = n,
+      src = n,
       cells = cells,
     })
   end
@@ -877,7 +897,7 @@ end
 -- forty-something entries long and the two pages simply have no route to them.
 local LANE = { { }, { }, at = { 1, 1 }, n = 1 }
 for i, pg in ipairs(PAGES) do
-  local mod = (pg.kind == "magna" or pg.kind == "envmod")
+  local mod = (pg.src ~= nil)
   local gone = LITE and pg.sw == 2
   if not gone then
     local L = LANE[mod and 2 or 1]
@@ -984,7 +1004,8 @@ do
           -- the sources, along the bottom: the first LFO says what they are
           s.y, s.row = 53, 9
           if pg.lfo == 1 then s.x, s.w = 0, 26
-          elseif pg.lfo then s.x, s.w, s.name = 27 + ((pg.lfo - 2) * 11), 10, tostring(pg.lfo)
+          elseif pg.lfo then s.x, s.w, s.name = 26 + ((pg.lfo - 2) * 9), 8, tostring(pg.lfo)
+          elseif pg.kind == "envmod" then s.x, s.w = 88, 17
           else s.x, s.w = 105, 23 end
         end
         n = n + 1
@@ -1505,6 +1526,7 @@ end
 
 function midi_connect()
   local n = params:get("mi_dev")
+  ADSR.drop("m")     -- a key held on the port before this one
   midi_dev = midi.connect(n)
   midi_dev.event = function(data)
     -- achene on the same port: its messages are its own, never notes
@@ -1519,6 +1541,10 @@ function midi_connect()
       end
       return
     end
+    -- the ADSR hears every note, whatever they do to the voices
+    if msg.type == "note_on" then ADSR.press("m" .. msg.ch .. ":" .. msg.note)
+    elseif msg.type == "note_off" then ADSR.lift("m" .. msg.ch .. ":" .. msg.note)
+    elseif msg.type == "cc" and (msg.cc == 120 or msg.cc == 123) then ADSR.drop("m") end
     if params:get("mi_mode") == 1 then return end
     if msg.type == "note_on" then
       midi_note_on(msg.note, msg.vel)
@@ -2570,6 +2596,64 @@ local function lfo_at(i, ph)
   return lfo_shape(params:get(LFO_ID[i].shape), lfos[i], ph % 1)
 end
 
+-- ---------------------------------------------------------------------------
+-- ADSR: an envelope that notes play, as a modulation source. 0 to 1, like
+-- the follower. MIDI notes open it whatever PARAMS > MIDI > notes is, so a
+-- keyboard can play this alone, and so do the grid's note keys while they are
+-- down (GRAINSWARM and RESONATOR). A new note starts it again from where it
+-- is, which can't click; it lets go when the last key is up.
+-- ---------------------------------------------------------------------------
+ADSR = { val = 0, stage = "off", t = 0, from = 0, keys = {}, start = false }
+
+function ADSR.press(key, grid)
+  local trig = params:get("adsr_trig")
+  if trig == (grid and 2 or 3) then return end
+  ADSR.keys[key] = true
+  ADSR.start = true
+end
+function ADSR.lift(key) ADSR.keys[key] = nil end
+-- a port or a grid that went away takes its keys with it: kind "m" or "g"
+function ADSR.drop(kind)
+  for k in pairs(ADSR.keys) do
+    if k:sub(1, 1) == kind then ADSR.keys[k] = nil end
+  end
+end
+
+function ADSR.go(stage) ADSR.stage, ADSR.t, ADSR.from = stage, 0, ADSR.val end
+
+-- One tick. The attack is a straight line and the falls are cubic: quick,
+-- then slow, and all the way there in the time the knob says. A note shorter
+-- than a tick still gets its attack's first one.
+function ADSR.advance(dt, held)
+  local E = ADSR
+  -- LFO HOLD: it stands where it is, and a note meanwhile is not saved up
+  if held then E.start = false return end
+  if E.start then
+    E.start = false
+    E.go("attack")
+  elseif next(E.keys) == nil and E.stage ~= "off" and E.stage ~= "release" then
+    E.go("release")
+  end
+  E.t = E.t + dt
+  if E.stage == "attack" then
+    local p = math.min(E.t / params:get("adsr_atk"), 1)
+    E.val = E.from + ((1 - E.from) * p)
+    if p >= 1 then E.go("decay") end
+  elseif E.stage == "decay" then
+    local p = math.min(E.t / params:get("adsr_dec"), 1)
+    local s = params:get("adsr_sus")
+    E.val = s + ((E.from - s) * ((1 - p) ^ 3))
+    if p >= 1 then E.go("sustain") end
+  elseif E.stage == "sustain" then
+    -- after the knob, in about a tenth of a second
+    E.val = E.val + ((params:get("adsr_sus") - E.val) * (1 - math.exp(-dt / 0.03)))
+  elseif E.stage == "release" then
+    local p = math.min(E.t / params:get("adsr_rel"), 1)
+    E.val = E.from * ((1 - p) ^ 3)
+    if p >= 1 then E.val = 0; E.go("off") end
+  end
+end
+
 local function mod_advance(dt)
   local held = params:get("mod_hold") == 2
   for i = 1, NLFO do
@@ -2617,6 +2701,8 @@ local function mod_advance(dt)
   if held then k = 0 end
   env.val = env.val + ((target - env.val) * k)
 
+  ADSR.advance(dt, held)
+
   -- history is a plain time window: an envelope has no cycle to index by
   env.acc = env.acc + dt
   if env.acc >= (3.0 / EHIST_N) then
@@ -2646,13 +2732,13 @@ local mod_stale = {}
 
 -- ---------------------------------------------------------------------------
 -- MOD MATRIX: every modulation route on one page, as a grid. Sources across
--- (the eight LFOs and the envelope follower), the destinations in use down
+-- (the eight LFOs, the envelope follower and the ADSR), the destinations in use down
 -- the side, a square at each crossing whose brightness is the amount.
 --
 -- It is a VIEW of the routing params, not a second copy of them: each
--- source has its four slots (lfoN_d1/a1 to d4/a4, env_d1/a1 to d4/a4), and
+-- source has its four slots (lfoN_d1/a1 to d4/a4, env_ and adsr_ the same), and
 -- every edit here is a params:set on one of those - so the
--- LFO and ENV pages, psets and snapshots see exactly what this page does. A row
+-- sources' own pages, psets and snapshots see exactly what this page does. A row
 -- is a destination some slot points at; the cell is that slot's amount.
 --
 --   E1 row, E2 column (0 is the name column), E3 the value:
@@ -2671,15 +2757,19 @@ local mod_stale = {}
 -- sorts. keep: rows added here that have no route yet (shown, not saved).
 MX = { row = 1, col = 1, top = 1, src = 1, learn = nil, order = {}, keep = {},
        base = {} }   -- base: what each modulated knob was at, for mod_apply
-MX.NSRC = 9
-MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E" }
-MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV" }
+-- the sources: a column's label, a name, and one short enough for a header
+MX.NSRC = 10
+MX.LABEL = { "1", "2", "3", "4", "5", "6", "7", "8", "E", "A" }
+MX.NAME = { "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8", "ENV", "ADSR" }
+MX.TAG = { "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "ENV", "ADSR" }
+MX.PRE = { [9] = "env_", [10] = "adsr_" }
+for i = 1, NLFO do MX.PRE[i] = "lfo" .. i .. "_" end
 
 -- the slots of source s: { dest param, amount param } each. Made once: the
 -- modulation tick walks all of them.
 MX.SLOTS = {}
 for s = 1, MX.NSRC do
-  local pre = s == MX.NSRC and "env_" or ("lfo" .. s .. "_")
+  local pre = MX.PRE[s]
   MX.SLOTS[s] = {}
   for k = 1, LFO_DEST do MX.SLOTS[s][k] = { pre .. "d" .. k, pre .. "a" .. k } end
 end
@@ -2771,7 +2861,7 @@ function MX.connect(s, di)
       return sl[2]
     end
   end
-  MX.say((s == MX.NSRC and "ENV" or ("L" .. s)) .. " FULL", 1.2)
+  MX.say(MX.TAG[s] .. " FULL", 1.2)
   return nil
 end
 
@@ -2859,7 +2949,7 @@ function MX.arm()
   end
   MX.learn = (MX.col > 0) and MX.col or MX.src
   -- short: it shares the header with the value, on whatever page you go to
-  MX.say(((MX.learn == MX.NSRC) and "ENV" or ("L" .. MX.learn)) .. " LEARN", 600)
+  MX.say(MX.TAG[MX.learn] .. " LEARN", 600)
 end
 
 -- a control was turned somewhere: while LEARN is armed it becomes the
@@ -2879,7 +2969,7 @@ function MX.touch(id)
   MX.src, MX.col = s, s
   MX.keep[di] = nil
   MX.follow(di)
-  MX.say(((s == MX.NSRC) and "ENV" or ("L" .. s)) .. " > " .. MX.dest_name(di), 1.5)
+  MX.say(MX.TAG[s] .. " > " .. MX.dest_name(di), 1.5)
 end
 
 -- MAPPING, achene's MOD key held: how far a knob is turned IS the depth.
@@ -2943,9 +3033,12 @@ end
 -- how far source s is swinging right now, 0..1, for the cells' pulse
 function MX.live(s)
   if params:get("mod_bypass") == 2 then return 0 end
-  if s == MX.NSRC then return math.abs(pappus.env and pappus.env.val or 0) end
-  local l = pappus.lfos[s]
-  return l and math.abs(l.val or 0) or 0
+  return math.abs(MX.value(s))
+end
+-- what source s is at: -1..1 for an LFO, 0..1 for ENV and ADSR
+function MX.value(s)
+  if s == 9 then return env.val elseif s == 10 then return ADSR.val end
+  return lfos[s].val or 0
 end
 
 local function mod_route(di, amt, val)
@@ -2976,7 +3069,7 @@ local function mod_apply()
   -- (The routing itself is mod_route, above.)
   if params:get("mod_bypass") ~= 2 then
     for s = 1, MX.NSRC do
-      local v = s == MX.NSRC and env.val or lfos[s].val
+      local v = MX.value(s)
       for k = 1, LFO_DEST do
         local sl = MX.SLOTS[s][k]
         local di = params:get(sl[1])
@@ -3898,6 +3991,23 @@ local function add_params()
     params:add_option("env_d" .. s, "env dest " .. s, MOD_NAMES, 1)
     params:set_action("env_d" .. s, function() mod_apply() end)
     params:add_control("env_a" .. s, "env amount " .. s,
+      controlspec.new(-1, 1, "lin", 0, 0, ""))
+  end
+
+  -- the ADSR
+  params:add_control("adsr_atk", "adsr attack",
+    controlspec.new(0.002, 8, "exp", 0, 0.01, "s"))
+  params:add_control("adsr_dec", "adsr decay",
+    controlspec.new(0.01, 8, "exp", 0, 0.3, "s"))
+  params:add_control("adsr_sus", "adsr sustain",
+    controlspec.new(0, 1, "lin", 0, 0.6, ""))
+  params:add_control("adsr_rel", "adsr release",
+    controlspec.new(0.01, 8, "exp", 0, 0.5, "s"))
+  params:add_option("adsr_trig", "adsr trigger", { "MIDI+GRID", "MIDI", "GRID" }, 1)
+  for s = 1, LFO_DEST do
+    params:add_option("adsr_d" .. s, "adsr dest " .. s, MOD_NAMES, 1)
+    params:set_action("adsr_d" .. s, function() mod_apply() end)
+    params:add_control("adsr_a" .. s, "adsr amount " .. s,
       controlspec.new(-1, 1, "lin", 0, 0, ""))
   end
 
@@ -5818,7 +5928,7 @@ function key(n, z)
     -- to wherever the lane was
     if PAGES[page].kind == "matrix" and MX.col > 0 then
       for k, i in ipairs(LANE[2]) do
-        if (PAGES[i].lfo or MX.NSRC) == MX.col then LANE.at[2] = k end
+        if PAGES[i].src == MX.col then LANE.at[2] = k end
       end
     end
     local dy = (LANE.n == 1) and 1 or -1        -- audio is above, so we drop
@@ -5958,7 +6068,7 @@ DICE_SKIP = { snap_launch = true, macro9 = true, macro10 = true, macro11 = true,
   n_buflen = true, m_src = true, n_src = true, bypass = true, m_lock = true,
   n_lock = true, m_sample = true, n_sample = true, s_hold = true,
   p_freeze = true, r_freeze = true, cpu_budget = true, dice_amount = true, mod_hold = true,
-  mod_bypass = true }
+  mod_bypass = true, adsr_trig = true }
 dice_last = nil              -- { page = n, vals = { {id, value}, ... } }
 dice_flash = nil             -- { text = "...", t = until }
 dice_keys = {}               -- K2/K3 presses that DICE owns, until released
@@ -7617,7 +7727,7 @@ end
 -- through it for a negative one, brightness the size, pulsing with the
 -- source as it moves. Five rows show; the grid scrolls with the cursor.
 MX.NW = 54          -- the name column: room for "G1.RATE.A"
-MX.CW = 8           -- a source column
+MX.CW = 7           -- a source column
 MX.RH = 8           -- a row
 MX.ROWS = 5
 MX.Y0 = 18          -- the first row's top
@@ -7629,7 +7739,7 @@ function MX.info()
     if di == 0 then return "E3 ADD" end
     return MX.dest_name(di)
   end
-  local who = (MX.col == MX.NSRC) and "ENV" or ("L" .. MX.col)
+  local who = MX.TAG[MX.col]
   if di == 0 then return who end
   local a = MX.route(MX.col, di)
   if not a then return who .. " --" end
@@ -8038,15 +8148,21 @@ function draw_envmod()
   screen.circle(W, base - (env.val * (h - 3)), 1.6)
   screen.fill()
 
+  draw_dest_bars(9, W, top, h, bypassed)
+end
+
+-- what each destination of ENV or the ADSR is receiving: four bars
+function draw_dest_bars(src, W, top, h, bypassed)
+  local base, val = top + h - 1, MX.value(src)
   for s = 1, LFO_DEST do
     local dx = W + 9 + ((s - 1) * 6)
-    local di, amt = params:get("env_d" .. s), params:get("env_a" .. s)
+    local di, amt = params:get(MX.SLOTS[src][s][1]), params:get(MX.SLOTS[src][s][2])
     screen.level(1)
     screen.move(dx + 0.5, top + 1)
     screen.line(dx + 0.5, base)
     screen.stroke()
     if di > 1 and amt ~= 0 and not bypassed then
-      local dv = env.val * math.abs(amt) * (h - 3)
+      local dv = val * math.abs(amt) * (h - 3)
       screen.level(11)
       if amt >= 0 then
         screen.rect(dx - 1, base - dv, 3, math.max(dv, 1))
@@ -8057,6 +8173,49 @@ function draw_envmod()
       screen.fill()
     end
   end
+end
+
+-- ADSR: its shape, each part as wide as its knob is up, and the sustain what
+-- is left. The dot is where it is now: a note that starts from halfway up, or
+-- lets go early, is off the line, as it is off the shape.
+function draw_adsr()
+  local top, h, W = WAVE_TOP, WAVE_H, 96
+  local base, high = top + h - 1, h - 4
+  local bypassed = params:get("mod_bypass") == 2
+  local a, d, r = 3 + (frac("adsr_atk") * 24), 3 + (frac("adsr_dec") * 24), 3 + (frac("adsr_rel") * 24)
+  local sus = params:get("adsr_sus")
+  local x1, x2, x3, x4 = a, a + d, W - r, W
+  local function y(v) return base - (v * high) end
+
+  screen.aa(0)
+  screen.level(1)
+  screen.move(0, base + 0.5)
+  screen.line(W, base + 0.5)
+  screen.stroke()
+  -- the parts, so a knob can be seen to move its own
+  for _, x in ipairs({ x1, x2, x3 }) do
+    for yy = top + 2, base - 2, 4 do screen.rect(math.floor(x), yy, 1, 1) end
+  end
+  screen.fill()
+
+  screen.level(bypassed and 3 or 9)
+  screen.move(0, y(0))
+  screen.line(x1, y(1))
+  for i = 1, 8 do screen.line(x1 + (d * i / 8), y(sus + ((1 - sus) * ((1 - (i / 8)) ^ 3)))) end
+  screen.line(x3, y(sus))
+  for i = 1, 8 do screen.line(x3 + (r * i / 8), y(sus * ((1 - (i / 8)) ^ 3))) end
+  screen.stroke()
+
+  local st, x = ADSR.stage, 0
+  if st == "attack" then x = math.min(ADSR.t / params:get("adsr_atk"), 1) * a
+  elseif st == "decay" then x = x1 + (math.min(ADSR.t / params:get("adsr_dec"), 1) * d)
+  elseif st == "sustain" then x = (x2 + x3) / 2
+  elseif st == "release" then x = x3 + (math.min(ADSR.t / params:get("adsr_rel"), 1) * r) end
+  screen.level(bypassed and 4 or (st == "off" and 6 or 15))
+  screen.circle(math.max(x, 2), y(ADSR.val), 1.6)
+  screen.fill()
+
+  draw_dest_bars(10, W, top, h, bypassed)
 end
 
 -- ---------------------------------------------------------------------------
@@ -9004,6 +9163,8 @@ function redraw()
     draw_magna()
   elseif k == "envmod" then
     draw_envmod()
+  elseif k == "adsrmod" then
+    draw_adsr()
   elseif k == "hallat" then
     draw_hallat()
   elseif k == "ritratt" then
@@ -9071,6 +9232,13 @@ function g.key(x, y, z)
   if y < 1 or y > NVOICE or not LOOP.ready then return end
 
   local kind = PAGES[page].kind
+
+  -- the note keys play the ADSR; let go on any page, or a page turned under
+  -- a finger would leave it open
+  if z == 0 then ADSR.lift("g" .. x .. ":" .. y)
+  elseif (GRAIN_KIND[kind] or kind == "spettru") and (x <= 12 or cols() < 16) then
+    ADSR.press("g" .. x .. ":" .. y, true)
+  end
 
   -- Holding a grain key turns the encoders into that voice's level and
   -- probability. It is the only spare dimension on a grid whose rows and
@@ -9234,6 +9402,7 @@ end
 
 function grid_redraw()
   if g.device == nil then
+    ADSR.drop("g")
     -- Unplugged. Forget what was on it, so the frame after it comes back is
     -- unconditionally sent: a grid that reconnects is a BLANK grid, and
     -- comparing against what the old one was showing would leave it blank

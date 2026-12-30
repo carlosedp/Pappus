@@ -136,7 +136,8 @@ for k = 3, 4 do params:set("lfo1_a" .. k, 0); params:set("lfo1_d" .. k, 1) end
 MX.follow(others[2])
 -- ENV is column 9
 enc(2, 20)
-check(MX.col == 9, "the last column is not ENV")
+check(MX.col == 10 and MX.info():match("^ADSR"), "the last column is not ADSR")
+enc(2, -1)
 enc(3, 4)
 check(params:get("env_d1") == others[2], "E3 on ENV did not route it")
 check(params:get("env_a1") > 0, "ENV's amount did not move")
@@ -160,7 +161,7 @@ MX.follow(others[2])
 enc(2, 1)                        -- LFO 1 has no route on this row
 long(2)
 check(params:get("env_d1") == others[2], "long K2 on an empty crossing removed ENV's route")
-enc(2, 20)                       -- ENV
+enc(2, 20); enc(2, -1)           -- ENV
 long(2)
 check(params:get("env_d1") == 1 and params:get("env_a1") == 0,
       "long K2 on ENV's crossing did not remove it")

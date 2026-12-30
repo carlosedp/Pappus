@@ -202,13 +202,13 @@ key(15)
 rt()
 check("K15 tapped: MOD MATRIX", has("MOD MATRIX") and has("+ ADD") and has("REMOVE"), screen())
 -- E8 picks a destination for a new row, E6 the first LFO, E7 the amount
-enc(6, -9)   -- the names column, wherever the cursor was
+enc(6, -10)  -- the names column, wherever the cursor was
 enc(8, 1)
 enc(6, 1)
 enc(7, 50)
 enc(5, 1)    -- down to + ADD
 enc(8, 9)    -- a second row
-enc(6, 9)    -- ENV
+enc(6, 9)    -- ENV (from the names)
 enc(7, -30)
 enc(5, -1)
 rt()

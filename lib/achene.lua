@@ -29,9 +29,9 @@
 --                or what a key just did (LOCK 1 ON, DICE 30%, ...)
 --     06 BYE     (nothing): pappus is stopping
 --     07 MATRIX  the MOD MATRIX page's grid: learn source (0 none), column
---                (0 the names, 1-9 the sources), cursor row (1-5, in the
+--                (0 the names, 1-10 the sources), cursor row (1-5, in the
 --                rows shown), rows in all, first row shown, then for each
---                row shown (up to 5): name, and 9 amounts (0 no route,
+--                row shown (up to 5): name, and 10 amounts (0 no route,
 --                1-127 = -1..+1, 64 is a route at 0). After a PAGE whose
 --                name is "MOD MATRIX"; achene draws it instead of slots.
 --                Four rows are sent: the K1-K4 names need the fifth's place.
@@ -168,8 +168,10 @@ for n = 1, 8 do
 end
 SOURCE_TOP[9] = { { "env_atk", "ATTACK" }, { "env_rel", "RELEAS" }, { "env_src", "SRC" },
                   { "env_sens", "SENS" } }
+SOURCE_TOP[10] = { { "adsr_atk", "ATTACK", "adsr_trig", "TRIG" }, { "adsr_dec", "DECAY" },
+                   { "adsr_sus", "SUST" }, { "adsr_rel", "RELEAS" } }
 local function source_slots(s)
-  local pre = s == 9 and "env_" or ("lfo" .. s .. "_")
+  local pre = s == 9 and "env_" or s == 10 and "adsr_" or ("lfo" .. s .. "_")
   local to, key = {}, ""
   for k = 1, 4 do
     to[k] = params:get(pre .. "d" .. k)
@@ -285,8 +287,7 @@ do
   { name = "LFO 1", key = MOD, acts = "source", source = true, slots = SOURCE_TOP[1],
     show = function(pg)
       local s = A.matrix and A.matrix.src or 1
-      if s == 9 then return pg.kind == "envmod" end
-      return pg.lfo == s
+      return pg.src == s
     end,
     pick = function()
       local s = A.matrix and A.matrix.src or 1
@@ -961,10 +962,9 @@ local function follow_norns()
   if at == S.npage then return end
   if follows(4) then
     if next(S.held) or next(S.pushed) then return end
-    -- the source's page is one page for all nine: point it at the norns' first
+    -- the source's page is one page for all ten: point it at the norns' first
     local M = A.matrix
-    if M and np.kind == "envmod" then M.pick(M.NSRC)
-    elseif M and np.lfo then M.pick(np.lfo) end
+    if M and np.src then M.pick(np.src) end
     local to
     for i, pg in ipairs(S.pages) do
       -- already on one that goes with it (BUFFER and EUCLID share a norns page)
@@ -1215,7 +1215,7 @@ local function map_knob(n, sl, d, fine)
   local M, id = A.matrix, sl and sl[1]
   if not id then return end
   S.map.used = true
-  local who = (M.src == M.NSRC and "ENV" or ("L" .. M.src)) .. " > " .. sl[2]
+  local who = M.TAG[M.src] .. " > " .. sl[2]
   if not d then
     say(who, M.unroute(M.src, id) and "REMOVED" or "--")
     S.map.ids[id] = nil

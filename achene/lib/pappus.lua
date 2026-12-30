@@ -25,7 +25,7 @@
 --
 -- Copy it to achene with greenhouse, as pappus.lua.
 
-local VERSION = "2.2.0"
+local VERSION = "2.3.0"
 
 cfg = {
   ch = 16,      -- the channel pappus listens on (PARAMS > ACHENE > channel)
@@ -159,15 +159,15 @@ local function draw_actions()
   end
 end
 
--- MOD MATRIX: the sources across (LFOs 1-8, E the envelope follower), the
+-- MOD MATRIX: the sources across (LFOs 1-8, E the envelope follower, A the ADSR), the
 -- destinations down, a square at each crossing as big as the amount,
 -- filled when positive, an outline when negative, a dot where no route is
-local MX_NW, MX_CW, MX_RH, MX_Y0 = 47, 9, 9, 19
-local MX_LABEL = {"1", "2", "3", "4", "5", "6", "7", "8", "E"}
+local MX_NW, MX_CW, MX_RH, MX_Y0 = 47, 8, 9, 19
+local MX_LABEL = {"1", "2", "3", "4", "5", "6", "7", "8", "E", "A"}
 
 local function draw_matrix(m, now)
   local blink = now % 0.5 < 0.25
-  for s = 1, 9 do
+  for s = 1, #MX_LABEL do
     local x = MX_NW + (s - 1) * MX_CW
     if m.learn == s and blink then
       screen_rect(x, 10, MX_CW - 1, 8, 1, true)
@@ -190,7 +190,7 @@ local function draw_matrix(m, now)
       screen_text(1, y, name)
     end
     local add = row.name == "+ ADD"
-    for s = 1, 9 do
+    for s = 1, #MX_LABEL do
       local x = MX_NW + (s - 1) * MX_CW
       local v = row.amt[s]
       if not add then
@@ -435,7 +435,7 @@ function event_sysex(b, port)
                total = r.byte(), top = r.byte(), rows = {}}
     for i = 1, math.min(4, m.total - m.top + 1) do
       local row = {name = r.str(), amt = {}}
-      for s = 1, 9 do row.amt[s] = r.byte() end
+      for s = 1, #MX_LABEL do row.amt[s] = r.byte() end
       m.rows[i] = row
     end
     S.matrix = m

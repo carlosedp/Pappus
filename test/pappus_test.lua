@@ -56,7 +56,7 @@ end
 assert(PGI, "there is no PAPPUS page")
 local audio_last
 for i, pg in ipairs(pappus.pages) do
-  if pg.kind ~= "magna" and pg.kind ~= "envmod" then audio_last = i end
+  if not pg.src then audio_last = i end
 end
 check(PGI == audio_last,
   "PAPPUS is page " .. PGI .. " but the audio lane ends at " .. audio_last)

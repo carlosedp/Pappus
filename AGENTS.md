@@ -46,6 +46,7 @@ more ways to play it, hands on (`S4-FEATURES.md` is the working list).
 | `achene/MANUAL.md` | the user manual for achene's script. Screens in `achene/images/screens/`. |
 | `Makefile` | `make shots`, `make norns-shots`, `make manual` (both PDFs, git-ignored). Needs checkouts of achene and VFM-Website (`ACHENE=`, `DOCS=`). The builder has one temporary file: never run two builds at once. |
 | `test/` | Python NRT harnesses (sclang), Lua tests with `mock_norns.lua`, a frame renderer. |
+| `LISTENING.md` | what is left for the owner's ears and hands before 1.0.0. |
 | `TESTING-ON-NORNS.md` | hardware checklist for the owner. Keep it as is. |
 
 ## Architecture (as of this branch)
@@ -293,6 +294,14 @@ position to control rate: that smears dense 1× clouds (measured).
    (`glassgarden-site/brand`), day and night files, never altered.
 
    Update `docs/manual/Manual.md` with every change a player can see.
+27. **ADSR** (2026-12-28; checked on the norns by script). The tenth source,
+   global `ADSR`, stepped by `mod_advance`. `ADSR.press`/`lift` take a key's
+   name ("m1:60" from MIDI, "g3:2" from the grid); a set of held keys, so
+   whatever goes away must drop its own. A page's `src` is its number in
+   `MX.NAME`: use that, `MX.PRE`, `MX.TAG` and `MX.value`, never "the last one
+   is ENV". MATRIX carries ten amounts a row now, so achene's script must be
+   2.3.0.
+
    Update `achene/MANUAL.md` and its images with every change to achene or to
    what its pages show (owner's request).
 
